@@ -8,6 +8,7 @@ import { SkillsScreen } from './Skills.js';
 import { Avatar } from './Avatar.js';
 import { Changes } from './Changes.js';
 import { Chat } from './Chat.js';
+import { GatewaysScreen } from './Connections.js';
 import { money } from './Costs.js';
 import { Icon } from './Icon.js';
 import { Libraries } from './Libraries.js';
@@ -139,6 +140,7 @@ export function App() {
         {link('libraries', words.libraries)}
         {link('skills', words.skills)}
         {link('memory', words.memory)}
+        {link('gateways', words.gateways)}
         {link('plugins', words.plugins)}
         {link('settings', words.settings)}
         <div className="foot">
@@ -191,6 +193,7 @@ export function App() {
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'profile' && <ProfileScreen reload={state.reload} />}
         {screen === 'memory' && <MemoryScreen />}
+        {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
         {screen === 'plugins' && <Plugins tab={first} />}
         {screen === 'settings' && <Settings agents={agents} tab={first} />}
         {screen === 'agent' && (

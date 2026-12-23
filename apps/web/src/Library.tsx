@@ -20,6 +20,7 @@ export function Library({ reload }: { reload(): Promise<void> }) {
   const [change, setChange] = useState<PluginSwitch & { id: string }>();
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string>();
+  const [packAdded, setPackAdded] = useState(false);
 
   const work = async (run: () => Promise<unknown>) => {
     setProblem(undefined);
@@ -96,6 +97,7 @@ export function Library({ reload }: { reload(): Promise<void> }) {
                   ...(read.needsPassword && { password }),
                 });
                 setRead(undefined);
+                setPackAdded(read.type === 'tools');
                 setPassword('');
               })
             }
@@ -103,6 +105,11 @@ export function Library({ reload }: { reload(): Promise<void> }) {
             {words.add}
           </button>
         </>
+      )}
+      {packAdded && (
+        <p role="status">
+          {words.packAdded} <a href="#/gateways">{words.openGateways}</a>
+        </p>
       )}
       {shelf.value?.back.map(({ slot, name }) => (
         <p key={slot}>
