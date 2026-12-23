@@ -19,19 +19,19 @@ export interface SkillsOptions {
   fetch?: (url: string) => Promise<Fetched>;
 }
 
-const largestZip = 5 * 1024 * 1024;
+export const largestZip = 5 * 1024 * 1024;
 const largestText = 200_000;
 const mostFiles = 100;
 
 /** Characters that take no room on screen, or change the order of those that do. */
-const hidden =
+export const hidden =
   /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
 const scripts = /\.(sh|bash|zsh|ps1|bat|cmd|py|js|mjs|cjs|ts|rb|pl|exe|bin)$/i;
 
 const bad = (message: string) => new PluginFailure('invalid', message);
 
 /** Shows what cannot be seen. */
-const shown = (text: string) =>
+export const shown = (text: string) =>
   text.replace(hidden, (found) => {
     const code = found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
     return `[U+${code}]`;
@@ -47,7 +47,7 @@ function textOf(bytes: Uint8Array): string | undefined {
 }
 
 /** The files of a ZIP, none of which may leave its own folder. */
-function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
+export function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
   let total = 0;
   let count = 0;
   let found: Record<string, Uint8Array>;
@@ -72,12 +72,20 @@ function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
 }
 
 /** The folder with the SKILL.md nearest the top, and everything in it. */
-function skillFolder(files: Map<string, Uint8Array>, under = ''): Map<string, Uint8Array> {
+export function folderWith(
+  files: Map<string, Uint8Array>,
+  wanted: 'SKILL.md' | 'AGENT.md',
+  under = '',
+): Map<string, Uint8Array> {
   const depth = (path: string) => path.split('/').length;
   const [main] = [...files.keys()]
-    .filter((path) => path.startsWith(under) && /(^|\/)SKILL\.md$/i.test(path))
+    .filter((path) => path.startsWith(under))
+    .filter((path) => path.split('/').at(-1)!.toLowerCase() === wanted.toLowerCase())
     .sort((a, b) => depth(a) - depth(b));
-  if (main === undefined) throw bad('There is no SKILL.md file in this, so it is not a skill.');
+  if (main === undefined) {
+    const what = wanted === 'SKILL.md' ? 'a skill' : 'an agent';
+    throw bad(`There is no ${wanted} file in this, so it is not ${what}.`);
+  }
   const folder = main.slice(0, main.lastIndexOf('/') + 1);
   return new Map(
     [...files]
@@ -87,7 +95,7 @@ function skillFolder(files: Map<string, Uint8Array>, under = ''): Map<string, Ui
 }
 
 /** What is at the top of a SKILL.md, between two lines of dashes. */
-function about(text: string): Record<string, unknown> {
+export function about(text: string): Record<string, unknown> {
   const found = /^\ufeff?---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   try {
     const value: unknown = found ? parse(found[1]!) : undefined;
@@ -107,7 +115,7 @@ function needs(value: unknown): string[] {
 }
 
 /** Turns the files of a skill into what a person reads before adding it. */
-function preview(files: Map<string, Uint8Array>): SkillPreview {
+export function preview(files: Map<string, Uint8Array>): SkillPreview {
   const main = [...files.keys()].find((path) => path.toLowerCase() === 'skill.md')!;
   const text = textOf(files.get(main)!);
   if (text === undefined || text.length > largestText) throw bad('SKILL.md must be a text file.');
@@ -161,7 +169,7 @@ export class Skills {
     this.person(scope);
     if (bytes.length > largestZip) throw bad('That file is too large.');
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-      return this.against(scope, preview(skillFolder(unzip(bytes))));
+      return this.against(scope, preview(folderWith(unzip(bytes), 'SKILL.md')));
     }
     if (!/\.(md|markdown|txt)$/i.test(name)) throw bad('Choose a SKILL.md file or a ZIP.');
     return this.against(scope, preview(new Map([['SKILL.md', bytes]])));
@@ -170,33 +178,8 @@ export class Skills {
   /** Reads a link to a SKILL.md, a ZIP, or a folder on GitHub. Nothing is saved. */
   async fromLink(scope: Scope, link: string): Promise<SkillPreview> {
     this.person(scope);
-    const folder =
-      /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(tree|blob)\/([^/]+)(\/.*?)?)?\/?$/.exec(
-        link.trim(),
-      );
-    let address = link.trim();
-    let under = '';
-    if (folder) {
-      const [, owner, repo, kind, ref = 'HEAD', path = ''] = folder;
-      if (kind === 'blob') {
-        address = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}${path}`;
-      } else {
-        address = `https://codeload.github.com/${owner}/${repo}/zip/${ref}`;
-        under = path.slice(1);
-      }
-    }
-    const got = await this.get(address);
-    if (got.cut) throw bad('What the link points to is too large.');
-    if (got.body[0] === 0x50 && got.body[1] === 0x4b) {
-      let files = unzip(got.body);
-      // GitHub puts everything inside one folder named after the repository.
-      if (folder) {
-        files = new Map([...files].map(([path, bytes]) => [path.replace(/^[^/]+\//, ''), bytes]));
-      }
-      return this.against(scope, preview(skillFolder(files, under && `${under}/`)));
-    }
-    if (/html/.test(got.type)) throw bad('That link is a web page, not a skill file.');
-    return this.against(scope, preview(new Map([['SKILL.md', got.body]])));
+    const files = await filesAt(link, 'SKILL.md', this.options.fetch);
+    return this.against(scope, preview(files));
   }
 
   /** Keeps what the person has read, and gives it to the agents they chose. */
@@ -243,18 +226,49 @@ export class Skills {
     return before ? { ...read, replaces: { id: before.id, shown: shown(before.text) } } : read;
   }
 
-  private async get(address: string): Promise<Fetched> {
-    const { fetch = (url: string) => fetchPublic(url, { largest: largestZip }) } = this.options;
-    try {
-      return await fetch(address);
-    } catch (error) {
-      throw bad((error as Error).message);
-    }
-  }
-
   private person(scope: Scope): void {
     if (this.options.scopes.check(scope).userId === undefined) {
       throw new PluginFailure('not_allowed', 'Only you can add or change skills.');
     }
   }
+}
+
+/** The folder behind a link: to one file, a ZIP, or a folder on GitHub. */
+export async function filesAt(
+  link: string,
+  wanted: 'SKILL.md' | 'AGENT.md',
+  fetch: (url: string) => Promise<Fetched> = (url) => fetchPublic(url, { largest: largestZip }),
+): Promise<Map<string, Uint8Array>> {
+  const folder =
+    /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(tree|blob)\/([^/]+)(\/.*?)?)?\/?$/.exec(
+      link.trim(),
+    );
+  let address = link.trim();
+  let under = '';
+  if (folder) {
+    const [, owner, repo, kind, ref = 'HEAD', path = ''] = folder;
+    if (kind === 'blob') {
+      address = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}${path}`;
+    } else {
+      address = `https://codeload.github.com/${owner}/${repo}/zip/${ref}`;
+      under = path.slice(1);
+    }
+  }
+  let got: Fetched;
+  try {
+    got = await fetch(address);
+  } catch (error) {
+    throw bad((error as Error).message);
+  }
+  if (got.cut) throw bad('What the link points to is too large.');
+  if (got.body[0] === 0x50 && got.body[1] === 0x4b) {
+    let files = unzip(got.body);
+    // GitHub puts everything inside one folder named after the repository.
+    if (folder) {
+      files = new Map([...files].map(([path, bytes]) => [path.replace(/^[^/]+\//, ''), bytes]));
+    }
+    return folderWith(files, wanted, under && `${under}/`);
+  }
+  if (/html/.test(got.type)) throw bad('That link is a web page, not a file that can be added.');
+  return new Map([[wanted, got.body]]);
 }

@@ -147,3 +147,24 @@ export interface Schedule {
   chatId?: Id;
   runs: Run[];
 }
+
+/** An agent as read from a file or a link, before the person has added it. */
+export interface AgentPack {
+  name: string;
+  role: string;
+  instructions: string;
+  avatar?: string;
+  author?: string;
+  schedule?: { cron: string; task: string };
+  /** The tool servers it asks for. It gets none of them unless the person gives them. */
+  tools: { id: string; name: string; here: boolean }[];
+  skills: {
+    name: string;
+    description: string;
+    text: string;
+    files: { path: string; text?: string }[];
+  }[];
+  warnings: string[];
+  /** AGENT.md with hidden characters made visible. */
+  shown: string;
+}
