@@ -1,119 +1,182 @@
-import type { Agent, Waiting } from '@netrobot/contracts';
+import type { Agent, Json, PendingChange, Waiting } from '@netrobot/contracts';
 import { useState } from 'react';
 import { call } from './api.js';
+import { Box, Boxes } from './Box.js';
+import { ChangeBox } from './Changes.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
 
-/** Everything the action would do, one line for each part. Nothing is left out. */
-function Details({ value }: { value: unknown }) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return <pre>{JSON.stringify(value, null, 2)}</pre>;
+/** Everything the action would do, one entry for each part. Nothing is left out. */
+function partsOf(details: Json): [label: string, value: Json][] {
+  if (typeof details !== 'object' || details === null || Array.isArray(details)) {
+    return [[words.details, details]];
   }
-  return (
-    <dl>
-      {Object.entries(value).map(([name, part]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{typeof part === 'string' ? part : JSON.stringify(part, null, 2)}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return Object.entries(details);
 }
+const toText = (value: Json) =>
+  typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 
-function Card({ item, who }: { item: Waiting; who: string }) {
-  const { approvalId, action, suggested } = item;
+function ApprovalBox(props: { item: Waiting; who: string; answered(): Promise<void> }) {
+  const { approvalId, action, suggested } = props.item;
+  const parts = partsOf(action.details);
   const [choice, setChoice] = useState(0);
-  const [edited, setEdited] = useState<string>();
+  /** What the person typed for each part, once they chose to edit. */
+  const [edited, setEdited] = useState<string[]>();
   const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  /** The details again, with what was typed. Text stays text, and anything else is read back. */
+  function changed(typed: string[]): Json {
+    const values = parts.map(([, value], at) => {
+      const text = typed[at] ?? '';
+      if (text === toText(value)) return value;
+      return typeof value === 'string' ? text : (JSON.parse(text) as Json);
+    });
+    if (parts.length === 1 && parts[0]![1] === action.details) return values[0]!;
+    return Object.fromEntries(parts.map(([label], at) => [label, values[at]!]));
+  }
 
   async function answer(value: 'allow' | 'deny', always: boolean) {
+    setBusy(true);
     setProblem(undefined);
     try {
       const chosen = suggested[choice];
-      const changed =
-        value === 'allow' && edited !== undefined ? (JSON.parse(edited) as unknown) : undefined;
       await call(`/api/approvals/${approvalId}`, 'POST', {
         answer: value,
         ...(always &&
           chosen && {
             keep: { agentId: chosen.agentId, action: chosen.action, only: chosen.only },
           }),
-        ...(changed !== undefined && { edited: changed }),
+        ...(value === 'allow' && edited && { edited: changed(edited) }),
       });
+      await props.answered();
     } catch (error) {
       setProblem(error instanceof SyntaxError ? words.badEdit : (error as Error).message);
+      setBusy(false);
     }
   }
 
   return (
-    <article className="card">
-      <p className="quiet">{words.wants(who)}</p>
-      <h2>{action.summary}</h2>
-      {edited === undefined ? (
-        <Details value={action.details} />
-      ) : (
-        <textarea
-          rows={8}
-          aria-label={words.editFirst}
-          value={edited}
-          onChange={(event) => setEdited(event.target.value)}
-        />
-      )}
-      <p>
-        <button type="button" className="primary" onClick={() => void answer('allow', false)}>
-          {words.allow}
-        </button>
-        <button type="button" onClick={() => void answer('deny', false)}>
-          {words.deny}
-        </button>
-        {edited === undefined && (
-          <button type="button" onClick={() => setEdited(JSON.stringify(action.details, null, 2))}>
-            {words.editFirst}
+    <Box
+      lead={words.wants(props.who)}
+      title={action.summary}
+      problem={problem}
+      parts={parts.map(([label, value], at) => ({
+        label,
+        text: edited ? (
+          <textarea
+            aria-label={label}
+            rows={1}
+            value={edited[at]}
+            onChange={(event) =>
+              setEdited(edited.map((text, other) => (other === at ? event.target.value : text)))
+            }
+          />
+        ) : (
+          toText(value)
+        ),
+      }))}
+      actions={
+        <>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void answer('allow', false)}
+          >
+            {words.allow}
           </button>
-        )}
-      </p>
+          <button type="button" disabled={busy} onClick={() => void answer('deny', false)}>
+            {words.deny}
+          </button>
+          {!edited && (
+            <button
+              type="button"
+              className="plain"
+              onClick={() => setEdited(parts.map(([, value]) => toText(value)))}
+            >
+              {words.editFirst}
+            </button>
+          )}
+        </>
+      }
+    >
       {suggested.length > 0 ? (
-        <fieldset>
-          <legend>{words.always}</legend>
+        <details className="always">
+          <summary>{words.always}</summary>
           {suggested.map((rule, index) => (
             <label key={rule.text} className="check">
               <input type="radio" checked={index === choice} onChange={() => setChoice(index)} />
               {rule.text}
             </label>
           ))}
-          <button type="button" onClick={() => void answer('allow', true)}>
-            {words.allowAlways}
-          </button>
-          <button type="button" onClick={() => void answer('deny', true)}>
-            {words.denyAlways}
-          </button>
-        </fieldset>
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={() => void answer('allow', true)}>
+              {words.allowAlways}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void answer('deny', true)}>
+              {words.denyAlways}
+            </button>
+          </div>
+        </details>
       ) : (
         <p className="quiet">{words.everyTime}</p>
       )}
-      {problem && <p className="notice">{problem}</p>}
-    </article>
+    </Box>
   );
 }
 
-export function Approvals({ waiting, agents }: { waiting: Waiting[]; agents: Agent[] }) {
+export interface QuestionsProps {
+  waiting: Waiting[];
+  changes: PendingChange[];
+  agents: Agent[];
+  /** Called when one was answered, to look again at what is left. */
+  answered(): Promise<void>;
+}
+
+/** Everything that waits for the person's answer: actions of agents, and changes to NetroBot. */
+export function Questions({ waiting, changes, agents, answered }: QuestionsProps) {
+  // What was just agreed to stays in sight, so that pressing the button has an answer.
+  const [made, setMade] = useState<string[]>([]);
+  if (waiting.length + changes.length + made.length === 0) return null;
   return (
-    <section>
-      <h1>{words.approvals}</h1>
-      <p className="quiet">{words.approvalsNote}</p>
-      {waiting.length === 0 && (
-        <p className="empty">
-          <Icon name="approvals" /> {words.nothingWaiting}
+    <Boxes>
+      {made.map((title, at) => (
+        <p key={at} className="made" role="status">
+          <Icon name="approvals" /> {words.made(title)}
         </p>
-      )}
+      ))}
+      {changes.map((change) => (
+        <ChangeBox
+          key={change.id}
+          change={change}
+          answered={(done) => {
+            if (done) setMade((before) => [...before, change.title]);
+            return answered();
+          }}
+        />
+      ))}
       {waiting.map((item) => (
-        <Card
+        <ApprovalBox
           key={item.approvalId}
           item={item}
           who={agents.find(({ id }) => id === item.agentId)?.name ?? words.name}
+          answered={answered}
         />
       ))}
-    </section>
+    </Boxes>
   );
 }
+
+export const Approvals = (props: QuestionsProps) => (
+  <section>
+    <h1>{words.approvals}</h1>
+    <p className="quiet">{words.approvalsNote}</p>
+    {props.waiting.length + props.changes.length === 0 && (
+      <p className="empty">
+        <Icon name="approvals" /> {words.nothingWaiting}
+      </p>
+    )}
+    <Questions {...props} />
+  </section>
+);

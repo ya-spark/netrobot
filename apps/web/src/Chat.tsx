@@ -9,6 +9,7 @@ import type {
 } from '@netrobot/contracts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
+import { Questions, type QuestionsProps } from './Approvals.js';
 import { Avatar } from './Avatar.js';
 import { Icon } from './Icon.js';
 import { Reply } from './Reply.js';
@@ -27,6 +28,8 @@ interface Props {
   chatId: string | undefined;
   /** Told while the agent is answering, so that its avatar lights up. */
   onSpeaking(speaking: boolean): void;
+  /** What waits for an answer in this chat. */
+  questions: QuestionsProps;
 }
 
 /** The agent's earlier chats, in a list that opens over the page and moves nothing. */
@@ -77,7 +80,7 @@ function PastChats(props: { agentId: string; chatId: string | undefined; chats: 
   );
 }
 
-export function Chat({ agent, chatId, onSpeaking }: Props) {
+export function Chat({ agent, chatId, onSpeaking, questions }: Props) {
   const chat = useLoaded<ChatView>(chatId && `/api/chats/${chatId}`);
   const chats = useLoaded<Page<ChatInfo>>(`/api/chats?agentId=${agent.id}`);
   const models = useLoaded<ProviderModels[]>('/api/models');
@@ -118,6 +121,7 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
     // A new status means the job moved on, and there is more to follow.
   }, [jobId, status, reload]);
 
+  const asked = questions.waiting.length + questions.changes.length;
   const running = live !== undefined && live.status === undefined && status !== 'failed';
   const speaking = running && live.text !== '';
   useEffect(() => onSpeaking(speaking), [speaking, onSpeaking]);
@@ -130,7 +134,7 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
   useEffect(() => {
     // A browser may give something back here, which React must not take for a clean-up.
     end.current?.scrollIntoView();
-  }, [chat.value, live]);
+  }, [chat.value, live, asked]);
 
   async function act(work: () => Promise<unknown>) {
     setProblem(undefined);
@@ -279,8 +283,8 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
               )}
               {status === 'queued' && <p className="quiet working">{words.queued}</p>}
               {status === 'waiting' && (
-                <p className="notice">
-                  <a href="#/approvals">{words.waiting}</a>
+                <p className="quiet">
+                  {asked > 0 ? words.waitingHere : <a href="#/approvals">{words.waiting}</a>}
                 </p>
               )}
               {status === 'failed' && (
@@ -304,6 +308,7 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
             </div>
           </article>
         )}
+        <Questions {...questions} />
         <div ref={end} />
       </div>
 

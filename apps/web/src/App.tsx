@@ -1,11 +1,16 @@
-import type { AppState, Chat as ChatEntry, Page, Waiting } from '@netrobot/contracts';
+import type {
+  AppState,
+  Chat as ChatEntry,
+  Page,
+  PendingChange,
+  Waiting,
+} from '@netrobot/contracts';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
 import { Approvals } from './Approvals.js';
 import { Permissions } from './Permissions.js';
 import { Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
-import { Changes } from './Changes.js';
 import { Chat } from './Chat.js';
 import { money } from './Costs.js';
 import { MemoryScreen } from './Memory.js';
@@ -33,7 +38,8 @@ export function App() {
   const [speaking, setSpeaking] = useState(false);
   const onSpeaking = useCallback((value: boolean) => setSpeaking(value), []);
 
-  const count = waiting.value?.length ?? 0;
+  const changes = useLoaded<PendingChange[]>('/api/changes', 3000);
+  const count = (waiting.value?.length ?? 0) + (changes.value?.length ?? 0);
   const before = useRef(count);
   useEffect(() => {
     if (count > before.current && document.hidden && notifying()) {
@@ -59,6 +65,14 @@ export function App() {
     };
     return <Setup done={done} />;
   }
+  const questions = {
+    waiting: waiting.value ?? [],
+    changes: changes.value ?? [],
+    agents,
+    answered: async () => {
+      await Promise.all([waiting.reload(), changes.reload(), state.reload()]);
+    },
+  };
   const chatting = !screen || screen === 'chat';
   const current = agents.find(({ id }) => id === first) ?? agents[0];
 
@@ -84,16 +98,20 @@ export function App() {
             <a href="#/settings/costs">{words.settings}</a>
           </p>
         )}
-        {(chatting || screen === 'approvals') && <Changes />}
         {chatting && current && (
           <Chat
             key={`${current.id}/${second ?? ''}`}
             agent={current}
             chatId={second}
             onSpeaking={onSpeaking}
+            questions={{
+              ...questions,
+              waiting: questions.waiting.filter(({ chatId }) => chatId && chatId === second),
+              changes: questions.changes.filter(({ chatId }) => chatId && chatId === second),
+            }}
           />
         )}
-        {screen === 'approvals' && <Approvals waiting={waiting.value ?? []} agents={agents} />}
+        {screen === 'approvals' && <Approvals {...questions} />}
         {screen === 'permissions' && (
           <Permissions agents={agents} {...(first && { ruleId: first })} />
         )}

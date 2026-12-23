@@ -540,8 +540,7 @@ main {
   overflow: hidden;
 }
 
-main:not(.welcome) > .notice,
-main:not(.welcome) > .card {
+main:not(.welcome) > .notice {
   margin: 0.75rem 1.5rem 0;
 }
 
@@ -986,6 +985,82 @@ tbody tr:last-child td {
 
 summary {
   cursor: pointer;
+}
+
+/* What NetroBot itself asks or tells. `.boxes` is the place, and `.box` is one of them. */
+
+.boxes {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.messages .boxes {
+  margin: 0 0 1.5rem;
+  /* In line with what the agent wrote, past its face. */
+  padding-left: 2.55rem;
+}
+
+.box {
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  box-shadow: var(--lift);
+}
+
+.box > * {
+  margin: 0 0 0.9rem;
+}
+
+.box > :last-child {
+  margin-bottom: 0;
+}
+
+.box .lead {
+  margin-bottom: 0.15rem;
+  color: var(--accent);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.box h3 {
+  font-size: 1.1rem;
+}
+
+.box dt::first-letter {
+  text-transform: uppercase;
+}
+
+.box textarea {
+  field-sizing: content;
+  width: 100%;
+  min-height: 2.5rem;
+}
+
+.made {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--good);
+  font-weight: 550;
+}
+
+.box .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.box .check {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+
+.box .always summary {
+  color: var(--quiet);
 }
 
 /* Chat */
@@ -1459,6 +1534,10 @@ main > section.chat {
   .chat form {
     width: calc(100% - 1.5rem);
     margin-bottom: 0.75rem;
+  }
+
+  .messages .boxes {
+    padding-left: 0;
   }
 
   dl > div {
