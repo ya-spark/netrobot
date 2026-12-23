@@ -12,6 +12,7 @@ import { Permissions } from './Permissions.js';
 import { Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
 import { Chat } from './Chat.js';
+import { GatewaysScreen } from './Connections.js';
 import { money } from './Costs.js';
 import { Libraries } from './Libraries.js';
 import { MemoryScreen } from './Memory.js';
@@ -126,6 +127,7 @@ export function App() {
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'profile' && <ProfileScreen reload={state.reload} />}
         {screen === 'memory' && <MemoryScreen />}
+        {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
         {screen === 'plugins' && <Plugins tab={first} />}
         {screen === 'settings' && <Settings agents={agents} tab={first} />}
         {screen === 'agent' && (

@@ -9,7 +9,7 @@
 
 Netro comes with six skills: **Daily news**, **Resume writer**, **Cover letter**, **Email writer**, **Summarizer** and **Day planner**. Just ask, such as "Fit my resume to this job" with the job description and your old resume. It uses only facts you gave it.
 
-- **News every day:** open **Schedules**, choose "Daily news" and press **Resume**. For news on your own topics, add a search key for **Web** under **Plugins**.
+- **News every day:** open **Schedules**, choose "Daily news" and press **Resume**. For news on your own topics, open **Netro gateway** under **Gateways** and add a free search key for **Web**.
 - **Make them yours:** change, delete or add skills on the **Skills** screen.
 
 ## Good to know
@@ -18,5 +18,6 @@ Netro comes with six skills: **Daily news**, **Resume writer**, **Cover letter**
 - **Libraries:** documents your agents can search and read. Netro can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
-- **Plugins:** connect tools such as Gmail or web search, or chat from your phone with Telegram.
+- **Gateways:** the tools your agents can use, such as web search, Gmail or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.
+- **Plugins:** add tool packs with new tools, or chat from your phone with Telegram.
 - **Backups:** off until you turn them on in **Settings**.

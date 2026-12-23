@@ -30,4 +30,4 @@ The checks use a stand-in for the core that keeps everything in memory, so they 
 - Keep data only in the store and folder the core gives you.
 - Throw `PluginFailure` for a problem the user should read about. The details of any other error stay hidden, because they could hold a secret.
 - Ask the core for another plugin with `core.use()`. Never import one.
-- Tool plugins are different: they are ordinary [MCP](https://modelcontextprotocol.io) servers, in any language.
+- A plugin of type `tools` is a tool pack. Its owner puts it in a gateway to give its tools to agents. Tool packs are ordinary [MCP](https://modelcontextprotocol.io) servers, in any language.
