@@ -15,6 +15,7 @@ Netro comes with six skills: **Daily news**, **Resume writer**, **Cover letter**
 ## Good to know
 
 - **Approvals:** sending and deleting wait for you. You can set rules on the **Permissions** screen.
+- **Libraries:** documents your agents can search and read. Netro can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
 - **Gateways:** the tools your agents can use, such as web search, Gmail or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.

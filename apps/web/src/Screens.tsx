@@ -1,4 +1,12 @@
-import type { Activity, Agent, GatewayView, Page, PluginForm, Template } from '@netrobot/contracts';
+import type {
+  Activity,
+  Agent,
+  GatewayView,
+  LibraryView,
+  Page,
+  PluginForm,
+  Template,
+} from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
@@ -416,6 +424,20 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
   const [templateId, setTemplateId] = useState('');
   const gateways = useLoaded<GatewayView[]>('/api/gateways');
   const [linked, setLinked] = useState<string[]>(agent?.gatewayIds ?? []);
+  const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  // Until the person ticks something, show what it can use now.
+  const [ticked, setTicked] = useState<string[]>();
+  const usable =
+    ticked ??
+    (libraries.value ?? [])
+      .filter(({ agentIds }) => agent && agentIds.includes(agent.id))
+      .map(({ id }) => id);
+  const give = async (agentId: string) => {
+    if (ticked === undefined) return;
+    await call(`/api/agents/${agentId}/libraries`, 'PUT', { libraryIds: ticked });
+    await libraries.reload();
+    setTicked(undefined);
+  };
   const [fields, setFields] = useState({
     name: agent?.name ?? '',
     role: agent?.role ?? '',
@@ -446,6 +468,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
     void act(async () => {
       if (agent) {
         await call(`/api/agents/${agent.id}`, 'PATCH', { ...fields, gatewayIds: linked });
+        await give(agent.id);
         await reload();
       } else {
         const made = await call<Agent>('/api/agents', 'POST', {
@@ -453,6 +476,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
           gatewayIds: linked,
           ...(templateId && { templateId }),
         });
+        await give(made.id);
         const { cron, task } = starters[templateId] ?? {};
         if (cron && task) {
           // Saved switched off, for the person to turn on.
@@ -535,6 +559,24 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
                 onChange={(event) =>
                   setLinked(
                     event.target.checked ? [...linked, id] : linked.filter((item) => item !== id),
+                  )
+                }
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>{words.libraries}</legend>
+          {libraries.value?.length === 0 && <p className="quiet">{words.noLibraries}</p>}
+          {libraries.value?.map(({ id, name }) => (
+            <label key={id} className="check">
+              <input
+                type="checkbox"
+                checked={usable.includes(id)}
+                onChange={(event) =>
+                  setTicked(
+                    event.target.checked ? [...usable, id] : usable.filter((item) => item !== id),
                   )
                 }
               />
