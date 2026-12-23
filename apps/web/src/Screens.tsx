@@ -1,6 +1,7 @@
 import type { Action, Activity, Agent, Page, PluginForm, Template } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { AgentCost, CostsCard } from './Costs.js';
 import { words } from './words.js';
 
 export interface Waiting {
@@ -60,10 +61,19 @@ export function Approvals({ waiting, agents }: { waiting: Waiting[]; agents: Age
 }
 
 export function ActivityScreen({ agents }: { agents: Agent[] }) {
-  const [filter, setFilter] = useState({ agentId: '', result: '', text: '', from: '', to: '' });
+  const [filter, setFilter] = useState({
+    agentId: '',
+    pluginId: '',
+    result: '',
+    text: '',
+    from: '',
+    to: '',
+  });
   const [after, setAfter] = useState<string>();
   const query = new URLSearchParams();
+  const plugins = useLoaded<PluginForm[]>('/api/plugins');
   if (filter.agentId) query.set('agentId', filter.agentId);
+  if (filter.pluginId) query.set('pluginId', filter.pluginId);
   if (filter.result) query.set('result', filter.result);
   if (filter.text) query.set('text', filter.text);
   // Whole days, in the user's own time.
@@ -106,6 +116,18 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
         >
           <option value="">{words.anyAgent}</option>
           {agents.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={words.plugin}
+          value={filter.pluginId}
+          onChange={(event) => change({ pluginId: event.target.value })}
+        >
+          <option value="">{words.anyPlugin}</option>
+          {plugins.value?.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
             </option>
@@ -329,12 +351,13 @@ function SettingsForm({ saved }: { saved: Choices }) {
   );
 }
 
-export function Settings() {
+export function Settings({ agents }: { agents: Agent[] }) {
   const { value, problem } = useLoaded<Choices>('/api/settings');
   return (
     <section>
       <h1>{words.settings}</h1>
       <Problem text={problem} />
+      <CostsCard agents={agents} />
       {value && <SettingsForm saved={value} />}
     </section>
   );
@@ -401,6 +424,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
   return (
     <section>
       <h1>{agent ? words.editAgent : words.newAgent}</h1>
+      {agent && <AgentCost agentId={agent.id} />}
       <form className="card" onSubmit={save}>
         {!agent && (
           <label>

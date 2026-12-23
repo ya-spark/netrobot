@@ -6,6 +6,19 @@ import type { Generated } from 'kysely';
  * user, so that others can be added without a rewrite. JSON is kept as text.
  */
 export interface Tables {
+  /** One AI request. */
+  usage: {
+    workspaceId: Id;
+    agentId: Id | null;
+    jobId: Id | null;
+    pluginId: string;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    /** In US dollars, as worked out then. Null if no price was known. */
+    cost: number | null;
+    at: Time;
+  };
   secrets: {
     workspaceId: Id;
     pluginId: string;

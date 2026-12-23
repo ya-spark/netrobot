@@ -104,3 +104,16 @@ test('lists plugins and models, and says what is wrong with a setting', async ()
     status: 404,
   });
 });
+
+test('sets a limit and a price, and warns near the limit', async () => {
+  const price = { pluginId: 'example-models', model: 'echo', price: { input: 1, output: 2 } };
+  await call('/api/costs/price', 'PUT', price);
+  await call('/api/costs/cap', 'PUT', { cap: 0 });
+  expect(await call('/api/costs')).toMatchObject({
+    cap: 0,
+    prices: { 'example-models/echo': { input: 1, output: 2 } },
+  });
+  expect(await call('/api/state')).toMatchObject({ nearCap: { cap: 0 } });
+  await call('/api/costs/cap', 'PUT', { cap: null });
+  expect(await call('/api/state')).not.toHaveProperty('nearCap');
+});

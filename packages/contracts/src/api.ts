@@ -3,7 +3,7 @@ import type { Agent } from './agents.js';
 import type { Id, Json } from './basics.js';
 import type { Message } from './core.js';
 import type { PluginType } from './manifest.js';
-import type { ModelInfo } from './models.js';
+import type { ModelInfo, Price } from './models.js';
 import type { PluginState } from './plugin.js';
 import type { Job, JobStatus, Step } from './runtime.js';
 
@@ -27,6 +27,22 @@ export interface AppState {
   version: string;
   paused: boolean;
   agents: Agent[];
+  /** The month's limit for AI costs, once 80% of it is spent. */
+  nearCap?: { spent: number; cap: number };
+}
+
+/** This month's AI costs, in US dollars. They are estimates. */
+export interface Costs {
+  /** When the month began. */
+  since: string;
+  total: number;
+  /** Adds up to the total. An agent id of "" is for requests that no agent made. */
+  agents: { agentId: Id; cost: number }[];
+  /** Models used this month that have no price, so their cost is not counted. */
+  uncounted: { pluginId: string; model: string }[];
+  cap: number | null;
+  /** Prices the user entered, by "pluginId/model". */
+  prices: { [key: string]: Price };
 }
 
 export interface ProviderModels {

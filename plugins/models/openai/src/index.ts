@@ -16,6 +16,40 @@ const reads: [RegExp, number][] = [
   [/^o\d/, 200_000],
 ];
 
+/** US dollars for a million tokens, input and output, for short requests. Checked in December 2026. */
+const prices: Record<string, [number, number]> = {
+  'gpt-6.3-astra': [8, 40],
+  'gpt-6.2-astra': [8, 40],
+  'gpt-6-astra': [10, 50],
+  'gpt-6.2-sol': [2, 10],
+  'gpt-6.1-sol': [2, 10],
+  'gpt-6-sol': [2, 10],
+  'gpt-6.1-terra': [1, 5],
+  'gpt-6-luna': [0.1, 0.5],
+  'gpt-5.6-sol': [5, 30],
+  'gpt-5.6-terra': [2, 12],
+  'gpt-5.6-luna': [0.2, 1.2],
+  'gpt-5.5': [5, 30],
+  'gpt-5.5-pro': [30, 180],
+  'gpt-5.4': [2.5, 15],
+  'gpt-5.4-pro': [30, 180],
+  'gpt-5.4-mini': [0.75, 4.5],
+  'gpt-5.4-nano': [0.2, 1.25],
+  'gpt-5.2': [1.75, 14],
+  'gpt-5.2-pro': [21, 168],
+  'gpt-5.1': [1.25, 10],
+  'gpt-4.1': [2, 8],
+  'gpt-4.1-mini': [0.4, 1.6],
+  'gpt-4o': [2.5, 10],
+  'gpt-4o-mini': [0.15, 0.6],
+};
+
+/** Nothing for a model that is not in the list, so that a price is never guessed. */
+function priceOf(id: string) {
+  const found = prices[id.replace(/-\d{4}-\d{2}-\d{2}$/, '')];
+  return found && { price: { input: found[0], output: found[1] } };
+}
+
 export function openai(request: typeof fetch = (...args) => fetch(...args)) {
   return definePlugin('models', {
     async start(core) {
@@ -38,6 +72,7 @@ export function openai(request: typeof fetch = (...args) => fetch(...args)) {
               local: false,
               tools: true,
               contextTokens: reads.find(([pattern]) => pattern.test(id))?.[1] ?? 128_000,
+              ...priceOf(id),
             }));
         },
         async connect(scope, model) {

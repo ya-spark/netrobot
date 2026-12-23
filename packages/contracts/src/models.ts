@@ -2,6 +2,12 @@ import type { Id, Json, Scope } from './basics.js';
 import type { ToolInfo } from './gateways.js';
 import type { Base } from './plugin.js';
 
+/** In US dollars for a million tokens. */
+export interface Price {
+  input: number;
+  output: number;
+}
+
 export interface ModelInfo {
   id: string;
   name: string;
@@ -10,8 +16,8 @@ export interface ModelInfo {
   /** Can ask for tools. */
   tools: boolean;
   contextTokens: number;
-  /** In US dollars for a million tokens. Missing if it is not known. */
-  price?: { input: number; output: number };
+  /** Missing if it is not known. */
+  price?: Price;
 }
 
 export interface ModelToolCall {
