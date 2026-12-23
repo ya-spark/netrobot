@@ -28,6 +28,7 @@ import { Recovery } from './recovery.js';
 import { Replacer } from './replacer.js';
 import { Plugins, type PluginStatus, type Services } from './plugins.js';
 import { CoreChats, PluginChats } from './services/chats.js';
+import { Connections } from './services/connections.js';
 import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
@@ -59,6 +60,7 @@ export class NetroBot {
   readonly plugins: Plugins;
   readonly gate: Gate;
   readonly costs: Costs;
+  readonly connections: Connections;
   readonly learner: Learner;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
@@ -116,7 +118,16 @@ export class NetroBot {
       clean: (text) => secrets.redactor.clean(text),
       log,
     });
+    this.connections = new Connections({
+      db,
+      scopes,
+      secrets,
+      folder: options.folder.plugins,
+      packages: options.packages,
+      plugins: () => this.plugins,
+    });
     this.plugins = new Plugins({
+      signIn: (pluginId, signInId) => this.connections.keys(pluginId, signInId),
       services: (manifest, dataSet) => this.services(manifest, dataSet),
       guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
       prepare: (manifest, plugin, core, dataSet) => this.prepare(manifest, plugin, core, dataSet),

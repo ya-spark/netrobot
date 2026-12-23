@@ -1,0 +1,17 @@
+{
+  "id": "gateways",
+  "type": "gateways",
+  "name": "Gateways",
+  "description": "Gives each agent the tools behind the gateways you link to it.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "use": ["agents", "tools"]
+  },
+  "dataVersion": 1
+}

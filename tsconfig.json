@@ -8,6 +8,7 @@
     { "path": "apps/cli" },
     { "path": "plugins/accounts/local" },
     { "path": "plugins/agents/standard" },
+    { "path": "plugins/gateways/builtin" },
     { "path": "plugins/memory/simple" },
     { "path": "plugins/memory/builtin" },
     { "path": "plugins/models/claude" },

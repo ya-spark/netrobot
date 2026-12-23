@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import {
   type Agent,
   type AppState,
+  type Gateway,
   type ChatView,
   type Json,
   type Memories,
@@ -174,6 +175,7 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       role: { type: 'string', maxLength: 200 },
       avatar: { type: 'string', maxLength: 8 },
       instructions: { type: 'string', maxLength: 20_000 },
+      gatewayIds: { type: 'array', maxItems: 50, items: text },
       model: {
         type: 'object',
         required: ['pluginId', 'model'],
@@ -288,6 +290,73 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
         return {};
       },
     );
+
+    const gateways = () => core().plugins.use('gateways');
+    routes.get('/api/gateways', async () => (await gateways()).list(me()));
+    type Entry = { pluginId: string; signInId?: string; keys?: Record<string, string> };
+    routes.put<{ Body: { id?: string; name: string; tools: Entry[] } }>(
+      '/api/gateways',
+      body(['name', 'tools'], {
+        id: text,
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        tools: {
+          type: 'array',
+          maxItems: 50,
+          items: {
+            type: 'object',
+            required: ['pluginId'],
+            additionalProperties: false,
+            properties: {
+              pluginId: text,
+              signInId: text,
+              keys: { type: 'object', additionalProperties: { type: 'string' } },
+            },
+          },
+        },
+      }),
+      async (request): Promise<Gateway> => {
+        const { id, name, tools } = request.body;
+        const kept: Gateway['tools'] = [];
+        for (const { pluginId, signInId, keys } of tools) {
+          // New keys are a new account. Without any, the one before stays.
+          const account =
+            keys && Object.keys(keys).length > 0
+              ? await core().connections.signIn(me(), pluginId, keys)
+              : signInId;
+          kept.push({ pluginId, ...(account !== undefined && { signInId: account }) });
+        }
+        return (await gateways()).save(me(), { ...(id && { id }), name, tools: kept });
+      },
+    );
+    routes.delete<Params>('/api/gateways/:id', async (request) => {
+      await (await gateways()).delete(me(), request.params.id);
+      return {};
+    });
+
+    routes.get('/api/servers', () => core().connections.list(me()));
+    routes.post<{ Body: { name: string; command?: string; args?: string[]; url?: string } }>(
+      '/api/servers',
+      body(['name'], {
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        command: text,
+        args: { type: 'array', maxItems: 100, items: { type: 'string' } },
+        url: { type: 'string', pattern: '^https?://' },
+      }),
+      async (request) => {
+        const { name, command, args = [], url } = request.body;
+        if ((command === undefined) === (url === undefined)) {
+          throw Object.assign(new Error('Give either a command or an address.'), {
+            statusCode: 400,
+          });
+        }
+        const server = url === undefined ? { name, command: command!, args } : { name, url };
+        return { id: await core().connections.add(me(), server) };
+      },
+    );
+    routes.delete<Params>('/api/servers/:id', async (request) => {
+      await core().connections.remove(me(), request.params.id);
+      return {};
+    });
 
     const memory = () => core().plugins.use('memory');
     async function remembered(): Promise<MemoryItem[]> {

@@ -1,6 +1,15 @@
-import type { Action, Activity, Agent, Page, PluginForm, Template } from '@netrobot/contracts';
+import type {
+  Action,
+  Activity,
+  Agent,
+  Gateway,
+  Page,
+  PluginForm,
+  Template,
+} from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Connections } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
 import { words } from './words.js';
 
@@ -285,9 +294,13 @@ export function Plugins() {
     <section>
       <h1>{words.plugins}</h1>
       <Problem text={problem} />
-      {value?.map((plugin) => (
-        <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
-      ))}
+      <Connections />
+      <h2>{words.installed}</h2>
+      {value
+        ?.filter(({ type }) => type !== 'tools')
+        .map((plugin) => (
+          <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
+        ))}
     </section>
   );
 }
@@ -370,6 +383,8 @@ export function Settings({ agents }: { agents: Agent[] }) {
 export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<void> }) {
   const templates = useLoaded<Template[]>('/api/templates');
   const [templateId, setTemplateId] = useState('');
+  const gateways = useLoaded<Gateway[]>('/api/gateways');
+  const [linked, setLinked] = useState<string[]>(agent?.gatewayIds ?? []);
   const [fields, setFields] = useState({
     name: agent?.name ?? '',
     role: agent?.role ?? '',
@@ -393,11 +408,12 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
     event.preventDefault();
     void act(async () => {
       if (agent) {
-        await call(`/api/agents/${agent.id}`, 'PATCH', fields);
+        await call(`/api/agents/${agent.id}`, 'PATCH', { ...fields, gatewayIds: linked });
         await reload();
       } else {
         const made = await call<Agent>('/api/agents', 'POST', {
           ...fields,
+          gatewayIds: linked,
           ...(templateId && { templateId }),
         });
         await reload();
@@ -447,6 +463,24 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
         {field('role', words.role)}
         {field('avatar', words.avatar)}
         {field('instructions', words.instructions, true)}
+        <fieldset>
+          <legend>{words.gateways}</legend>
+          {gateways.value?.length === 0 && <p className="quiet">{words.noGateways}</p>}
+          {gateways.value?.map(({ id, name }) => (
+            <label key={id} className="check">
+              <input
+                type="checkbox"
+                checked={linked.includes(id)}
+                onChange={(event) =>
+                  setLinked(
+                    event.target.checked ? [...linked, id] : linked.filter((item) => item !== id),
+                  )
+                }
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
         <button type="submit">{agent ? words.save : words.create}</button>
         {agent && (
           <button

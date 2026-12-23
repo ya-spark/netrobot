@@ -84,3 +84,14 @@ export interface Memories {
   /** Whether useful things are saved without being asked. */
   learning: boolean;
 }
+
+/** An MCP server, and the tools it offers. */
+export interface ToolServer {
+  id: string;
+  name: string;
+  description: string;
+  /** True for one the owner added, which can be removed. */
+  added: boolean;
+  tools: { name: string; description: string }[];
+  problem?: string;
+}

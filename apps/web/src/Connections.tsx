@@ -1,0 +1,201 @@
+import type { Gateway, ToolServer } from '@netrobot/contracts';
+import { type FormEvent, useState } from 'react';
+import { call, useLoaded } from './api.js';
+import { words } from './words.js';
+
+/** Splits a command as a terminal does, so that a part in quotes stays whole. */
+const parts = (text: string) =>
+  (text.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((part) => part.replace(/^(["'])(.*)\1$/, '$2'));
+
+/** One "NAME=value" on each line. */
+const keysIn = (text: string) =>
+  Object.fromEntries(
+    text
+      .split('\n')
+      .map((line) => /^\s*([^=\s]+)\s*=(.*)$/.exec(line))
+      .filter((found) => found !== null)
+      .map((found) => [found[1]!, found[2]!.trim()]),
+  );
+
+function useWork() {
+  const [problem, setProblem] = useState<string>();
+  const work = async (run: () => Promise<unknown>) => {
+    setProblem(undefined);
+    try {
+      await run();
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+  };
+  return { work, problem };
+}
+
+function GatewayForm(props: { gateway?: Gateway; servers: ToolServer[]; reload(): Promise<void> }) {
+  const { gateway, servers, reload } = props;
+  const [name, setName] = useState(gateway?.name ?? '');
+  const [chosen, setChosen] = useState<string[]>(gateway?.tools.map((tool) => tool.pluginId) ?? []);
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const { work, problem } = useWork();
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    void work(async () => {
+      await call('/api/gateways', 'PUT', {
+        ...(gateway && { id: gateway.id }),
+        name,
+        tools: chosen.map((pluginId) => ({
+          pluginId,
+          ...gateway?.tools.find((tool) => tool.pluginId === pluginId),
+          keys: keysIn(keys[pluginId] ?? ''),
+        })),
+      });
+      setKeys({});
+      if (!gateway) {
+        setName('');
+        setChosen([]);
+      }
+      await reload();
+    });
+  }
+
+  return (
+    <form className="card" onSubmit={save}>
+      <label>
+        {words.gatewayName}
+        <input required value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      {servers.map((server) => (
+        <div key={server.id}>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={chosen.includes(server.id)}
+              onChange={(event) =>
+                setChosen(
+                  event.target.checked
+                    ? [...chosen, server.id]
+                    : chosen.filter((id) => id !== server.id),
+                )
+              }
+            />
+            {server.name}
+          </label>
+          {chosen.includes(server.id) && (
+            <label>
+              {gateway?.tools.find((tool) => tool.pluginId === server.id)?.signInId
+                ? words.newKeys
+                : words.keys}
+              <textarea
+                rows={2}
+                autoComplete="off"
+                value={keys[server.id] ?? ''}
+                onChange={(event) => setKeys({ ...keys, [server.id]: event.target.value })}
+              />
+            </label>
+          )}
+        </div>
+      ))}
+      <button type="submit">{gateway ? words.save : words.create}</button>
+      {gateway && (
+        <button
+          type="button"
+          onClick={() =>
+            void work(async () => {
+              await call(`/api/gateways/${gateway.id}`, 'DELETE');
+              await reload();
+            })
+          }
+        >
+          {words.forget}
+        </button>
+      )}
+      {problem && <p className="notice">{problem}</p>}
+    </form>
+  );
+}
+
+function AddServer({ reload }: { reload(): Promise<void> }) {
+  const [name, setName] = useState('');
+  const [where, setWhere] = useState('');
+  const { work, problem } = useWork();
+
+  function add(event: FormEvent) {
+    event.preventDefault();
+    void work(async () => {
+      const [command, ...args] = parts(where);
+      await call(
+        '/api/servers',
+        'POST',
+        /^https?:\/\//.test(where) ? { name, url: where.trim() } : { name, command, args },
+      );
+      setName('');
+      setWhere('');
+      await reload();
+    });
+  }
+
+  return (
+    <form className="card" onSubmit={add}>
+      <h3>{words.addServer}</h3>
+      <p className="quiet">{words.serverWarning}</p>
+      <label>
+        {words.serverName}
+        <input required value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label>
+        {words.serverWhere}
+        <input required value={where} onChange={(event) => setWhere(event.target.value)} />
+      </label>
+      <button type="submit">{words.add}</button>
+      {problem && <p className="notice">{problem}</p>}
+    </form>
+  );
+}
+
+export function Connections() {
+  const servers = useLoaded<ToolServer[]>('/api/servers');
+  const gateways = useLoaded<Gateway[]>('/api/gateways');
+  const { work, problem } = useWork();
+  const reload = async () => {
+    await Promise.all([servers.reload(), gateways.reload()]);
+  };
+  return (
+    <>
+      <h2>{words.servers}</h2>
+      {(servers.problem ?? problem) && <p className="notice">{servers.problem ?? problem}</p>}
+      {servers.value?.map((server) => (
+        <article key={server.id} className="card">
+          <h3>{server.name}</h3>
+          <p className="quiet">{server.description}</p>
+          {server.problem && <p className="notice">{server.problem}</p>}
+          {server.tools.length > 0 && <p>{server.tools.map((tool) => tool.name).join(', ')}</p>}
+          {server.added && (
+            <button
+              type="button"
+              onClick={() =>
+                void work(async () => {
+                  await call(`/api/servers/${server.id}`, 'DELETE');
+                  await reload();
+                })
+              }
+            >
+              {words.forget}
+            </button>
+          )}
+        </article>
+      ))}
+      <AddServer reload={reload} />
+      <h2>{words.gateways}</h2>
+      <p className="quiet">{words.gatewaysNote}</p>
+      {gateways.value?.map((gateway) => (
+        <GatewayForm
+          key={gateway.id}
+          gateway={gateway}
+          servers={servers.value ?? []}
+          reload={reload}
+        />
+      ))}
+      <GatewayForm servers={servers.value ?? []} reload={reload} />
+    </>
+  );
+}
