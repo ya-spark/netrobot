@@ -512,6 +512,26 @@ export class NetroBot {
     await this.chats.add(owner, { chatId, from: 'agent', text }, `report/${jobId}`);
   }
 
+  /** Whether the owner lets other devices on the home network open the web app. */
+  async shared(): Promise<boolean> {
+    return (await getOption<boolean>(this.db, 'home', 'shared')) === true;
+  }
+
+  async setShared(scope: Scope, on: boolean): Promise<void> {
+    const { userId } = this.scopes.check(scope);
+    if (userId === undefined) {
+      throw new PluginFailure('not_allowed', 'Only you can change who reaches NetroBot.');
+    }
+    await setOption(this.db, 'home', 'shared', on);
+    await this.activity.add(scope, {
+      by: { type: 'user', id: userId },
+      action: 'sharing.changed',
+      summary: on ? 'Let the home network open NetroBot' : 'Closed NetroBot to the home network',
+      result: 'done',
+      decidedBy: { userId },
+    });
+  }
+
   isPaused(scope: Scope): boolean {
     return this.pause.isOn(this.scopes.check(scope).workspaceId);
   }

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { addresses, isPrivate, shared } from './sharing.js';
 
 export interface RecoveryOptions {
   core: () => NetroBot;
@@ -13,12 +14,23 @@ export interface RecoveryOptions {
  * computer too, but those carry its own address, or a name that is not this computer's.
  */
 export function isLocal({ ip, headers }: Pick<FastifyRequest, 'ip' | 'headers'>): boolean {
-  if (!/^(::ffff:)?127\.|^::1$/.test(ip)) return false;
+  // In a container, this computer's browser arrives from the container's own private network.
+  const near = process.env.NETROBOT_CONTAINER ? isPrivate(ip) : /^(::ffff:)?127\.|^::1$/.test(ip);
+  if (!near) return false;
   // Something passed it on, so it may come from anywhere.
   if (headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined) return false;
   const { host, origin } = headers;
   if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return false;
   return origin === undefined || origin === `http://${host}`;
+}
+
+/** A browser on another device of the home network, once the owner turned that on. */
+export function isShared({ headers, raw }: Pick<FastifyRequest, 'headers' | 'raw'>): boolean {
+  if (!(shared in raw.socket)) return false;
+  const { host = '', origin } = headers;
+  // Only by this computer's own address, so that another website's name cannot reach it.
+  if (!addresses().includes(host.replace(/:\d+$/, ''))) return false;
+  return origin === undefined || origin === `https://${host}`;
 }
 
 /** The recovery page. It uses no plugin, and not even the web app, so it works without them. */

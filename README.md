@@ -18,6 +18,8 @@ Forgot your password? Run `npm start -- reset-password`. Nothing is lost. To use
 
 Everything that belongs to you is kept in the folder `.netrobot` in your home folder. To use another one, add `--data <folder>`. The file `key` in it opens your saved passwords, so never share it or keep it with a backup.
 
+Ready-made installers, Docker and other ways to run it are in the [install guide](docs/install.md).
+
 ## If it stops working
 
 A plugin that fails gives way to the last one that worked. If that is not enough, make a recovery code with `npm start -- recovery-code`, keep it somewhere safe, and open `/recovery` on the address NetroBot shows. It opens only on the computer that runs NetroBot, and can bring back the plugins it came with. `npm start -- restore-originals` does the same without the page.

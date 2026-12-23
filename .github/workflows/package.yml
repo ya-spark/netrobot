@@ -1,0 +1,112 @@
+name: Package
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - installer/**
+      - scripts/package.mjs
+      - Dockerfile
+      - .github/workflows/package.yml
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x64 }
+          - { os: windows-latest, name: windows-x64 }
+          - { os: macos-latest, name: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/package.mjs
+      # Started from elsewhere, with no Node.js of its own on the path.
+      - name: Try the folder
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" && cp -R dist/netrobot "$RUNNER_TEMP/try/"
+          cd "$RUNNER_TEMP/try/netrobot"
+          node=runtime/node
+          [ -f runtime/node.exe ] && node=runtime/node.exe
+          "./$node" apps/cli/dist/index.js start --port 4399 --data "$RUNNER_TEMP/data" > ../log 2>&1 &
+          for i in $(seq 30); do curl -fs http://127.0.0.1:4399/api/status && break; sleep 1; done
+          curl -fs http://127.0.0.1:4399/ > /dev/null
+          cat ../log
+          ! grep -i "cannot be used" ../log
+          kill %1
+      - name: Archive
+        if: runner.os != 'Windows'
+        run: tar -czf dist/netrobot-${{ matrix.name }}.tar.gz -C dist netrobot
+      - name: Mac disk image
+        if: runner.os == 'macOS'
+        run: VERSION="${GITHUB_REF_NAME#v}" sh installer/mac.sh
+      - name: Windows installer and archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          & $iscc "/DVersion=$version" installer\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path dist\netrobot -DestinationPath dist\netrobot-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.exe
+            dist/*.dmg
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t netrobot .
+      - name: Try the container
+        run: |
+          docker run -d --name try -p 127.0.0.1:4310:4310 netrobot
+          for i in $(seq 30); do curl -fs http://localhost:4310/api/status && break; sleep 1; done
+          curl -fs http://localhost:4310/api/auth
+          docker logs try
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [package, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --verify-tag
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image=ghcr.io/ya-spark/netrobot
+          docker build -t "$image:${GITHUB_REF_NAME#v}" -t "$image:latest" .
+          docker push --all-tags "$image"

@@ -13,6 +13,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { api, owner } from './api.js';
 import { recoveryPage } from './recovery.js';
+import { Sharing } from './sharing.js';
 
 const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
@@ -46,6 +47,8 @@ export function createServer({
 
 export interface StartOptions extends ServerOptions {
   port?: number;
+  /** The port other devices on the home network use, when the owner lets them. */
+  networkPort?: number;
   /** Where everything that belongs to the user is kept. */
   data?: string;
   /** The folder with the plugins that come with NetroBot. */
@@ -98,7 +101,7 @@ export async function restoreOriginals(options: Pick<StartOptions, 'data' | 'bun
   await withRecovery(folder, packages, (recovery) => recovery.restoreOriginals());
 }
 
-/** Listens only on this computer, so nothing else on the network can reach it. */
+/** Listens only on this computer, unless the owner lets the home network in. */
 export async function startServer(options: StartOptions = {}): Promise<{
   url: string;
   stop: () => Promise<void>;
@@ -106,7 +109,13 @@ export async function startServer(options: StartOptions = {}): Promise<{
   const { port = 4310, webRoot } = options;
   let core = await startCore(options);
   const server = createServer(webRoot === undefined ? {} : { webRoot });
-  api(server, () => core, version);
+  let sharing: Sharing | undefined;
+  api(
+    server,
+    () => core,
+    version,
+    () => sharing,
+  );
   recoveryPage(server, {
     core: () => core,
     restart: async () => {
@@ -114,10 +123,21 @@ export async function startServer(options: StartOptions = {}): Promise<{
       core = await startCore(options);
     },
   });
+  server.addHook('preClose', async () => sharing?.set(false));
   server.addHook('onClose', () => core.stop());
   try {
-    const url = await server.listen({ host: '127.0.0.1', port });
-    return { url, stop: () => server.close() };
+    // Inside a container it must listen on every address; the container publishes it to
+    // this computer only.
+    const host = process.env.NETROBOT_CONTAINER ? '0.0.0.0' : '127.0.0.1';
+    const url = await server.listen({ host, port });
+    const networkPort = options.networkPort ?? (port === 0 ? 0 : port + 1);
+    sharing = new Sharing(server, dataFolder(options.data).root, networkPort);
+    if (await core.shared()) {
+      await sharing.set(true).catch((error: unknown) => {
+        core.log('warn', 'core', 'Could not open to the home network', { reason: String(error) });
+      });
+    }
+    return { url: url.replace('0.0.0.0', '127.0.0.1'), stop: () => server.close() };
   } catch (error) {
     await server.close();
     throw error;
