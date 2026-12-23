@@ -10,7 +10,7 @@ export default {
     return {
       ...memory,
       async save(scope, item) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await new Promise((resolve) => setTimeout(resolve, 1500));
         return memory.save(scope, item);
       },
     };
