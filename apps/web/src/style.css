@@ -543,7 +543,7 @@ main > section > h2 {
 
 .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   column-gap: 1rem;
   align-items: end;
 }
@@ -818,6 +818,10 @@ table {
   width: 100%;
 }
 
+.card:not(.scroll) > table {
+  margin-bottom: 1.25rem;
+}
+
 th,
 td {
   text-align: left;
@@ -996,7 +1000,7 @@ main > section.chat {
   clip-path: inset(50%);
 }
 
-.messages article p {
+.messages article > div > p {
   margin: 0;
   overflow-wrap: anywhere;
 }

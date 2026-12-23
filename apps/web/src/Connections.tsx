@@ -267,7 +267,7 @@ function AddServer({ reload }: { reload(): Promise<void> }) {
 }
 
 /** The apps and services agents can use. */
-export function ToolServers() {
+export function ToolServers({ cameBack }: { cameBack: boolean }) {
   const servers = useLoaded<ToolServer[]>('/api/servers');
   const { work, problem } = useWork();
   const { reload } = servers;
@@ -290,6 +290,8 @@ export function ToolServers() {
             </>
           }
           about={server.description}
+          // Someone back from a sign-in that did not work sees why.
+          open={cameBack && server.signIn?.kind === 'oauth'}
         >
           {server.problem && <p className="notice">{server.problem}</p>}
           {server.signIn?.kind === 'oauth' && <Account server={server} reload={reload} />}

@@ -280,7 +280,7 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
   );
 }
 
-/** Two tabs of their own, one for each type of plugin, and one to add more. */
+/** Tools and gateways, a tab for each other type of plugin, and one to add more. */
 const tabs: [string, string][] = [
   ['tools', words.tools],
   ['gateways', words.types.gateways],
@@ -303,13 +303,14 @@ export function Plugins({ tab }: { tab?: string | undefined }) {
       <h1>{words.plugins}</h1>
       <Tabs screen="plugins" tabs={tabs} now={now} />
       <Problem text={problem} />
-      {now === 'tools' && <ToolServers />}
+      {now === 'tools' && <ToolServers cameBack={tab?.startsWith('sign-in-') ?? false} />}
       {now === 'gateways' && <Gateways />}
       {now === 'channels' && <Senders />}
       {now === 'add' && <Library reload={reload} />}
       {now === 'gateways' && <h2>{words.madeBy}</h2>}
       {value
-        ?.filter(({ type }) => type === now)
+        // Tools are listed as the services they reach, not a second time as plugins.
+        ?.filter(({ type }) => type === now && type !== 'tools')
         .map((plugin) => (
           <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
         ))}
