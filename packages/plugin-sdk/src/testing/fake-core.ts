@@ -21,6 +21,8 @@ export interface FakeCoreOptions {
   settings?: Json;
   secrets?: Record<string, string>;
   folder?: string;
+  /** What `core.profile` gives back. */
+  profile?: string;
   /** What `core.use` gives back. A type that is not here is refused. */
   plugins?: Partial<Interfaces>;
 }
@@ -169,6 +171,11 @@ export function fakeCore(options: FakeCoreOptions = {}): FakeCore {
         const found = messagesIn(scope).filter((message) => includes(message.text, text));
         return page(found.map(publicMessage), 100, after);
       },
+    },
+
+    async profile(scope) {
+      check(scope);
+      return options.profile ?? '';
     },
 
     async use(type) {

@@ -27,6 +27,11 @@ export interface Core {
   use<T extends PluginType>(type: T, pluginId?: string, signInId?: Id): Promise<Interfaces[T]>;
   /** The memories of the agent that a scope is for. */
   memories(scope: Scope): Promise<MemoryPlace[]>;
+  /**
+   * For the runtime: what the agent of this scope is told about the person, how it should talk
+   * and the rules they gave it. Empty for any other plugin.
+   */
+  profile(scope: Scope): Promise<string>;
   readonly events: EventBus;
   /**
    * Asks the safety plugin, then runs the action or refuses it. The core already does this

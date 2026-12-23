@@ -29,6 +29,7 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
     rules,
     `Today is ${today}.`,
   ];
+  parts.push(await core.profile(scope));
 
   const memory = await core.use('memory').catch(() => undefined);
   parts.push(...(await aboutMemory(core, scope, job)));
