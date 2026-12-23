@@ -37,7 +37,6 @@ export function Library({ reload }: { reload(): Promise<void> }) {
 
   return (
     <div className="card">
-      <h3>{words.addPlugin}</h3>
       <p className="quiet">{words.pluginWarning}</p>
       <label>
         {words.pluginFile}
@@ -89,6 +88,7 @@ export function Library({ reload }: { reload(): Promise<void> }) {
           )}
           <button
             type="button"
+            className="primary"
             onClick={() =>
               void work(async () => {
                 await call('/api/library', 'POST', {
@@ -213,6 +213,7 @@ export function RemovePlugin({
     <>
       <button
         type="button"
+        className="danger"
         onClick={() => {
           if (!confirm(words.confirmRemove(name))) return;
           const data = confirm(words.alsoData(name));

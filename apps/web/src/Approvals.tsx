@@ -1,7 +1,25 @@
 import type { Agent, Waiting } from '@netrobot/contracts';
 import { useState } from 'react';
 import { call } from './api.js';
+import { Icon } from './Icon.js';
 import { words } from './words.js';
+
+/** Everything the action would do, one line for each part. Nothing is left out. */
+function Details({ value }: { value: unknown }) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return <pre>{JSON.stringify(value, null, 2)}</pre>;
+  }
+  return (
+    <dl>
+      {Object.entries(value).map(([name, part]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{typeof part === 'string' ? part : JSON.stringify(part, null, 2)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function Card({ item, who }: { item: Waiting; who: string }) {
   const { approvalId, action, suggested } = item;
@@ -30,10 +48,10 @@ function Card({ item, who }: { item: Waiting; who: string }) {
 
   return (
     <article className="card">
-      <p>{words.wants(who)}</p>
+      <p className="quiet">{words.wants(who)}</p>
       <h2>{action.summary}</h2>
       {edited === undefined ? (
-        <pre>{JSON.stringify(action.details, null, 2)}</pre>
+        <Details value={action.details} />
       ) : (
         <textarea
           rows={8}
@@ -43,7 +61,7 @@ function Card({ item, who }: { item: Waiting; who: string }) {
         />
       )}
       <p>
-        <button type="button" onClick={() => void answer('allow', false)}>
+        <button type="button" className="primary" onClick={() => void answer('allow', false)}>
           {words.allow}
         </button>
         <button type="button" onClick={() => void answer('deny', false)}>
@@ -83,7 +101,12 @@ export function Approvals({ waiting, agents }: { waiting: Waiting[]; agents: Age
   return (
     <section>
       <h1>{words.approvals}</h1>
-      {waiting.length === 0 && <p className="quiet">{words.nothingWaiting}</p>}
+      <p className="quiet">{words.approvalsNote}</p>
+      {waiting.length === 0 && (
+        <p className="empty">
+          <Icon name="approvals" /> {words.nothingWaiting}
+        </p>
+      )}
       {waiting.map((item) => (
         <Card
           key={item.approvalId}

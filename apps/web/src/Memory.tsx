@@ -1,6 +1,7 @@
 import type { Memories, MemoryItem } from '@netrobot/contracts';
 import { type ChangeEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Icon } from './Icon.js';
 import { words } from './words.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
@@ -9,49 +10,55 @@ function Item({ item, act }: { item: MemoryItem; act: Act }) {
   const [text, setText] = useState<string>();
   const chat = item.source.type === 'chat' ? item.source.id : undefined;
   return (
-    <article className="card">
-      {text === undefined ? (
-        <p>{item.text}</p>
-      ) : (
-        <textarea rows={2} value={text} onChange={(event) => setText(event.target.value)} />
-      )}
-      <p className="quiet">
-        {words.savedOn(new Date(item.savedAt).toLocaleDateString())}
-        {chat && (
+    <article className="item">
+      <div>
+        {text === undefined ? (
+          <p>{item.text}</p>
+        ) : (
+          <textarea rows={2} value={text} onChange={(event) => setText(event.target.value)} />
+        )}
+        <p className="quiet">
+          {words.savedOn(new Date(item.savedAt).toLocaleDateString())}
+          {chat && (
+            <>
+              , <a href={`#/chat/${chat}`}>{words.fromChat}</a>
+            </>
+          )}
+        </p>
+      </div>
+      <div className="does">
+        {text === undefined ? (
+          <button type="button" onClick={() => setText(item.text)}>
+            {words.edit}
+          </button>
+        ) : (
           <>
-            , <a href={`#/chat/${chat}`}>{words.fromChat}</a>
+            <button
+              type="button"
+              className="primary"
+              disabled={text.trim() === ''}
+              onClick={() =>
+                void act(async () => {
+                  await call(`/api/memories/${item.id}`, 'PATCH', { text });
+                  setText(undefined);
+                })
+              }
+            >
+              {words.save}
+            </button>
+            <button type="button" onClick={() => setText(undefined)}>
+              {words.cancel}
+            </button>
           </>
         )}
-      </p>
-      {text === undefined ? (
-        <button type="button" onClick={() => setText(item.text)}>
-          {words.edit}
+        <button
+          type="button"
+          className="danger"
+          onClick={() => void act(() => call(`/api/memories/${item.id}`, 'DELETE'))}
+        >
+          {words.forget}
         </button>
-      ) : (
-        <>
-          <button
-            type="button"
-            disabled={text.trim() === ''}
-            onClick={() =>
-              void act(async () => {
-                await call(`/api/memories/${item.id}`, 'PATCH', { text });
-                setText(undefined);
-              })
-            }
-          >
-            {words.save}
-          </button>
-          <button type="button" onClick={() => setText(undefined)}>
-            {words.cancel}
-          </button>
-        </>
-      )}
-      <button
-        type="button"
-        onClick={() => void act(() => call(`/api/memories/${item.id}`, 'DELETE'))}
-      >
-        {words.forget}
-      </button>
+      </div>
     </article>
   );
 }
@@ -89,22 +96,24 @@ export function MemoryScreen() {
       {(failed ?? problem) && <p className="notice">{failed ?? problem}</p>}
       {value && (
         <>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={value.learning}
-              onChange={(event) =>
-                void act(() =>
-                  call('/api/memories/learning', 'PUT', { learning: event.target.checked }),
-                )
-              }
-            />
-            {words.learn}
-          </label>
-          <p className="quiet">{words.learnNote}</p>
+          <div className="card">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={value.learning}
+                onChange={(event) =>
+                  void act(() =>
+                    call('/api/memories/learning', 'PUT', { learning: event.target.checked }),
+                  )
+                }
+              />
+              {words.learn}
+            </label>
+            <p className="quiet">{words.learnNote}</p>
+          </div>
           {value.waiting.length > 0 && <h2>{words.toSave}</h2>}
           {value.waiting.map(({ id, text }) => (
-            <article key={id} className="card">
+            <article key={id} className="card ask">
               <p>{text}</p>
               {[true, false].map((save) => (
                 <button
@@ -119,25 +128,35 @@ export function MemoryScreen() {
               ))}
             </article>
           ))}
-          {value.items.length === 0 && <p className="quiet">{words.nothingRemembered}</p>}
-          {value.items.map((item) => (
-            <Item key={item.id} item={item} act={act} />
-          ))}
-          <p>
-            <a href="/api/memories/export?as=text" download>
-              {words.downloadText}
-            </a>
-          </p>
-          <p>
-            <a href="/api/memories/export" download>
-              {words.downloadData}
-            </a>
-          </p>
-          <label>
-            {words.importData}
-            <input type="file" accept="application/json,.json" onChange={importFile} />
-          </label>
-          {done && <p role="status">{done}</p>}
+          <h2>{words.remembered}</h2>
+          {value.items.length === 0 && (
+            <p className="empty">
+              <Icon name="memory" /> {words.nothingRemembered}
+            </p>
+          )}
+          {value.items.length > 0 && (
+            <div className="card items">
+              {value.items.map((item) => (
+                <Item key={item.id} item={item} act={act} />
+              ))}
+            </div>
+          )}
+          <h2>{words.moveMemories}</h2>
+          <div className="card">
+            <p>
+              <a className="button" href="/api/memories/export?as=text" download>
+                {words.downloadText}
+              </a>
+              <a className="button" href="/api/memories/export" download>
+                {words.downloadData}
+              </a>
+            </p>
+            <label>
+              {words.importData}
+              <input type="file" accept="application/json,.json" onChange={importFile} />
+            </label>
+            {done && <p role="status">{done}</p>}
+          </div>
         </>
       )}
     </section>

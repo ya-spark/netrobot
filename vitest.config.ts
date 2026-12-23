@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     // Hosted Windows runners can be several times slower than the others.
     testTimeout: 20_000,
-    include: ['{apps,packages,plugins,eslint,tests}/**/*.test.{js,ts}'],
+    include: ['{apps,packages,plugins,eslint,tests}/**/*.test.{js,ts,tsx}'],
     exclude: [...configDefaults.exclude, '**/dist/**'],
   },
 });

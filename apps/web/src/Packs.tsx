@@ -1,6 +1,7 @@
 import type { AgentPack, Gateway } from '@netrobot/contracts';
 import { useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Fold } from './Fold.js';
 import { words } from './words.js';
 
 async function base64(file: File): Promise<string> {
@@ -35,8 +36,7 @@ export function ImportAgent({ reload }: { reload(): Promise<void> }) {
   };
 
   return (
-    <div className="card">
-      <h3>{words.addAgentPack}</h3>
+    <Fold title={words.addAgentPack}>
       <label>
         {words.agentFile}
         <input
@@ -108,6 +108,7 @@ export function ImportAgent({ reload }: { reload(): Promise<void> }) {
           )}
           <button
             type="button"
+            className="primary"
             onClick={() =>
               void work(async () => {
                 const { id } = await call<{ id: string }>('/api/packs', 'POST', {
@@ -126,7 +127,7 @@ export function ImportAgent({ reload }: { reload(): Promise<void> }) {
         </>
       )}
       {problem && <p className="notice">{problem}</p>}
-    </div>
+    </Fold>
   );
 }
 
@@ -159,7 +160,11 @@ export function ShareAgent({ agentId }: { agentId: string }) {
               <pre>{file.text}</pre>
             </details>
           ))}
-          <a href={`data:application/zip;base64,${saved.zip}`} download={saved.name}>
+          <a
+            className="button"
+            href={`data:application/zip;base64,${saved.zip}`}
+            download={saved.name}
+          >
             {words.download}
           </a>
         </>

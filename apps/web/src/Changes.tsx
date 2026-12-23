@@ -21,11 +21,11 @@ export function Changes() {
   return (
     <>
       {changes.value?.map((change) => (
-        <article key={change.id} className="card">
+        <article key={change.id} className="card ask">
           <p>{words.changeAsked}</p>
           <pre>{change.shown}</pre>
           <p>
-            <button type="button" onClick={() => answer(change, true)}>
+            <button type="button" className="primary" onClick={() => answer(change, true)}>
               {words.confirmChange}
             </button>{' '}
             <button type="button" onClick={() => answer(change, false)}>
