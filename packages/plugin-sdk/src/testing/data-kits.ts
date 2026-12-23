@@ -111,6 +111,10 @@ export function memoryKit(kit: Kit<'memory'>) {
     const changed = await again.update(scope, tea.id, 'The owner likes black tea');
     same(changed.text, 'The owner likes black tea', 'update()');
     same(changed.source, tea.source, 'The source after update()');
+    const sorted = await again.update(scope, tea.id, changed.text, 'Food');
+    same(sorted.group, 'Food', 'The group after update()');
+    const later = await again.update(scope, tea.id, changed.text);
+    same(later.group, 'Food', 'The group after update() without one');
     await again.delete(scope, tea.id);
     const left = [
       ...(await again.recall(scope, 'black tea', 10)),

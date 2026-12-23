@@ -176,13 +176,16 @@ test('memories can be taken in, changed, downloaded and deleted', async () => {
     savedAt: '2026-01-01T00:00:00.000Z',
   };
   expect(await call('/api/memories/import', 'POST', [item])).toMatchObject({ moved: 1 });
-  await call('/api/memories/memory-1', 'PATCH', { text: 'Likes black tea' });
+  await call('/api/memories/memory-1', 'PATCH', { text: 'Likes black tea', group: 'Food' });
   const list = await call<{ items: object[]; learning: boolean }>('/api/memories');
-  expect(list).toMatchObject({ items: [{ text: 'Likes black tea' }], learning: true });
+  expect(list).toMatchObject({
+    items: [{ text: 'Likes black tea', group: 'Food' }],
+    learning: true,
+  });
   const text = await fetch(`${server.url}/api/memories/export?as=text`, {
     headers: { cookie: session },
   });
-  expect(await text.text()).toBe('- Likes black tea (saved 2026-01-01)\n');
+  expect(await text.text()).toBe('- Likes black tea (Food, saved 2026-01-01)\n');
   await call('/api/memories/memory-1', 'DELETE');
   expect(await call('/api/memories')).toMatchObject({ items: [] });
 });

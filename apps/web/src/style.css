@@ -718,6 +718,10 @@ main > section > h2 + .quiet {
   padding-block: 0.25rem;
 }
 
+.fold > .inside > .items {
+  margin-block: -1rem;
+}
+
 .item {
   display: flex;
   flex-wrap: wrap;

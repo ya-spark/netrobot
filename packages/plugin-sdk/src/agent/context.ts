@@ -1,5 +1,6 @@
 import { type Job, type ModelMessage, PluginFailure, type Scope } from '@netrobot/contracts';
 import type { Core } from '../index.js';
+import { memoryGroups, memoryRules, memoryTools } from './memory.js';
 
 /** How many characters a model is assumed to read in one token. */
 const perToken = 4;
@@ -30,6 +31,12 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
   ];
 
   const memory = await core.use('memory').catch(() => undefined);
+  if (memory && (await memoryTools({ core, job })).length > 0) {
+    // Only a help with choosing one, so the job goes on without it.
+    const groups = await memoryGroups(memory, scope).catch(() => []);
+    const sorted = groups.length > 0 ? `\nMemories are in these groups: ${groups.join(', ')}.` : '';
+    parts.push(memoryRules + sorted);
+  }
   const remembered = memory ? await memory.recall(scope, asked, 10) : [];
   if (remembered.length > 0) {
     parts.push(['What you remember:', ...remembered.map(({ text }) => `- ${text}`)].join('\n'));
