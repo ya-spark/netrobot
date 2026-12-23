@@ -11,7 +11,7 @@ const tools: ToolInfo[] = [
   {
     name: save,
     description:
-      'Saves one lasting fact for every later chat. Use it whenever the user asks you to remember something, and only then. Never save a password or key.',
+      'Saves one lasting fact for every later chat. Use it whenever the user asks you to remember something, and only then. Call it once for each fact, so that none is lost. Never save a password or key.',
     input: {
       type: 'object',
       properties: {
