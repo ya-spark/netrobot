@@ -34,6 +34,7 @@ import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
 import { Jobs } from './services/jobs.js';
+import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
 import { Scopes } from './services/scopes.js';
 import { Settings } from './services/settings.js';
@@ -58,6 +59,7 @@ export class NetroBot {
   readonly plugins: Plugins;
   readonly gate: Gate;
   readonly costs: Costs;
+  readonly learner: Learner;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
   /** The files the user adds. */
@@ -103,6 +105,16 @@ export class NetroBot {
       pause,
       log,
       runtime: () => this.plugins.use('runtime'),
+    });
+    this.learner = new Learner({
+      db,
+      scopes,
+      chats: this.chats,
+      events: this.events,
+      plugins: () => this.plugins,
+      costs: this.costs,
+      clean: (text) => secrets.redactor.clean(text),
+      log,
     });
     this.plugins = new Plugins({
       services: (manifest, dataSet) => this.services(manifest, dataSet),
@@ -182,6 +194,7 @@ export class NetroBot {
   async stop(): Promise<void> {
     clearInterval(this.tidying);
     await this.replacer.stop();
+    await this.learner.stop();
     await this.plugins.stop();
     await this.db.destroy();
   }

@@ -30,16 +30,22 @@ export default definePlugin('memory', {
         const items = await all(scope);
         const corrected = new Set(items.map((item) => item.corrects));
         const words = about.toLowerCase().split(/\W+/).filter(Boolean);
-        return items
-          .filter((item) => !corrected.has(item.id))
-          .map((item) => ({
-            item,
-            score: words.filter((word) => item.text.toLowerCase().includes(word)).length,
-          }))
-          .filter(({ score }) => score > 0)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, limit)
-          .map(({ item }) => item);
+        return (
+          items
+            .filter((item) => !corrected.has(item.id))
+            // One agent's own notes are not for another.
+            .filter(
+              (item) => item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
+            )
+            .map((item) => ({
+              item,
+              score: words.filter((word) => item.text.toLowerCase().includes(word)).length,
+            }))
+            .filter(({ score }) => score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, limit)
+            .map(({ item }) => item)
+        );
       },
 
       async list(scope, { layer }) {
@@ -53,7 +59,14 @@ export default definePlugin('memory', {
         return put(scope, { ...item, text });
       },
 
-      delete: (scope, id) => store.delete(scope, collection, id),
+      // What it corrected goes too, so that nothing old comes back.
+      async delete(scope, id) {
+        for (let next = id; next;) {
+          const item = await store.get(scope, collection, next);
+          await store.delete(scope, collection, next);
+          next = item?.corrects;
+        }
+      },
 
       // These two let the owner move to another memory plugin without losing anything.
       async *export(scope) {

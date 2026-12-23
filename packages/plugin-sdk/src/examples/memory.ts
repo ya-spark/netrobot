@@ -14,13 +14,19 @@ export async function exampleMemory(core: Core): Promise<Memory> {
       const all = await memories.all(scope);
       const corrected = new Set(all.map(({ corrects }) => corrects));
       const wanted = words(about);
-      return all
-        .filter(({ id }) => !corrected.has(id))
-        .map((item) => ({ item, score: words(item.text).intersection(wanted).size }))
-        .filter(({ score }) => score > 0)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit)
-        .map(({ item }) => item);
+      return (
+        all
+          .filter(({ id }) => !corrected.has(id))
+          // One agent's own notes are not for another.
+          .filter(
+            (item) => item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
+          )
+          .map((item) => ({ item, score: words(item.text).intersection(wanted).size }))
+          .filter(({ score }) => score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, limit)
+          .map(({ item }) => item)
+      );
     },
     async list(scope, { layer }) {
       const all = await memories.all(scope);
@@ -31,7 +37,13 @@ export async function exampleMemory(core: Core): Promise<Memory> {
       if (!item) throw new PluginFailure('not_found', 'That memory does not exist.');
       return memories.put(scope, { ...item, text });
     },
-    delete: memories.delete,
+    async delete(scope, id) {
+      for (let next: string | undefined = id; next !== undefined;) {
+        const item: MemoryItem | undefined = await memories.get(scope, next);
+        await memories.delete(scope, next);
+        next = item?.corrects;
+      }
+    },
     export: memories.each,
     import: memories.import,
   };

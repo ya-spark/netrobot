@@ -131,6 +131,17 @@ export function memoryKit(kit: Kit<'memory'>) {
       [right.id],
       'recall() after a correction',
     );
+    await plugin.delete(scope, right.id);
+    same(await plugin.recall(scope, 'the meeting', 10), [], 'recall() after deleting it');
+    same((await plugin.list(scope, {})).items, [], 'list() after deleting it');
+  });
+  kit.with("keeps an agent's own notes from other agents", async ({ core, plugin }) => {
+    const mine = core.scope({ agentId: 'agent-1' });
+    const note = { ...memory('Answer in French'), layer: 'agent' as const, ownerId: 'agent-1' };
+    const { id } = await plugin.save(mine, note);
+    same((await plugin.recall(mine, 'French', 5))[0]?.id, id, 'recall() by its own agent');
+    const other = core.scope({ agentId: 'agent-2' });
+    same(await plugin.recall(other, 'French', 5), [], 'recall() by another agent');
   });
   kit.with('lists one layer at a time', async ({ core, plugin }) => {
     const scope = core.scope({ userId: 'owner', agentId: 'agent-1' });
