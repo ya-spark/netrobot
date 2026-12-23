@@ -1,0 +1,302 @@
+import { Readable } from 'node:stream';
+import {
+  type Agent,
+  type AppState,
+  type ChatView,
+  type Json,
+  type Message,
+  isPluginError,
+  type ProviderModels,
+  type Scope,
+  type SentMessage,
+  toFailure,
+} from '@netrobot/contracts';
+import type { NetroBot } from '@netrobot/core';
+import type { FastifyInstance } from 'fastify';
+import { isLocal } from './recovery.js';
+
+/** One user on their own computer, until there is sign-in. */
+export const owner = { workspaceId: 'home', userId: 'owner' };
+
+const largestFile = 20 * 1024 * 1024;
+
+const statuses = {
+  not_found: 404,
+  invalid: 400,
+  not_allowed: 403,
+  needs_approval: 409,
+  unavailable: 503,
+  timeout: 504,
+  failed: 500,
+} as const;
+
+/** Pictures a browser can show without running anything in them. */
+const pictures = /^image\/(png|jpeg|gif|webp)$/;
+
+const text = { type: 'string', minLength: 1, maxLength: 100_000 };
+const body = (required: string[], properties: object) => ({
+  schema: { body: { type: 'object', required, properties, additionalProperties: false } },
+});
+
+type Params = { Params: { id: string } };
+
+/** What the web app asks for. It answers only a browser on this computer. */
+export function api(server: FastifyInstance, core: () => NetroBot, version: string) {
+  const me = (): Scope => core().scopes.make(owner);
+
+  server.register(async (routes) => {
+    routes.addHook('onRequest', async (request, reply) => {
+      if (!isLocal(request)) {
+        return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
+      }
+    });
+    routes.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
+      // Fastify's own, such as a body that does not fit the description.
+      if (!isPluginError(error) && error.statusCode && error.statusCode < 500) {
+        return reply.code(error.statusCode).send({ message: error.message });
+      }
+      const failure = toFailure(error);
+      if (failure.code === 'failed') core().log('error', 'server', error.message);
+      return reply.code(statuses[failure.code]).send({ message: failure.message });
+    });
+    routes.addContentTypeParser('application/octet-stream', (_request, payload, done) => {
+      done(null, payload);
+    });
+
+    routes.get('/api/state', async (): Promise<AppState> => {
+      const agents = await (await core().plugins.use('agents')).list(me());
+      return { version, paused: core().isPaused(me()), agents };
+    });
+
+    routes.get('/api/models', async (): Promise<ProviderModels[]> => {
+      const forms = await core().pluginForms(me());
+      return Promise.all(
+        forms
+          .filter(({ type, state }) => type === 'models' && state === 'active')
+          .map(async ({ id, name }) => {
+            try {
+              const models = await (await core().plugins.use('models', id)).list(me());
+              return { pluginId: id, name, models };
+            } catch (error) {
+              return { pluginId: id, name, models: [], problem: toFailure(error).message };
+            }
+          }),
+      );
+    });
+
+    const fields = {
+      name: { type: 'string', minLength: 1, maxLength: 60 },
+      role: { type: 'string', maxLength: 200 },
+      avatar: { type: 'string', maxLength: 8 },
+      instructions: { type: 'string', maxLength: 20_000 },
+      model: {
+        type: 'object',
+        required: ['pluginId', 'model'],
+        properties: { pluginId: text, model: text },
+        additionalProperties: false,
+      },
+    };
+    const agents = () => core().plugins.use('agents');
+    routes.get('/api/templates', async () => (await agents()).templates(me()));
+    routes.post<{ Body: { templateId?: string; name?: string } }>(
+      '/api/agents',
+      body([], { templateId: text, ...fields }),
+      async (request) => {
+        const { templateId, ...own } = request.body;
+        const made = templateId
+          ? await (await agents()).create(me(), { templateId })
+          : await (
+              await agents()
+            ).create(me(), {
+              name: '',
+              role: '',
+              instructions: '',
+              gatewayIds: [],
+              skillIds: [],
+              ...own,
+            });
+        return templateId ? (await agents()).update(me(), made.id, own) : made;
+      },
+    );
+    routes.patch<Params & { Body: Partial<Omit<Agent, 'id'>> }>(
+      '/api/agents/:id',
+      body([], fields),
+      async (request) => (await agents()).update(me(), request.params.id, request.body),
+    );
+    routes.delete<Params>('/api/agents/:id', async (request) => {
+      await (await agents()).delete(me(), request.params.id);
+      return {};
+    });
+
+    routes.get<{ Querystring: { agentId: string; after?: string } }>('/api/chats', (request) =>
+      core().chats.list(me(), request.query.agentId, request.query.after),
+    );
+    routes.get<Params>('/api/chats/:id', async (request): Promise<ChatView> => {
+      const { id } = request.params;
+      const messages: Message[] = [];
+      let after: string | undefined;
+      do {
+        const page = await core().chats.messages(me(), id, after);
+        messages.push(...page.items);
+        after = page.next;
+      } while (after !== undefined);
+      return { messages, jobs: await core().jobs.inChat(me(), id) };
+    });
+    routes.delete<Params>('/api/chats/:id', async (request) => {
+      for (const { job } of await core().jobs.inChat(me(), request.params.id)) {
+        await core().jobs.stop(me(), job.id);
+      }
+      await core().chats.delete(me(), request.params.id);
+      return {};
+    });
+
+    routes.post<Params & { Body: { chatId?: string; text: string; files?: string[] } }>(
+      '/api/agents/:id/messages',
+      body(['text'], {
+        chatId: text,
+        text,
+        files: { type: 'array', maxItems: 10, items: text },
+      }),
+      async (request): Promise<SentMessage> => {
+        const agent = await (await agents()).get(me(), request.params.id);
+        if (!agent)
+          throw Object.assign(new Error('That agent does not exist.'), { statusCode: 404 });
+        const job = await core().jobs.send(me(), { agentId: agent.id, ...request.body });
+        return { jobId: job.id, chatId: job.chatId };
+      },
+    );
+
+    routes.get<Params>('/api/jobs/:id/events', async (request, reply) => {
+      const { id } = request.params;
+      const steps = await core().jobs.watch(me(), id);
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      });
+      reply.raw.flushHeaders();
+      const send = (event: object) => reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+      try {
+        for await (const step of steps) {
+          if (reply.raw.destroyed) return;
+          send(step);
+        }
+        send({ type: 'ended', status: await core().jobs.status(me(), id) });
+      } catch (error) {
+        send({ type: 'error', message: toFailure(error).message });
+      } finally {
+        reply.raw.end();
+      }
+    });
+    for (const action of ['stop', 'retry', 'pause', 'resume'] as const) {
+      routes.post<Params>(`/api/jobs/:id/${action}`, async (request) => {
+        await core().jobs[action](me(), request.params.id);
+        return {};
+      });
+    }
+    routes.post<Params & { Body: { text: string } }>(
+      '/api/jobs/:id/redirect',
+      body(['text'], { text }),
+      async (request) => {
+        await core().jobs.redirect(me(), request.params.id, request.body.text);
+        return {};
+      },
+    );
+
+    routes.get('/api/approvals', () => core().gate.waiting(me()));
+    routes.post<Params & { Body: { answer: 'allow' | 'deny' } }>(
+      '/api/approvals/:id',
+      body(['answer'], { answer: { enum: ['allow', 'deny'] } }),
+      async (request) => {
+        await core().gate.answer(me(), request.params.id, request.body.answer);
+        return {};
+      },
+    );
+
+    routes.get<{ Querystring: Record<string, string> }>('/api/activity', async (request) => {
+      const { agentId, result, text: words, since, until, after } = request.query;
+      return core().activity.list(me(), {
+        ...(agentId && { agentId }),
+        ...((result === 'done' || result === 'failed' || result === 'refused') && { result }),
+        ...(words && { text: words }),
+        ...(since && { since }),
+        ...(until && { until }),
+        ...(after && { after }),
+      });
+    });
+
+    routes.post<{ Body: { paused: boolean } }>(
+      '/api/pause',
+      body(['paused'], { paused: { type: 'boolean' } }),
+      async (request) => {
+        await core().pauseEverything(me(), request.body.paused);
+        return {};
+      },
+    );
+
+    routes.get('/api/plugins', () => core().pluginForms(me()));
+    routes.put<Params & { Body: { [name: string]: Json } }>(
+      '/api/plugins/:id/settings',
+      { schema: { body: { type: 'object' } } },
+      async (request) => {
+        await core().saveSettings(me(), request.params.id, request.body);
+        return {};
+      },
+    );
+
+    const days = { type: ['integer', 'null'], minimum: 1 };
+    routes.get('/api/settings', async () => ({
+      clearChatsAfterDays: await core().chats.clearAfter(me()),
+      clearActivityAfterDays: await core().activity.clearAfter(me()),
+    }));
+    routes.put<{
+      Body: { clearChatsAfterDays: number | null; clearActivityAfterDays: number | null };
+    }>(
+      '/api/settings',
+      body(['clearChatsAfterDays', 'clearActivityAfterDays'], {
+        clearChatsAfterDays: days,
+        clearActivityAfterDays: days,
+      }),
+      async (request) => {
+        await core().chats.setClearAfter(me(), request.body.clearChatsAfterDays);
+        await core().activity.setClearAfter(me(), request.body.clearActivityAfterDays);
+        return {};
+      },
+    );
+
+    routes.post<{ Querystring: { name?: string; type?: string } }>(
+      '/api/files',
+      { bodyLimit: largestFile },
+      async (request) => {
+        const { name = 'file', type = 'application/octet-stream' } = request.query;
+        let size = 0;
+        async function* limited() {
+          for await (const part of request.body as AsyncIterable<Uint8Array>) {
+            size += part.length;
+            if (size > largestFile) {
+              throw Object.assign(new Error('That file is too large. The most is 20 MB.'), {
+                statusCode: 413,
+              });
+            }
+            yield part;
+          }
+        }
+        return core().files.save(me(), { name: name.slice(0, 200), type }, limited());
+      },
+    );
+    routes.get<Params>('/api/files/:id', async (request, reply) => {
+      const info = await core().files.info(me(), request.params.id);
+      if (!info) return reply.code(404).send({ message: 'That file does not exist.' });
+      const show = pictures.test(info.type);
+      return reply
+        .header('x-content-type-options', 'nosniff')
+        .header(
+          'content-disposition',
+          `${show ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(info.name)}`,
+        )
+        .type(show ? info.type : 'application/octet-stream')
+        .send(Readable.from(core().files.read(me(), info.id)));
+    });
+  });
+}

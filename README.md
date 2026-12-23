@@ -2,7 +2,7 @@
 
 An open source AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email. Sending and deleting wait for your approval. You can set rules that allow more, but deleting something for good and paying always ask.
 
-The project has just started. For now it opens an empty page, and the features below come next.
+The project has just started. You can chat with agents using your own AI key or a model on your computer through [Ollama](https://ollama.com). Tools, email, memory and schedules come next. There is no sign-in yet.
 
 ## Try it
 
@@ -12,7 +12,7 @@ You need [Node.js](https://nodejs.org) 24 or later. In a copy of this repository
 npm start
 ```
 
-This installs what it needs, builds NetroBot and shows the address to open. Only your own computer can reach it. To use another port, run `npm start -- --port 5000`.
+This installs what it needs, builds NetroBot and shows the address to open. Under **Plugins**, add the key for Claude, OpenAI or Gemini, or just run Ollama. Then pick a model at the top of the chat. Only your own computer can reach NetroBot. To use another port, run `npm start -- --port 5000`.
 
 Everything that belongs to you is kept in the folder `.netrobot` in your home folder. To use another one, add `--data <folder>`. The file `key` in it opens your saved passwords, so never share it or keep it with a backup.
 
@@ -36,7 +36,7 @@ A plugin that fails gives way to the last one that worked. If that is not enough
 ```
 apps/        the server, web app and command-line tool
 packages/    code the apps and plugins share, and the plugin SDK
-plugins/     one folder per type, then one per plugin (coming next)
+plugins/     one folder per type, then one per plugin
 ```
 
 To write a plugin, start with the [plugin SDK](packages/plugin-sdk/README.md).

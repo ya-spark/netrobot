@@ -36,6 +36,8 @@ export function ollama(request: typeof fetch = (...args) => fetch(...args)) {
 
       return aiSdkModels(core, {
         name: 'Ollama',
+        // Its library fails on anything but pictures.
+        reads: (type) => type.startsWith('image/'),
         async unreachable(scope) {
           const { address } = await settings(scope);
           return `Could not reach Ollama at ${address}. Check that it is running.`;

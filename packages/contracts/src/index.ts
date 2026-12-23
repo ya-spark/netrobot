@@ -26,6 +26,8 @@ export * from './plugin.js';
 export * from './runtime.js';
 export * from './safety.js';
 
+export * from './api.js';
+
 /** What the server reports about itself. */
 export interface ServerStatus {
   name: 'NetroBot';

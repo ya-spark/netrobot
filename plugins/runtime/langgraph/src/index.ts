@@ -26,6 +26,8 @@ interface Saved {
   thread: number;
   /** The interrupt behind each approval that is waited for. */
   waiting: { [approvalId: Id]: string };
+  /** Why it failed, for whoever looks after it happened. */
+  problem?: string;
 }
 
 interface Active {
@@ -97,7 +99,8 @@ function runtime(core: Core): Runtime & { close(): Promise<void> } {
         await advance(scope, saved, maxSteps, stop.signal, answers);
       } catch (error) {
         if (!stop.signal.aborted) {
-          tell(id, { type: 'error', message: toFailure(error).message });
+          saved.problem = toFailure(error).message;
+          tell(id, { type: 'error', message: saved.problem });
           await setStatus(scope, saved, 'failed');
         }
       } finally {
@@ -181,6 +184,7 @@ function runtime(core: Core): Runtime & { close(): Promise<void> } {
       // A job that failed is tried again from where it got to.
       if (!['queued', 'running', 'failed'].includes(saved.status)) return;
       saved.status = 'queued';
+      delete saved.problem;
       await save(scope, saved);
       await core.events.emit(scope, 'job.started', { jobId: job.id, agentId: job.agentId });
       work(scope, saved);
@@ -195,8 +199,11 @@ function runtime(core: Core): Runtime & { close(): Promise<void> } {
       const all = watchers.get(jobId) ?? new Set();
       watchers.set(jobId, all.add(watch));
       try {
-        const { status } = await load(scope, jobId);
-        if (status !== 'running' && status !== 'queued' && !active.has(jobId)) return;
+        const { status, problem } = await load(scope, jobId);
+        if (status !== 'running' && status !== 'queued' && !active.has(jobId)) {
+          if (status === 'failed' && problem) yield { type: 'error', message: problem };
+          return;
+        }
         while (true) {
           while (steps.length > 0) {
             const step = steps.shift();

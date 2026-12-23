@@ -1,33 +1,127 @@
-import type { ServerStatus } from '@netrobot/contracts';
-import { useEffect, useState } from 'react';
+import type { AppState } from '@netrobot/contracts';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { call, useLoaded } from './api.js';
+import { Chat } from './Chat.js';
+import { Logo } from './Logo.js';
+import {
+  ActivityScreen,
+  AgentForm,
+  Approvals,
+  notifying,
+  Plugins,
+  Settings,
+  type Waiting,
+} from './Screens.js';
+import { words } from './words.js';
+
+/** The part of the address after "#", which says which screen to show. */
+function useRoute(): string[] {
+  const hash = useSyncExternalStore(
+    (changed) => {
+      addEventListener('hashchange', changed);
+      return () => removeEventListener('hashchange', changed);
+    },
+    () => location.hash,
+  );
+  return hash.replace(/^#\/?/, '').split('/');
+}
 
 export function App() {
-  const [status, setStatus] = useState<ServerStatus | 'failed'>();
+  const [screen, first, second] = useRoute();
+  const state = useLoaded<AppState>('/api/state', 5000);
+  const waiting = useLoaded<Waiting[]>('/api/approvals', 3000);
+  const [open, setOpen] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const onSpeaking = useCallback((value: boolean) => setSpeaking(value), []);
 
+  const count = waiting.value?.length ?? 0;
+  const before = useRef(count);
   useEffect(() => {
-    const request = new AbortController();
-    fetch('/api/status', { signal: request.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error(response.statusText);
-        return response.json() as Promise<ServerStatus>;
-      })
-      .then(setStatus)
-      .catch(() => {
-        if (!request.signal.aborted) setStatus('failed');
-      });
-    return () => request.abort();
-  }, []);
+    if (count > before.current && document.hidden && notifying()) {
+      // Nothing private is put in a notification.
+      new Notification(words.name, { body: words.notifyApproval });
+    }
+    before.current = count;
+  }, [count]);
+  useEffect(() => setOpen(false), [screen, first, second]);
+
+  if (!state.value) {
+    return <p className="center">{state.problem ?? words.loading}</p>;
+  }
+  const { agents, paused } = state.value;
+  const chatting = !screen || screen === 'chat';
+  const current = agents.find(({ id }) => id === first) ?? agents[0];
+  const link = (to: string, label: string) => (
+    <a href={`#/${to}`} aria-current={screen === to ? 'page' : undefined}>
+      {label}
+    </a>
+  );
 
   return (
-    <main>
-      <h1>NetroBot</h1>
-      <p role="status">
-        {status === undefined
-          ? 'Connecting…'
-          : status === 'failed'
-            ? 'Cannot reach the server. Check that it is still running.'
-            : `Running, version ${status.version}`}
-      </p>
-    </main>
+    <div className="app">
+      <button type="button" className="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {words.menu}
+      </button>
+      <nav className={open ? 'open' : ''}>
+        <p className="brand">
+          <Logo /> {words.name}
+        </p>
+        <a href={current ? `#/chat/${current.id}` : '#/'}>+ {words.newChat}</a>
+        <h2>{words.agents}</h2>
+        {agents.map((agent) => (
+          <a
+            key={agent.id}
+            href={`#/chat/${agent.id}`}
+            aria-current={chatting && agent.id === current?.id ? 'page' : undefined}
+          >
+            <span className={`avatar ${speaking && agent.id === current?.id ? 'speaking' : ''}`}>
+              {agent.avatar || agent.name.slice(0, 1)}
+            </span>
+            {agent.name}
+          </a>
+        ))}
+        <a href="#/agent">+ {words.newAgent}</a>
+        <hr />
+        <a href="#/approvals" aria-current={screen === 'approvals' ? 'page' : undefined}>
+          {words.approvals} {count > 0 && <b>{count}</b>}
+        </a>
+        {link('activity', words.activity)}
+        <hr />
+        {link('plugins', words.plugins)}
+        {link('settings', words.settings)}
+        <button
+          type="button"
+          className="pause"
+          onClick={() =>
+            void call('/api/pause', 'POST', { paused: !paused }).then(() => state.reload())
+          }
+        >
+          {paused ? words.resume : words.pause}
+        </button>
+      </nav>
+      <main>
+        {paused && <p className="notice">{words.paused}</p>}
+        {state.problem && <p className="notice">{state.problem}</p>}
+        {chatting && current && (
+          <Chat
+            key={`${current.id}/${second ?? ''}`}
+            agent={current}
+            chatId={second}
+            onSpeaking={onSpeaking}
+          />
+        )}
+        {screen === 'approvals' && <Approvals waiting={waiting.value ?? []} agents={agents} />}
+        {screen === 'activity' && <ActivityScreen agents={agents} />}
+        {screen === 'plugins' && <Plugins />}
+        {screen === 'settings' && <Settings />}
+        {screen === 'agent' && (
+          <AgentForm
+            key={first ?? 'new'}
+            {...(first && { agent: agents.find(({ id }) => id === first)! })}
+            reload={state.reload}
+          />
+        )}
+      </main>
+    </div>
   );
 }

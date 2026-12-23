@@ -139,3 +139,16 @@ async function start(request: typeof fetch, secrets: Record<string, string> = SE
 
 const text = (parts: ModelPart[]) =>
   parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+
+test('says so when a file cannot be read', async () => {
+  const { core, scope, ask } = await start(fake().request);
+  const pdf = { name: 'bill.pdf', type: 'application/pdf' };
+  async function* content() {
+    yield new TextEncoder().encode('%PDF-1.4');
+  }
+  const { id } = await core.files.save(scope, pdf, content());
+  await expect(ask([{ ...say, files: [id] }])).rejects.toMatchObject({
+    code: 'invalid',
+    message: 'Ollama cannot read this kind of file.',
+  });
+});
