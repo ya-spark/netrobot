@@ -1,23 +1,9 @@
-import type {
-  Action,
-  Activity,
-  Agent,
-  Gateway,
-  Page,
-  PluginForm,
-  Template,
-} from '@netrobot/contracts';
+import type { Activity, Agent, Gateway, Page, PluginForm, Template } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Connections } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
 import { words } from './words.js';
-
-export interface Waiting {
-  approvalId: string;
-  agentId?: string;
-  action: Action;
-}
 
 const Problem = ({ text }: { text: string | undefined }) =>
   text ? (
@@ -41,32 +27,6 @@ function useAct() {
     }
   };
   return { act, problem, done };
-}
-
-export function Approvals({ waiting, agents }: { waiting: Waiting[]; agents: Agent[] }) {
-  const { act, problem } = useAct();
-  const answer = (id: string, value: 'allow' | 'deny') =>
-    act(() => call(`/api/approvals/${id}`, 'POST', { answer: value }));
-  return (
-    <section>
-      <h1>{words.approvals}</h1>
-      <Problem text={problem} />
-      {waiting.length === 0 && <p className="quiet">{words.nothingWaiting}</p>}
-      {waiting.map(({ approvalId, agentId, action }) => (
-        <article key={approvalId} className="card">
-          <p>{words.wants(agents.find(({ id }) => id === agentId)?.name ?? words.name)}</p>
-          <h2>{action.summary}</h2>
-          <pre>{JSON.stringify(action.details, null, 2)}</pre>
-          <button type="button" onClick={() => void answer(approvalId, 'allow')}>
-            {words.allow}
-          </button>
-          <button type="button" onClick={() => void answer(approvalId, 'deny')}>
-            {words.deny}
-          </button>
-        </article>
-      ))}
-    </section>
-  );
 }
 
 export function ActivityScreen({ agents }: { agents: Agent[] }) {
@@ -104,7 +64,8 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
   const decided = ({ decidedBy }: Activity) => {
     if (decidedBy === 'default') return words.byDefault;
     if (decidedBy === 'no answer') return words.noAnswer;
-    return 'userId' in decidedBy ? words.byYou : decidedBy.ruleText;
+    if ('userId' in decidedBy) return words.byYou;
+    return <a href={`#/permissions/${decidedBy.ruleId}`}>{decidedBy.ruleText}</a>;
   };
 
   return (

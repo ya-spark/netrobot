@@ -310,3 +310,7 @@ td {
   display: block;
   margin-bottom: 1rem;
 }
+
+.card.marked {
+  outline: 2px solid currentColor;
+}

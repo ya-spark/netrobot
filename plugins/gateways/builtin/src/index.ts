@@ -86,7 +86,20 @@ function gateways(core: Core): Gateways {
     list: all,
     save: (scope, gateway) => put(scope, { ...gateway, id: gateway.id ?? crypto.randomUUID() }),
     delete: (scope, id) => core.store.delete(scope, collection, id),
-    toolsFor: async (scope) => (await linked(scope)).map(({ info }) => info),
+    async toolsFor(scope) {
+      const tools = await linked(scope);
+      const safety = await core.use('safety').catch(() => undefined);
+      const shown: ToolInfo[] = [];
+      for (const { info, pluginId, tool, signInId } of tools) {
+        const answer = await safety?.preview(scope, {
+          name: `${pluginId}.${tool}`,
+          effect: info.effect ?? 'run',
+          targets: signInId === undefined ? {} : { account: [signInId] },
+        });
+        if (answer !== 'deny') shown.push(info);
+      }
+      return shown;
+    },
     async call(scope, call) {
       const found = (await linked(scope)).find(({ info }) => info.name === call.tool);
       if (!found) throw new PluginFailure('not_allowed', 'This agent cannot use that tool.');
