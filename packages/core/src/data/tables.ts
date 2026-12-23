@@ -1,4 +1,4 @@
-import type { Activity, Id, Time } from '@netrobot/contracts';
+import type { Activity, Chat, FileInfo, Id, Message, Time } from '@netrobot/contracts';
 import type { Generated } from 'kysely';
 
 /**
@@ -30,4 +30,49 @@ export interface Tables {
   };
   /** Choices about NetroBot itself. Those of a plugin are kept apart. */
   options: { workspaceId: Id; name: string; value: string };
+
+  /** What plugins store, kept apart for each one. */
+  records: {
+    workspaceId: Id;
+    pluginId: string;
+    collection: string;
+    id: Id;
+    value: string;
+    /** All its text in small letters, for searching. */
+    words: string;
+  };
+  /** Which form a plugin's records are in, so that an update knows what to change. */
+  dataVersions: { workspaceId: Id; pluginId: string; version: number };
+  settings: { workspaceId: Id; pluginId: string; value: string };
+  files: FileInfo & { workspaceId: Id };
+  chats: Chat & { workspaceId: Id };
+  messages: {
+    seq: Generated<number>;
+    id: Id;
+    workspaceId: Id;
+    chatId: Id;
+    /** Adding with the same one again changes nothing. */
+    key: string;
+    from: Message['from'];
+    text: string;
+    words: string;
+    files: string | null;
+    jobId: Id | null;
+    at: Time;
+  };
+  /** Every action that went to the permission gate, so that none is done twice. */
+  calls: {
+    workspaceId: Id;
+    pluginId: string;
+    callId: Id;
+    action: string;
+    agentId: Id | null;
+    jobId: Id | null;
+    state: 'waiting' | 'allowed' | 'denied' | 'running' | 'done' | 'failed';
+    approvalId: Id | null;
+    /** The person who allowed or denied it. */
+    answeredBy: Id | null;
+    result: string | null;
+    at: Time;
+  };
 }

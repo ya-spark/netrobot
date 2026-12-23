@@ -41,19 +41,36 @@ export interface IsolatedOptions {
   stopWithin?: number;
 }
 
+export type IsolatedPlugin<T extends PluginType> = Plugin<T> & {
+  /** Starts the process and reads the code, so that `migrations` is known before the plugin starts. */
+  load(core: Core): Promise<void>;
+};
+
 /** Runs a plugin in a process of its own, so a crash or a hang cannot reach NetroBot. */
 export function isolated<T extends PluginType>(
   type: T,
   entry: URL,
   { onCrash, stopWithin = 5000 }: IsolatedOptions = {},
-): Plugin<T> {
+): IsolatedPlugin<T> {
   let child: ChildProcess | undefined;
   let peer: Peer | undefined;
   let ended: Promise<void> | undefined;
   let stopping = false;
 
-  return {
-    async start(core: Core) {
+  /** Ends the process if the call fails, so that nothing half started is left. */
+  async function first(name: 'load' | 'start') {
+    try {
+      return await peer!.call(name);
+    } catch (error) {
+      stopping = true;
+      child!.kill('SIGKILL');
+      await ended;
+      throw error;
+    }
+  }
+
+  const plugin: IsolatedPlugin<T> = {
+    async load(core) {
       stopping = false;
       const running = fork(program, [entry.href, type, core.pluginId, core.folder], {
         env: plainEnvironment(),
@@ -66,11 +83,10 @@ export function isolated<T extends PluginType>(
       running.stdout!.on('data', (data: Buffer) => core.log('info', data.toString().trimEnd()));
       running.stderr!.on('data', (data: Buffer) => core.log('error', data.toString().trimEnd()));
       // Not `close`: Node.js never sends that one when this side disconnects first.
-      const ending = new Promise<void>((resolve) => {
+      ended = new Promise<void>((resolve) => {
         running.once('exit', () => resolve());
         running.once('error', () => running.pid === undefined && resolve());
       });
-      ended = ending;
       const connection: Peer = new Peer(
         {
           send: (message) => running.send(message as object, undefined, {}, () => undefined),
@@ -81,15 +97,19 @@ export function isolated<T extends PluginType>(
       );
       peer = connection;
       running.on('error', () => connection.close());
-      try {
-        await connection.call('start');
-      } catch (error) {
-        stopping = true;
-        running.kill('SIGKILL');
-        await ending;
-        throw error;
-      }
-      void ending.then(() => {
+      const versions = (await first('load')) as number[];
+      plugin.migrations = versions.map((to) => ({
+        to,
+        up: (_store, scope) => connection.call('step', to, 'up', scope) as Promise<void>,
+        down: (_store, scope) => connection.call('step', to, 'down', scope) as Promise<void>,
+      }));
+    },
+
+    async start(core) {
+      if (!child || child.exitCode !== null || child.signalCode !== null) await plugin.load(core);
+      await first('start');
+      const connection = peer!;
+      void ended!.then(() => {
         if (!stopping) onCrash?.();
       });
       return Object.fromEntries(
@@ -115,4 +135,5 @@ export function isolated<T extends PluginType>(
       }
     },
   };
+  return plugin;
 }

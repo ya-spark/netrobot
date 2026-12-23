@@ -28,6 +28,7 @@ let running: Plugins | undefined;
 function plugins(limits: Partial<Limits> = {}, more: Partial<PluginsOptions> = {}) {
   running = new Plugins({
     services: () => core,
+    guard: (_user, _used, calls) => calls,
     limits: { restartDelays: [0], ...limits },
     ...more,
   });

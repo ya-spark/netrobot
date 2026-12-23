@@ -1,3 +1,5 @@
+import type { Json } from '@netrobot/contracts';
+
 const shown = '[hidden]';
 
 /** Shorter ones would also match ordinary words, and hide those everywhere. */
@@ -27,5 +29,15 @@ export class Redactor {
 
   clean(text: string): string {
     return this.pattern ? text.replace(this.pattern, shown) : text;
+  }
+
+  /** Cleans every text inside plain data. */
+  cleanAll<T extends Json>(value: T): T {
+    if (typeof value === 'string') return this.clean(value) as T;
+    if (typeof value !== 'object' || value === null) return value;
+    if (Array.isArray(value)) return value.map((item) => this.cleanAll(item)) as T;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [this.clean(key), this.cleanAll(item)]),
+    ) as T;
   }
 }

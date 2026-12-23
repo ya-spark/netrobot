@@ -13,6 +13,10 @@ export interface McpOptions {
   onCrash?: () => void;
 }
 
+/** The owner agreed to one host, and a redirect could lead to another. */
+const noRedirects = (url: string | URL, init?: RequestInit) =>
+  fetch(url, { ...init, redirect: 'error' });
+
 /**
  * Makes any MCP server look like a tool plugin. What the server says about its own tools, such
  * as "read only", is only a claim. So tools have no `effect` here, and each one asks a person
@@ -41,7 +45,9 @@ export function mcpTools(
         transport.stderr?.on('data', (data: Buffer) => core.log('info', data.toString().trimEnd()));
         await started.connect(transport);
       } else {
-        await started.connect(new StreamableHTTPClientTransport(new URL(server.url)));
+        await started.connect(
+          new StreamableHTTPClientTransport(new URL(server.url), { fetch: noRedirects }),
+        );
       }
       started.onclose = () => {
         if (!stopping) onCrash?.();

@@ -1,5 +1,12 @@
 /** Runs one plugin. The main process starts this file, and talks to it through `process.send`. */
-import { calls, crossing, missingCalls, type Plugin, type PluginType } from '@netrobot/contracts';
+import {
+  calls,
+  crossing,
+  missingCalls,
+  type Plugin,
+  type PluginType,
+  type Scope,
+} from '@netrobot/contracts';
 import { Peer } from './peer.js';
 import { remoteCore } from './remote-core.js';
 
@@ -21,13 +28,19 @@ const peer: Peer = new Peer(
   },
   {
     ...handlers,
-    async start() {
+    async load() {
       const loaded = (await import(entry)) as { default?: Plugin };
       if (typeof loaded.default?.start !== 'function') {
         throw new Error('The entry file must have a plugin as its default export.');
       }
       plugin = loaded.default;
-      const provided = await plugin.start(core);
+      return (plugin.migrations ?? []).map(({ to }) => to);
+    },
+    async step(to: number, way: 'up' | 'down', scope: Scope) {
+      await plugin!.migrations!.find((step) => step.to === to)![way](core.store, scope);
+    },
+    async start() {
+      const provided = await plugin!.start(core);
       const missing = missingCalls(type, provided);
       if (missing.length > 0) throw new Error(`The plugin does not have: ${missing.join(', ')}`);
       const safe = crossing(type, provided) as unknown as Record<string, () => unknown>;

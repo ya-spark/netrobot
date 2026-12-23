@@ -9,6 +9,7 @@ import {
   pluginTypes,
 } from '@netrobot/contracts';
 import semver from 'semver';
+import { settingsProblem } from './services/settings.js';
 
 /** A plugin on disk that can be started. */
 export interface PluginPackage {
@@ -53,6 +54,14 @@ export async function readPackage(
     return bad(
       `${manifest.name} uses version ${manifest.interface} of the plugin interface, and this NetroBot uses version ${interfaceVersion}.`,
     );
+  }
+  const problem = settingsProblem(manifest);
+  if (problem) return bad(problem);
+  if (typeof manifest.entry !== 'string' && 'url' in manifest.entry.mcp) {
+    const { host } = new URL(manifest.entry.mcp.url);
+    if (!manifest.permissions.network?.includes(host)) {
+      return bad(`"permissions.network" must list "${host}", because the tools are there.`);
+    }
   }
   if (typeof manifest.entry === 'string') {
     // A link inside the package could still lead somewhere else.

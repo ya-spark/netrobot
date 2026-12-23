@@ -1,0 +1,236 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  type Action,
+  type Channel,
+  type Core,
+  type Id,
+  type Interfaces,
+  type Json,
+  type Manifest,
+  type Plugin,
+  PluginFailure,
+  type PluginType,
+  type Scope,
+  type Tools,
+} from '@netrobot/contracts';
+import { ActivityLog } from './data/activity.js';
+import { type Database, openDatabase } from './data/database.js';
+import { type DataFolder, prepareFolder } from './data/folder.js';
+import { type Log, openLog } from './data/log.js';
+import { Secrets } from './data/secrets.js';
+import type { PluginPackage } from './packages.js';
+import { Plugins, type PluginStatus, type Services } from './plugins.js';
+import { CoreChats, PluginChats } from './services/chats.js';
+import { moveData } from './services/data-steps.js';
+import { EventHub } from './services/events.js';
+import { PluginFiles } from './services/files.js';
+import { Gate } from './services/gate.js';
+import { Pause } from './services/pause.js';
+import { Scopes } from './services/scopes.js';
+import { Settings } from './services/settings.js';
+import { PluginStore } from './services/store.js';
+import type { Limits } from './supervisor.js';
+
+const day = 24 * 60 * 60_000;
+/** Long enough for any job that is still being tried again. */
+const keepCalls = 30 * day;
+
+export interface NetroBotOptions {
+  folder: DataFolder;
+  packages: PluginPackage[];
+  limits?: Partial<Limits>;
+}
+
+/** The core: everything that plugins cannot safely do for themselves. */
+export class NetroBot {
+  readonly plugins: Plugins;
+  readonly gate: Gate;
+  readonly chats: CoreChats;
+  readonly events: EventHub;
+  readonly settings: Settings;
+  readonly scopes: Scopes;
+  private readonly tidying: NodeJS.Timeout;
+
+  private constructor(
+    private readonly options: NetroBotOptions,
+    private readonly db: Database,
+    readonly secrets: Secrets,
+    private readonly pause: Pause,
+    readonly activity: ActivityLog,
+    readonly log: Log,
+  ) {
+    this.scopes = new Scopes();
+    const { scopes } = this;
+    this.chats = new CoreChats(db, scopes);
+    this.events = new EventHub(scopes, log);
+    this.settings = new Settings(db, scopes, secrets);
+    this.gate = new Gate({
+      db,
+      scopes,
+      activity,
+      redactor: secrets.redactor,
+      events: this.events,
+      pause,
+      safety: () => this.plugins.use('safety'),
+    });
+    this.plugins = new Plugins({
+      services: (manifest) => this.services(manifest),
+      guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
+      prepare: (manifest, plugin, core) => this.prepare(manifest, plugin, core),
+      onState: (id, state) => {
+        // A plugin that starts again also signs up for its events again.
+        if (state !== 'active') this.events.forget(id);
+      },
+      ...(options.limits && { limits: options.limits }),
+    });
+    this.tidying = setInterval(() => void this.tidy(), day);
+  }
+
+  /** Opens the user's data, and starts every plugin. */
+  static async start(options: NetroBotOptions): Promise<NetroBot> {
+    const { folder } = options;
+    await prepareFolder(folder);
+    const db = await openDatabase(folder.database);
+    try {
+      const secrets = await Secrets.open(db, folder.key);
+      const clean = (text: string) => secrets.redactor.clean(text);
+      const log = openLog({ folder: folder.logs, clean });
+      const activity = new ActivityLog(db, clean);
+      const netrobot = new NetroBot(options, db, secrets, await Pause.open(db), activity, log);
+      await netrobot.tidy();
+      await netrobot.plugins.start(options.packages);
+      return netrobot;
+    } catch (error) {
+      await db.destroy();
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    clearInterval(this.tidying);
+    await this.plugins.stop();
+    await this.db.destroy();
+  }
+
+  /** Clears old history for those who asked for it, and what is no longer needed. */
+  private async tidy(): Promise<void> {
+    try {
+      await this.activity.clearOld();
+      await this.gate.forget(new Date(Date.now() - keepCalls).toISOString());
+    } catch (error) {
+      this.log('error', 'core', 'Could not clear old entries', {
+        reason: (error as Error).message,
+      });
+    }
+  }
+
+  status(): PluginStatus[] {
+    return this.plugins.status();
+  }
+
+  /** Holds back every action in the workspace, or lets them go on. */
+  async pauseEverything(scope: Scope, paused: boolean): Promise<void> {
+    const { workspaceId } = this.scopes.check(scope);
+    await this.pause.set(workspaceId, paused);
+    this.events.emit(scope, 'everything.paused', { paused });
+  }
+
+  private services(manifest: Manifest): Services {
+    const { db, scopes } = this;
+    const { id, version, dataVersion } = manifest;
+    const folder = join(this.options.folder.pluginData, id);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    return {
+      folder,
+      settings: (scope) => this.settings.get(scope, manifest),
+      secret: (scope, name) => this.settings.secret(scope, manifest, name),
+      store: new PluginStore(db, scopes, { id, dataVersion }),
+      files: new PluginFiles(db, scopes, this.options.folder.files, id),
+      chats: new PluginChats(db, scopes, id),
+      events: {
+        emit: async (scope, name, data) => this.events.emitFrom(manifest, scope, name, data),
+        on: async (name, handler) => this.events.on(id, name, handler),
+      },
+      act: <T extends Json>(scope: Scope, callId: Id, action: Action, run: () => Promise<T>) =>
+        this.gate.act(id, scope, callId, action, run) as Promise<T>,
+      manage: {
+        plugins: async (scope) => {
+          scopes.check(scope);
+          return this.status().map((status) => {
+            const found = this.options.packages.find((item) => item.manifest.id === status.id);
+            return {
+              id: status.id,
+              type: status.type,
+              version: found?.manifest.version ?? '',
+              state: status.state,
+            };
+          });
+        },
+        activity: async (scope, filter) => this.activity.list(scopes.check(scope), filter),
+        change: async () => {
+          throw new PluginFailure('unavailable', 'NetroBot cannot be changed this way yet.', {
+            retry: false,
+          });
+        },
+      },
+      log: (level, message, data) => this.log(level, `${id}@${version}`, message, data),
+    };
+  }
+
+  /** So that no plugin can use a tool or send a message without asking first. */
+  private guard<T extends PluginType>(
+    user: Manifest,
+    used: Manifest,
+    calls: Interfaces[T],
+    signInId?: Id,
+  ): Interfaces[T] {
+    const act = (scope: Scope, callId: Id, action: Action, run: () => Promise<Json>) =>
+      this.gate.act(user.id, scope, callId, action, run);
+    if (used.type === 'tools') {
+      const tools = calls as Tools;
+      const guarded: Tools = {
+        ...tools,
+        call: (scope, call) => {
+          const action: Action = {
+            name: `${used.id}.${call.tool}`,
+            // What a tool says about itself is only a claim, so it counts as the unknown it is.
+            effect: 'run',
+            summary: `Use "${call.tool}" from ${used.name}`,
+            details: call.input ?? null,
+            targets: signInId === undefined ? {} : { account: [signInId] },
+          };
+          return act(scope, call.id, action, () => tools.call(scope, call));
+        },
+      };
+      return guarded as Interfaces[T];
+    }
+    if (used.type === 'channels') {
+      const channel = calls as Channel;
+      const guarded: Channel = {
+        ...channel,
+        send: async (scope, chatId, message, key) => {
+          const action: Action = {
+            name: `${used.id}.send`,
+            effect: 'send',
+            summary: `Send a message with ${used.name}`,
+            details: { chatId, ...message },
+            targets: { chat: [chatId] },
+          };
+          await act(scope, `${used.id}/${key}`, action, async () => {
+            await channel.send(scope, chatId, message, key);
+            return null;
+          });
+        },
+      };
+      return guarded as Interfaces[T];
+    }
+    return calls;
+  }
+
+  private async prepare(manifest: Manifest, plugin: Plugin, core: Core): Promise<void> {
+    const { id, name, dataVersion } = manifest;
+    const about = { id, name, steps: plugin.migrations ?? [] };
+    await moveData({ db: this.db, scopes: this.scopes }, about, core.store, dataVersion);
+  }
+}

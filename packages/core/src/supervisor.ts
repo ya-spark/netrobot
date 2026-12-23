@@ -11,6 +11,7 @@ import {
   type PluginType,
   toFailure,
 } from '@netrobot/contracts';
+import type { IsolatedPlugin } from './isolated.js';
 
 export interface Limits {
   /** Milliseconds for a plugin to start, and to stop. */
@@ -78,6 +79,8 @@ export class Supervisor<T extends PluginType = PluginType> {
       name: string;
       /** Makes a new copy. A copy in the main process cannot crash alone, so it never calls back. */
       make: (onCrash: () => void) => Plugin<T> | Promise<Plugin<T>>;
+      /** Brings the plugin's saved data up to date, before it starts. */
+      prepare?: (plugin: Plugin<T>) => Promise<void>;
       core: Core;
       limits: Limits;
       /** Whether ending this copy can free a hung call. */
@@ -97,14 +100,18 @@ export class Supervisor<T extends PluginType = PluginType> {
   private async begin() {
     if (this.state === 'active') return;
     const round = ++this.round;
-    const { type, name, make, core, limits } = this.options;
+    const { type, name, make, prepare, core, limits } = this.options;
     this.set('starting');
     let plugin: Plugin<T> | undefined;
     try {
-      const work = async () => {
+      const load = async () => {
         plugin = await make(() => this.crashed(round));
         if (round !== this.round) throw new PluginFailure('unavailable', `${name} is off.`);
         this.plugin = plugin;
+        if ('load' in plugin) await (plugin as IsolatedPlugin<T>).load(core);
+        return plugin;
+      };
+      const work = async (plugin: Plugin<T>) => {
         const provided = await plugin.start(core);
         const missing = missingCalls(type, provided);
         if (missing.length > 0) {
@@ -115,7 +122,9 @@ export class Supervisor<T extends PluginType = PluginType> {
         if (!ok) throw new PluginFailure('unavailable', message ?? `${name} is not healthy.`);
         return safe;
       };
-      const provided = await limited(limits.start, `Starting ${name}`, work());
+      const loaded = await limited(limits.start, `Starting ${name}`, load());
+      if (prepare) await limited(limits.slowCall, `Updating the data of ${name}`, prepare(loaded));
+      const provided = await limited(limits.start, `Starting ${name}`, work(loaded));
       if (round !== this.round) return void this.end(plugin);
       this.provided = provided;
       this.set('active');

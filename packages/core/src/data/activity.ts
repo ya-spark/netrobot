@@ -9,6 +9,7 @@ import {
 } from '@netrobot/contracts';
 import { sql } from 'kysely';
 import type { Database } from './database.js';
+import { getOption, setOption } from './options.js';
 import type { Tables } from './tables.js';
 
 const pageSize = 50;
@@ -92,25 +93,14 @@ export class ActivityLog {
 
   /** Days to keep entries for, or `null` to keep them until they are deleted by hand. */
   async clearAfter({ workspaceId }: Workspace): Promise<number | null> {
-    const row = await this.db
-      .selectFrom('options')
-      .select('value')
-      .where('workspaceId', '=', workspaceId)
-      .where('name', '=', clearing)
-      .executeTakeFirst();
-    return row ? (JSON.parse(row.value) as number | null) : null;
+    return (await getOption<number>(this.db, workspaceId, clearing)) ?? null;
   }
 
   async setClearAfter({ workspaceId }: Workspace, days: number | null): Promise<void> {
     if (days !== null && !(Number.isInteger(days) && days >= 1)) {
       throw new PluginFailure('invalid', 'Choose a whole number of days, 1 or more.');
     }
-    const value = JSON.stringify(days);
-    await this.db
-      .insertInto('options')
-      .values({ workspaceId, name: clearing, value })
-      .onConflict((conflict) => conflict.columns(['workspaceId', 'name']).doUpdateSet({ value }))
-      .execute();
+    await setOption(this.db, workspaceId, clearing, days);
   }
 
   /** Clears old entries in every workspace that asked for it. To be called now and then. */

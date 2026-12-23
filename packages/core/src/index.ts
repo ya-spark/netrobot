@@ -15,3 +15,4 @@ export { type DataFolder, dataFolder, prepareFolder } from './data/folder.js';
 export { type Level, type Log, openLog } from './data/log.js';
 export { Redactor } from './data/redact.js';
 export { type SecretPlace, Secrets } from './data/secrets.js';
+export { NetroBot, type NetroBotOptions } from './netrobot.js';

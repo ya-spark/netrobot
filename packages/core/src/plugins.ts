@@ -20,6 +20,15 @@ export type Services = Omit<Core, 'pluginId' | 'use'>;
 
 export interface PluginsOptions {
   services: (manifest: Manifest) => Services;
+  /** Puts the permission gate around what one plugin gets from another. */
+  guard: <T extends PluginType>(
+    user: Manifest,
+    used: Manifest,
+    calls: Interfaces[T],
+    signInId?: Id,
+  ) => Interfaces[T];
+  /** Brings a plugin's saved data up to date, before it starts. */
+  prepare?: (manifest: Manifest, plugin: Plugin, core: Core) => Promise<void>;
   limits?: Partial<Limits>;
   /** One saved sign-in, as environment variables for the tool that uses it. */
   signIn?: (pluginId: string, signInId: Id) => Promise<Record<string, string>>;
@@ -119,6 +128,10 @@ export class Plugins {
     pluginId?: string,
     signInId?: Id,
   ): Promise<Interfaces[T]> {
+    return this.reach<T>(this.find(type, pluginId), signInId);
+  }
+
+  private find(type: PluginType, pluginId?: string): Loaded {
     const found = [...this.loaded.values()].filter(
       ({ package: { manifest } }) =>
         manifest.type === type && (pluginId === undefined || manifest.id === pluginId),
@@ -130,8 +143,13 @@ export class Plugins {
     if (found.length > 1) {
       throw new PluginFailure('invalid', `There are several plugins of type "${type}". Name one.`);
     }
-    const copy = this.copy(found[0]!, signInId);
-    if (type === 'tools' && !this.stopping && copy.state === 'installed') await copy.start();
+    return found[0]!;
+  }
+
+  private async reach<T extends PluginType>(loaded: Loaded, signInId?: Id): Promise<Interfaces[T]> {
+    const copy = this.copy(loaded, signInId);
+    if (loaded.package.manifest.type === 'tools' && !this.stopping && copy.state === 'installed')
+      await copy.start();
     return copy.calls as unknown as Interfaces[T];
   }
 
@@ -150,7 +168,9 @@ export class Plugins {
       pluginId: manifest.id,
       use: async (type, pluginId, signInId) => {
         if (!allowed.use?.includes(type)) throw refused(`use a plugin of type "${type}"`);
-        return this.use(type, pluginId, signInId);
+        const found = this.find(type, pluginId);
+        const calls = await this.reach<typeof type>(found, signInId);
+        return this.options.guard<typeof type>(manifest, found.package.manifest, calls, signInId);
       },
       events: {
         emit: services.events.emit,
@@ -182,6 +202,7 @@ export class Plugins {
       limits: this.limits,
       canEnd: !bundled || manifest.type === 'tools',
       make: (onCrash) => this.make(item, signInId, onCrash),
+      prepare: async (plugin) => this.options.prepare?.(manifest, plugin, core),
       onState: (state, problem) => this.options.onState?.(manifest.id, state, problem),
     });
     loaded.copies.set(key, copy);
