@@ -120,10 +120,10 @@ async function say(text: string, from?: { type: 'channel'; id: string }, agentId
     text,
     ...(from && { from }),
   });
-  // Hosted runners can be several times slower than this computer.
   await vi.waitFor(
     async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
-    10_000,
+    // Hosted runners can be slow.
+    { timeout: 10_000 },
   );
 }
 const told = () => asked.at(-1)!.messages.map(({ content }) => content);

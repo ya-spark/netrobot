@@ -151,6 +151,12 @@ export interface Tables {
     note: string | null;
   };
 
+  libraries: { workspaceId: Id; id: Id; name: string; at: Time };
+  /** Folders on this computer that belong to a library. NetroBot never deletes one. */
+  libraryFolders: { workspaceId: Id; id: Id; libraryId: Id; name: string; path: string };
+  /** Which agents may use a library. With no row here, an agent cannot. */
+  libraryAgents: { workspaceId: Id; libraryId: Id; agentId: Id };
+
   /** Which plugin does each job, and those that did it before. */
   activations: {
     seq: Generated<number>;

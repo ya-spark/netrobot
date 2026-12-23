@@ -27,6 +27,7 @@ import {
 } from '@netrobot/contracts';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { libraryRoutes } from './libraries.js';
 import { isLocal, isShared } from './recovery.js';
 import { shared, type Sharing } from './sharing.js';
 
@@ -615,6 +616,8 @@ export function api(
         return {};
       },
     );
+
+    libraryRoutes(routes, core, me);
 
     routes.get('/api/skills', async () => await agents().then((a) => a.skills(me())));
     routes.post<{ Body: { link?: string; name?: string; file?: string } }>(

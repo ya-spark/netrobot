@@ -189,7 +189,7 @@ function About(props: { place: MemoryPlace; agents: Agent[]; count: number; act:
   return (
     <div className="about-memory">
       <p className="quiet">
-        {users.length > 0 ? words.usedBy(users.map((agent) => agent.name)) : words.usedByNone}
+        {users.length > 0 ? words.memoryUsedBy(users.map((agent) => agent.name)) : words.usedByNone}
       </p>
       {place.kind === 'named' && name === undefined && (
         <>

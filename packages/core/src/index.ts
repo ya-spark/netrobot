@@ -12,6 +12,7 @@ export { defaultLimits, type Limits } from './supervisor.js';
 export { ActivityLog } from './data/activity.js';
 export { type Database, openDatabase } from './data/database.js';
 export { type DataFolder, dataFolder, prepareFolder } from './data/folder.js';
+export { largestDocument } from './documents/places.js';
 export { type Level, type Log, openLog } from './data/log.js';
 export { Redactor } from './data/redact.js';
 export { type SecretPlace, Secrets } from './data/secrets.js';
