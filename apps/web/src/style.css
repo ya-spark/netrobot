@@ -1173,6 +1173,8 @@ main > section.chat {
 }
 
 .messages {
+  /* Holds the hidden names of the person's messages, which would make the whole page scroll. */
+  position: relative;
   flex: 1;
   overflow: auto;
   padding-block: 1.75rem 0.5rem;
