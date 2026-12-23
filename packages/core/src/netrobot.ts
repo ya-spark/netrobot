@@ -447,6 +447,7 @@ export class NetroBot {
             (await tools.list()).map(async (info) => ({
               ...info,
               effect: await effectOf(info.name),
+              untrusted: this.connections.untrusted(used.id, info.name),
             })),
           ),
         call: async (scope, call) => {

@@ -10,6 +10,8 @@ export interface ToolInfo {
   input: Json;
   /** With none, or one the tool only claims, the core treats it as needing a person. */
   effect?: Effect;
+  /** What it gives back was written by others, who may have hidden instructions in it. */
+  untrusted?: boolean;
 }
 
 export interface ToolCall {
