@@ -42,6 +42,8 @@ export interface ModelMessage {
 
 export type ModelPart =
   | { type: 'text'; text: string }
+  /** What the provider shares of the model's thinking. Only if `think` was asked for. */
+  | { type: 'thinking'; text: string }
   | { type: 'tool'; call: ModelToolCall }
   | {
       type: 'end';
@@ -56,6 +58,13 @@ export interface Models extends Base {
   /** Always finishes with an "end" part. A caller that stops reading ends the request. */
   run(
     scope: Scope,
-    request: { model: string; messages: ModelMessage[]; tools: ToolInfo[]; maxTokens?: number },
+    request: {
+      model: string;
+      messages: ModelMessage[];
+      tools: ToolInfo[];
+      maxTokens?: number;
+      /** Also give what the provider shares of the thinking, for a person to read. */
+      think?: boolean;
+    },
   ): AsyncIterable<ModelPart>;
 }

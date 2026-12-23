@@ -249,7 +249,12 @@ export function api(
         messages.push(...page.items);
         after = page.next;
       } while (after !== undefined);
-      return { messages, jobs: await core().jobs.inChat(me(), id) };
+      return {
+        messages,
+        jobs: await core().jobs.inChat(me(), id),
+        trails: await core().trails.inChat(me().workspaceId, id),
+        files: await core().chatFiles.inChat(me(), id),
+      };
     });
     routes.delete<Params>('/api/chats/:id', async (request) => {
       for (const { job } of await core().jobs.inChat(me(), request.params.id)) {
@@ -312,6 +317,11 @@ export function api(
         return {};
       },
     );
+
+    /** Answers the same message again. */
+    routes.post<Params>('/api/jobs/:id/again', async (request) => ({
+      jobId: (await core().jobs.again(me(), request.params.id)).id,
+    }));
 
     const gateways = () => core().plugins.use('gateways');
     routes.get('/api/gateways', async () => (await gateways()).list(me()));

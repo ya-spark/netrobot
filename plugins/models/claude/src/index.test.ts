@@ -212,3 +212,26 @@ test('gives tools names the provider accepts, and gives back the real ones', asy
   expect(names.every((name) => /^[a-zA-Z0-9_-]{1,64}$/.test(name))).toBe(true);
   expect(new Set(names).size).toBe(3);
 });
+
+test('shows the thinking when asked, and still answers if the model refuses to', async () => {
+  const server = fake();
+  const sent: { thinking?: { display?: string } }[] = [];
+  const { models, scope } = await start(async (url, init) => {
+    sent.push(JSON.parse(init!.body as string) as (typeof sent)[number]);
+    if (sent.at(-1)!.thinking?.display) {
+      const error = { type: 'invalid_request_error', message: 'thinking is not supported' };
+      return Response.json({ type: 'error', error }, { status: 400 });
+    }
+    return server.request(url, init);
+  });
+  const ask = (think: boolean) =>
+    Array.fromAsync(models.run(scope, { model: MODEL, messages: [say], tools: [], think }));
+  await ask(false);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).not.toHaveProperty('thinking.display');
+  expect(text(await ask(true))).toBe('Hello there');
+  expect(sent[1]).toMatchObject({ thinking: { type: 'adaptive', display: 'summarized' } });
+  // It is asked for only once.
+  expect(text(await ask(true))).toBe('Hello there');
+  expect(sent).toHaveLength(4);
+});

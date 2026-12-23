@@ -42,7 +42,13 @@ export interface Provider {
   connect(
     scope: Scope,
     model: string,
-  ): Promise<{ model: LanguageModel; maxTokens?: number; providerOptions?: ProviderOptions }>;
+  ): Promise<{
+    model: LanguageModel;
+    maxTokens?: number;
+    providerOptions?: ProviderOptions;
+    /** What asks for the thinking to be shown, by the provider's name in the AI SDK. */
+    showThinking?: ProviderOptions;
+  }>;
   /**
    * The provider's name in the AI SDK, if its notes on a tool call must be sent back with it.
    */
@@ -69,7 +75,10 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
     });
   }
 
-  return {
+  /** Models that refused to show their thinking, so that they are not asked again. */
+  const keepsToItself = new Set<string>();
+
+  const models: Models = {
     ...healthy,
 
     async list(scope) {
@@ -80,8 +89,11 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
       }
     },
 
-    async *run(scope, { model, messages, tools, maxTokens }): AsyncIterable<ModelPart> {
+    async *run(scope, { model, messages, tools, maxTokens, think }): AsyncIterable<ModelPart> {
       const stop = new AbortController();
+      let begun = false;
+      let again = false;
+      let show: ProviderOptions | undefined;
       try {
         const connected = await provider.connect(scope, model);
         const limit = maxTokens ?? connected.maxTokens;
@@ -89,13 +101,15 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
           ...tools.map(({ name }) => name),
           ...messages.flatMap(({ toolCalls = [] }) => toolCalls.map(({ name }) => name)),
         ]);
+        show = think && !keepsToItself.has(model) ? connected.showThinking : undefined;
+        const options = both(connected.providerOptions, show);
         const result = streamText({
           model: connected.model,
           messages: await toAi(core, scope, messages, names.safe, provider),
           allowSystemInMessages: true,
           ...(tools.length > 0 && { tools: toTools(tools, names.safe) }),
           ...(limit !== undefined && { maxOutputTokens: limit }),
-          ...(connected.providerOptions && { providerOptions: connected.providerOptions }),
+          ...(options && { providerOptions: options }),
           abortSignal: stop.signal,
           // Whoever asked decides whether to try again, as the error says if that may work.
           maxRetries: 0,
@@ -108,18 +122,26 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
           if (part.type === 'error') throw part.error;
           if (part.type === 'text-delta') {
             if (part.text !== '') yield { type: 'text', text: part.text };
+            begun = true;
           } else if (
             part.type === 'reasoning-start' ||
             part.type === 'reasoning-delta' ||
             part.type === 'reasoning-end'
           ) {
             const block = thinking.get(part.id) ?? { text: '' };
+            const more = part.type === 'reasoning-start' && [...thinking.values()].some(hasText);
+            if (think && more) yield { type: 'thinking', text: '\n\n' };
             thinking.set(part.id, block);
-            if (part.type === 'reasoning-delta') block.text += part.text;
+            if (part.type === 'reasoning-delta') {
+              block.text += part.text;
+              if (think && part.text !== '') yield { type: 'thinking', text: part.text };
+              begun = true;
+            }
             if (part.providerMetadata) {
               block.providerOptions = { ...block.providerOptions, ...merged(block, part) };
             }
           } else if (part.type === 'tool-call') {
+            begun = true;
             const extra: Extra = {};
             if (calls++ === 0 && thinking.size > 0) extra.reasoning = [...thinking.values()];
             const notes = provider.keep && part.providerMetadata?.[provider.keep];
@@ -150,12 +172,39 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
           }
         }
       } catch (error) {
-        throw await problem(scope, error, model);
+        // Not every model, or every account, may show its thinking. The answer matters more.
+        if (show === undefined || begun || statusOf(error) !== 400) {
+          throw await problem(scope, error, model);
+        }
+        keepsToItself.add(model);
+        again = true;
       } finally {
         stop.abort();
       }
+      if (again) {
+        yield* models.run(scope, {
+          model,
+          messages,
+          tools,
+          ...(maxTokens !== undefined && { maxTokens }),
+        });
+      }
     },
   };
+  return models;
+}
+
+const hasText = ({ text }: { text: string }) => text !== '';
+
+function both(a?: ProviderOptions, b?: ProviderOptions): ProviderOptions | undefined {
+  if (!a || !b) return a ?? b;
+  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+  return Object.fromEntries(names.map((name) => [name, { ...a[name], ...b[name] }]));
+}
+
+function statusOf(error: unknown): number | undefined {
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  return APICallError.isInstance(cause) ? cause.statusCode : undefined;
 }
 
 /** Adds what a later part says about a block of thinking to what an earlier one said. */

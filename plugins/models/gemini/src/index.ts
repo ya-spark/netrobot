@@ -80,7 +80,10 @@ export function gemini(request: typeof fetch = (...args) => fetch(...args)) {
             baseURL: address,
             fetch: request,
           });
-          return { model: provider(model) };
+          return {
+            model: provider(model),
+            showThinking: { google: { thinkingConfig: { includeThoughts: true } } },
+          };
         },
       });
     },

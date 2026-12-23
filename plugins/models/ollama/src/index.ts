@@ -14,11 +14,13 @@ export function ollama(request: typeof fetch = (...args) => fetch(...args)) {
         const set = ((await core.settings(scope)) ?? {}) as {
           address?: string;
           contextTokens?: number;
+          think?: boolean;
         };
         return {
           address: (set.address || 'http://127.0.0.1:11434').replace(/\/+$/, ''),
           // Ollama's own default is small, and it drops the start of a longer chat in silence.
           contextTokens: set.contextTokens ?? 32_768,
+          think: set.think === true,
         };
       }
       const show = (address: string, model: string) =>
@@ -65,10 +67,18 @@ export function ollama(request: typeof fetch = (...args) => fetch(...args)) {
           return listed;
         },
         async connect(scope, model) {
-          const { address, contextTokens } = await settings(scope);
+          const { address, contextTokens, think } = await settings(scope);
           const provider = createOllama({ baseURL: `${address}/api`, fetch: request });
-          const num_ctx = reads(await show(address, model), contextTokens);
-          return { model: provider(model), providerOptions: { ollama: { options: { num_ctx } } } };
+          const shown = await show(address, model);
+          const num_ctx = reads(shown, contextTokens);
+          return {
+            model: provider(model),
+            providerOptions: { ollama: { options: { num_ctx } } },
+            ...(think &&
+              shown.capabilities?.includes('thinking') && {
+                showThinking: { ollama: { think: true } },
+              }),
+          };
         },
       });
     },

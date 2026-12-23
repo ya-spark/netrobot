@@ -83,7 +83,13 @@ export function openai(request: typeof fetch = (...args) => fetch(...args)) {
             fetch: request,
           });
           // Nothing is kept on OpenAI's side. The chat is sent whole each time.
-          return { model: provider(model), providerOptions: { openai: { store: false } } };
+          return {
+            model: provider(model),
+            providerOptions: { openai: { store: false } },
+            ...(/^(gpt-[5-9]|o\d)/.test(model) && {
+              showThinking: { openai: { reasoningSummary: 'auto' } },
+            }),
+          };
         },
       });
     },

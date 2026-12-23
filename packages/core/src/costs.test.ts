@@ -71,6 +71,7 @@ test('a job stops at the limit, and carries on once it is raised', async () => {
   const job = await ask(helper, 'failed');
   const steps = await Array.fromAsync(await netrobot.jobs.watch(person(), job.id));
   expect(steps).toEqual([
+    { type: 'trail', trail: expect.objectContaining({ steps: [] }), text: '' },
     { type: 'error', retry: false, message: expect.stringContaining('limit of $1.00') },
   ]);
 

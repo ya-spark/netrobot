@@ -110,8 +110,24 @@ export class PluginChats implements Chats {
 
 /** Only the core starts, renames and deletes chats. */
 export class CoreChats extends PluginChats {
-  constructor(db: Database, scopes: Scopes) {
+  constructor(
+    db: Database,
+    scopes: Scopes,
+    /** Deletes what belongs to a chat besides its messages. */
+    private readonly forget: (scope: Scope, chatId: Id) => Promise<void> = async () => {},
+  ) {
     super(db, scopes, 'core');
+  }
+
+  /** Takes back the answers that these jobs gave, because there is a newer one. */
+  async dropAnswers(scope: Scope, chatId: Id, jobIds: Id[]): Promise<void> {
+    const { workspaceId } = this.scopes.check(scope);
+    if (jobIds.length === 0) return;
+    await this.db
+      .deleteFrom('messages')
+      .where((is) => is.and({ workspaceId, chatId, from: 'agent' }))
+      .where('jobId', 'in', jobIds)
+      .execute();
   }
 
   async create(scope: Scope, { agentId, title }: Pick<Chat, 'agentId' | 'title'>): Promise<Chat> {
@@ -193,9 +209,14 @@ export class CoreChats extends PluginChats {
 
   async delete(scope: Scope, chatId: Id): Promise<void> {
     const { workspaceId } = this.scopes.check(scope);
+    await this.forget(scope, chatId);
     await this.db.transaction().execute(async (db) => {
       await db
         .deleteFrom('messages')
+        .where((is) => is.and({ workspaceId, chatId }))
+        .execute();
+      await db
+        .deleteFrom('trails')
         .where((is) => is.and({ workspaceId, chatId }))
         .execute();
       await db

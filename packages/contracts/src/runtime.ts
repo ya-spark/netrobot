@@ -6,7 +6,11 @@ export type JobStatus = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | '
 /** Shown in chat and live activity. */
 export type Step =
   | { type: 'text'; text: string }
-  | { type: 'tool'; action: string; reason: string; result?: Json }
+  /** What the AI model shares of its thinking. It is shown, and never sent on. */
+  | { type: 'thinking'; text: string }
+  /** A tool is about to be used. The "tool" step with the same id says that it was. */
+  | { type: 'using'; id: Id; action: string; input?: Json }
+  | { type: 'tool'; id?: Id; action: string; reason: string; result?: Json }
   | { type: 'waiting'; approvalId: Id }
   | { type: 'question'; text: string }
   /** `retry` says that the same job may work later, such as when the internet was down. */

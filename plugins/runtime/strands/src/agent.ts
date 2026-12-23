@@ -170,7 +170,7 @@ class GatewayTool extends Tool {
           throw error;
         }
       }
-      run.tell({ type: 'tool', action: this.gatewayName, reason: '', result });
+      run.tell({ type: 'tool', id: toolUseId, action: this.gatewayName, reason: '', result });
       text = JSON.stringify(result);
       (state.results ??= {})[toolUseId] = text;
       await this.work.keep();
