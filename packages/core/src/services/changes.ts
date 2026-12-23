@@ -15,6 +15,7 @@ import type { Library } from './library.js';
 import type { Rules } from './rules.js';
 import type { Scheduler } from './scheduler.js';
 import type { Scopes } from './scopes.js';
+import { plain, when } from './words.js';
 
 export interface ChangesOptions {
   db: Database;
@@ -33,6 +34,21 @@ export interface ChangesOptions {
 
 /** An agent that asks and asks cannot bury the person under cards. */
 const mostWaiting = 20;
+
+/** What the person reads: a line that says it all, then each part of it under its name. */
+type Shown = Pick<PendingChange, 'title' | 'parts'>;
+
+/**
+ * As it is kept. The words and the chat lie beside the change itself, where an older version
+ * passes over them.
+ */
+type Kept = Change & Partial<Shown> & { chatId?: Id };
+
+/** The words that a click agrees to. They hold all of what is laid out on the screen. */
+const inWords = ({ title, parts }: Shown) =>
+  [title, ...parts.map(({ label, text }) => `${label}: ${text}`)].join('\n');
+
+const part = (label: string, text: string) => ({ label, text });
 
 const no = (message: string) => new PluginFailure('not_allowed', message);
 
@@ -58,7 +74,8 @@ export class Changes {
     const shown = await this.describe(change);
     if (await this.onlyHoldsBack(change)) {
       await this.apply(change, true);
-      await this.record(scope, { type: 'agent', id: agentId }, change, shown, 'default');
+      const by = { type: 'agent' as const, id: agentId };
+      await this.record(scope, by, change, inWords(shown), 'default');
       return { status: 'done' };
     }
     const waiting = await this.rows(workspaceId);
@@ -67,15 +84,24 @@ export class Changes {
     if (change.type === 'plugin.add' && /^https?:/.test(change.from)) {
       const read = await this.options.library().fromLink(this.options.owner(), change.from);
       this.tokens.set(id, read.token);
-      const words = `Add the plugin ${read.name} ${read.version} by ${read.author}, from ${change.from}. It can access: ${JSON.stringify(read.access)}`;
-      await this.keep(workspaceId, id, agentId, change, words);
-    } else await this.keep(workspaceId, id, agentId, change, shown);
+      await this.keep(scope, id, agentId, change, {
+        title: `Add the plugin "${read.name}" ${read.version}`,
+        parts: [
+          part('Made by', read.author),
+          part('From', change.from),
+          part('It can access', plain(read.access)),
+        ],
+      });
+    } else await this.keep(scope, id, agentId, change, shown);
     return { status: 'waiting', confirmationId: id };
   }
 
   async waiting(scope: Scope): Promise<PendingChange[]> {
     const workspaceId = this.person(scope);
-    return (await this.rows(workspaceId)).map(({ id, shown, at }) => ({ id, shown, at }));
+    return (await this.rows(workspaceId)).map(({ id, shown, change, at }) => {
+      const { title = shown, parts = [], chatId } = JSON.parse(change) as Kept;
+      return { id, shown, title, parts, at, ...(chatId !== undefined && { chatId }) };
+    });
   }
 
   /** The owner's click. It counts only for the words that were on the screen. */
@@ -191,7 +217,8 @@ export class Changes {
   }
 
   /** In plain words, with everything that will change. */
-  private async describe(change: Change): Promise<string> {
+  private async describe(change: Change): Promise<Shown> {
+    const only = (title: string): Shown => ({ title, parts: [] });
     const owner = this.options.owner();
     const agents = await (await this.options.plugins().use('agents')).list(owner);
     const agent = (id: Id) => agents.find((one) => one.id === id)?.name ?? 'an agent';
@@ -200,65 +227,79 @@ export class Changes {
       'a schedule';
     switch (change.type) {
       case 'everything.pause':
-        return 'Pause everything';
+        return only('Pause everything');
       case 'everything.resume':
-        return 'Start everything again after the pause';
+        return only('Start everything again after the pause');
       case 'job.stop':
-        return 'Stop a task that is running';
+        return only('Stop a task that is running');
       case 'schedule.pause':
-        return `Pause the schedule "${await schedule(change.ruleId)}"`;
+        return only(`Pause the schedule "${await schedule(change.ruleId)}"`);
       case 'schedule.delete':
-        return `Delete the schedule "${await schedule(change.ruleId)}"`;
+        return only(`Delete the schedule "${await schedule(change.ruleId)}"`);
       case 'schedule.save': {
         const { id, name, on, start, paused } = change.rule;
-        const when = 'cron' in on ? `at "${on.cron}" (${on.timeZone})` : `on ${on.type}`;
-        const what =
-          start.type === 'agent' ? `${agent(start.agentId)}: ${start.text}` : 'a workflow';
-        const verb = id === undefined ? 'Add' : 'Change';
-        return `${verb} the schedule "${name}" ${when}${paused ? ', paused' : ''}.\n${what}`;
+        return {
+          title: `${id === undefined ? 'Add' : 'Change'} the schedule "${name}"`,
+          parts: [
+            part('When', 'cron' in on ? `${when(on.cron)} (${on.timeZone})` : `On ${on.type}`),
+            ...(start.type === 'agent'
+              ? [part('Who does it', agent(start.agentId)), part('What to do', start.text)]
+              : [part('What to do', 'Run a workflow')]),
+            ...(paused ? [part('Paused', 'Yes, until you resume it')] : []),
+          ],
+        };
       }
       case 'permission.save':
-        return await this.options.rules().describe(owner, change.rule);
+        return only(await this.options.rules().describe(owner, change.rule));
       case 'permission.delete': {
         const rules = await this.options.rules().list(owner);
         const rule = rules.find(({ id }) => id === change.ruleId);
         if (!rule) throw new PluginFailure('not_found', 'That rule does not exist.');
-        return `Delete the rule: ${rule.text}`;
+        return only(`Delete the rule: ${rule.text}`);
       }
       case 'agent.save': {
         const { id, name, role, instructions, gatewayIds = [], skillIds = [] } = change.agent;
         const gateways = await (await this.options.plugins().use('gateways')).list(owner);
         const skills = await (await this.options.plugins().use('agents')).skills(owner);
         const names = (ids: Id[], all: { id: Id; name: string }[]) =>
-          ids.map((one) => all.find((item) => item.id === one)?.name ?? one).join(', ') ||
-          'nothing';
-        return [
-          `${id === undefined ? 'Create' : 'Change'} the agent "${name}"${role ? ` (${role})` : ''}.`,
-          `It can reach: ${names(gatewayIds, gateways)}.`,
-          ...(skillIds.length > 0 ? [`Skills: ${names(skillIds, skills)}.`] : []),
-          `Its instructions:\n${instructions}`,
-        ].join('\n');
+          ids.map((one) => all.find((item) => item.id === one)?.name ?? one).join(', ');
+        return {
+          title: `${id === undefined ? 'Create' : 'Change'} the agent "${name}"`,
+          parts: [
+            ...(role ? [part('Role', role)] : []),
+            part('Skills', names(skillIds, skills) || 'None'),
+            part('Can use', names(gatewayIds, gateways) || 'No tools or accounts'),
+            part('Instructions', instructions),
+          ],
+        };
       }
       case 'agent.delete':
-        return `Delete the agent "${agent(change.agentId)}"`;
+        return only(`Delete the agent "${agent(change.agentId)}"`);
       case 'plugin.add':
-        return `Add the plugin "${change.from}"`;
+        return only(`Add the plugin "${change.from}"`);
       case 'plugin.delete':
-        return `Delete the plugin "${change.pluginId}"`;
+        return only(`Delete the plugin "${change.pluginId}"`);
       default:
         throw new PluginFailure('unavailable', 'Do this one on its screen in NetroBot.');
     }
   }
 
-  private async keep(workspaceId: Id, id: Id, agentId: Id, change: Change, shown: string) {
+  private async keep(scope: Scope, id: Id, agentId: Id, change: Change, shown: Shown) {
+    const { workspaceId, jobId } = scope;
+    const job = await this.options.db
+      .selectFrom('jobs')
+      .select('chatId')
+      .where((is) => is.and({ workspaceId, id: jobId ?? '' }))
+      .executeTakeFirst();
+    const kept: Kept = { ...change, ...shown, ...(job && { chatId: job.chatId }) };
     await this.options.db
       .insertInto('changes')
       .values({
         workspaceId,
         id,
         agentId,
-        change: JSON.stringify(change),
-        shown,
+        change: JSON.stringify(kept),
+        shown: inWords(shown),
         at: new Date().toISOString(),
       })
       .execute();

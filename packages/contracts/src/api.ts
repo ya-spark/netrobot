@@ -152,6 +152,8 @@ export type RuleView = Permission & { text: string };
 export interface Waiting {
   approvalId: Id;
   agentId?: Id;
+  /** The chat it came up in. */
+  chatId?: Id;
   action: Action;
   suggested: (Pick<Permission, 'agentId' | 'action' | 'only'> & { text: string })[];
 }
@@ -259,7 +261,12 @@ export interface PendingChange {
   id: string;
   /** Exactly what will happen. The click counts only for these words. */
   shown: string;
+  /** The same words, in parts, so that a screen can lay them out. */
+  title: string;
+  parts: { label: string; text: string }[];
   at: string;
+  /** The chat it was asked for in. */
+  chatId?: Id;
 }
 
 /** Whether other devices on the home network can open the web app, and where. */
