@@ -1,0 +1,28 @@
+{
+  "id": "claude",
+  "type": "models",
+  "name": "Claude",
+  "description": "Claude models from Anthropic, with your own API key.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "network": ["api.anthropic.com"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "title": "API key",
+        "writeOnly": true
+      }
+    },
+    "required": ["apiKey"]
+  },
+  "dataVersion": 1
+}

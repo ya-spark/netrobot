@@ -121,12 +121,15 @@ test('a crash is a clean error, and the plugin comes back', async () => {
   const all = plugins();
   await all.start(await troubled());
   const models = await all.use('models');
-  const [first] = await models.list();
+  const [first] = await models.list(core.scope());
   await expect(Array.fromAsync(models.run(scope, ask('crash')))).rejects.toMatchObject({
     code: 'unavailable',
     retry: true,
   });
-  await vi.waitFor(async () => expect((await models.list())[0]!.id).not.toBe(first!.id), 5000);
+  await vi.waitFor(
+    async () => expect((await models.list(core.scope()))[0]!.id).not.toBe(first!.id),
+    5000,
+  );
 });
 
 test('one that keeps crashing is turned off', async () => {
@@ -134,7 +137,7 @@ test('one that keeps crashing is turned off', async () => {
   await all.start(await troubled());
   const models = await all.use('models');
   for (let i = 0; i < 3; i++) {
-    await vi.waitFor(() => models.list(), 5000);
+    await vi.waitFor(() => models.list(core.scope()), 5000);
     await expect(Array.fromAsync(models.run(scope, ask('crash')))).rejects.toThrow();
   }
   await vi.waitFor(() =>
@@ -147,16 +150,19 @@ test('one that keeps crashing is turned off', async () => {
       },
     ]),
   );
-  await expect(models.list()).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(models.list(core.scope())).rejects.toMatchObject({ code: 'unavailable' });
 });
 
 test('one that hangs is restarted', async () => {
   const all = plugins({ call: 500, health: 300, stop: 600 });
   await all.start(await troubled());
   const models = await all.use('models');
-  const [first] = await models.list();
+  const [first] = await models.list(core.scope());
   await expect(models.features()).rejects.toMatchObject({ code: 'timeout' });
-  await vi.waitFor(async () => expect((await models.list())[0]!.id).not.toBe(first!.id), 8000);
+  await vi.waitFor(
+    async () => expect((await models.list(core.scope()))[0]!.id).not.toBe(first!.id),
+    8000,
+  );
 }, 15_000);
 
 test('a reader that stops early ends an endless stream', async () => {
@@ -165,7 +171,7 @@ test('a reader that stops early ends an endless stream', async () => {
   const models = await all.use('models');
   let count = 0;
   for await (const _ of models.run(scope, ask('endless'))) if (++count === 100) break;
-  expect(await models.list()).toHaveLength(1);
+  expect(await models.list(core.scope())).toHaveLength(1);
 });
 
 test('a plugin reaches only what it asked for, and sees no keys', async () => {
