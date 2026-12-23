@@ -1,0 +1,334 @@
+import { randomUUID } from 'node:crypto';
+import {
+  type Id,
+  PluginFailure,
+  type Rule,
+  type Run,
+  type Schedule,
+  type Scope,
+  toFailure,
+} from '@netrobot/contracts';
+import { Cron } from 'croner';
+import type { Database } from '../data/database.js';
+import type { Log } from '../data/log.js';
+import type { Tables } from '../data/tables.js';
+import type { Plugins } from '../plugins.js';
+import type { CoreChats } from './chats.js';
+import type { EventHub } from './events.js';
+import type { Jobs } from './jobs.js';
+import type { Pause } from './pause.js';
+import type { Scopes } from './scopes.js';
+
+export interface SchedulerOptions {
+  db: Database;
+  scopes: Scopes;
+  chats: CoreChats;
+  events: EventHub;
+  pause: Pause;
+  log: Log;
+  jobs: Jobs;
+  plugins: () => Plugins;
+  /** Whose schedules these are. */
+  owner: () => Scope;
+  now?: () => Date;
+}
+
+const minute = 60_000;
+/** How late a run may start. Later than this, the computer was off or asleep. */
+const late = 3 * minute;
+/** How long to wait before each new try. */
+const waits = [1, 5, 15, 60].map((minutes) => minutes * minute);
+
+type Row = Tables['runs'];
+
+/**
+ * Starts work at its time. A run that fails because something was out of reach is tried again,
+ * from where it got to. One that cannot happen is said so, never dropped without a word.
+ */
+export class Scheduler {
+  private working: Promise<void> | undefined;
+
+  constructor(private readonly options: SchedulerOptions) {
+    options.events.on('core', 'job.finished', (scope, { jobId, status }) =>
+      this.finished(scope, jobId, status),
+    );
+  }
+
+  /** Looks for what is due. Safe to call at any time. */
+  tick(): Promise<void> {
+    this.working ??= this.look()
+      .catch((error: unknown) => {
+        this.options.log('error', 'core', 'Could not look at the schedules', {
+          problem: toFailure(error).message,
+        });
+      })
+      .finally(() => (this.working = undefined));
+    return this.working;
+  }
+
+  async stop(): Promise<void> {
+    await this.working;
+  }
+
+  async list(scope: Scope): Promise<Schedule[]> {
+    this.person(scope);
+    const rules = await (await this.automation()).list(scope);
+    return Promise.all(
+      rules.map(async (rule) => {
+        const state = await this.state(scope.workspaceId, rule.id);
+        const runs = await this.runs(scope.workspaceId, rule.id, 5);
+        const next = rule.paused ? undefined : (state?.next ?? this.after(rule, this.now()));
+        return {
+          rule,
+          ...(next && { next }),
+          ...(state?.chatId && { chatId: state.chatId }),
+          runs,
+        };
+      }),
+    );
+  }
+
+  async save(
+    scope: Scope,
+    rule: Parameters<Awaited<ReturnType<Scheduler['automation']>>['save']>[1],
+  ) {
+    this.person(scope);
+    const saved = await (await this.automation()).save(scope, rule);
+    await this.tick();
+    return saved.id;
+  }
+
+  async delete(scope: Scope, ruleId: Id): Promise<void> {
+    const workspaceId = this.person(scope);
+    await (await this.automation()).delete(scope, ruleId);
+    for (const table of ['schedules', 'runs'] as const) {
+      await this.options.db
+        .deleteFrom(table)
+        .where((is) => is.and({ workspaceId, ruleId }))
+        .execute();
+    }
+  }
+
+  /** "Run now", whatever the time. */
+  async run(scope: Scope, ruleId: Id): Promise<void> {
+    this.person(scope);
+    const rule = (await (await this.automation()).list(scope)).find(({ id }) => id === ruleId);
+    if (!rule) throw new PluginFailure('not_found', 'That schedule does not exist.');
+    await this.start(rule);
+  }
+
+  private async look(): Promise<void> {
+    const scope = this.options.owner();
+    const { workspaceId } = scope;
+    const automation = await this.automation().catch(() => undefined);
+    if (!automation) return;
+    const now = this.now();
+    for (const rule of await automation.list(scope)) {
+      if (!('cron' in rule.on)) continue;
+      const spec = JSON.stringify([rule.on, rule.paused]);
+      const state = await this.state(workspaceId, rule.id);
+      if (!state || state.spec !== spec) {
+        // New or changed, so it counts from now.
+        await this.keep(workspaceId, rule.id, {
+          spec,
+          next: rule.paused ? null : this.after(rule, now),
+        });
+        continue;
+      }
+      if (state.next === null || state.next > now.toISOString()) continue;
+      await this.keep(workspaceId, rule.id, { spec, next: this.after(rule, now) });
+      const held = this.options.pause.isOn(workspaceId);
+      if (held || now.getTime() - Date.parse(state.next) > late) {
+        const why = held ? 'Everything was paused.' : 'NetroBot was not running at the time.';
+        await this.missed(rule, state.next, why);
+      } else {
+        await this.start(rule).catch((error: unknown) =>
+          this.missed(rule, state.next!, toFailure(error).message),
+        );
+      }
+    }
+    if (this.options.pause.isOn(workspaceId)) return;
+    const due = await this.options.db
+      .selectFrom('runs')
+      .selectAll()
+      .where((is) => is.and({ workspaceId, state: 'retrying' }))
+      .where('nextTry', '<=', now.toISOString())
+      .execute();
+    for (const row of due) {
+      await this.change(row, { state: 'started', nextTry: null });
+      await this.options.jobs.retry(scope, row.jobId!).catch((error: unknown) => {
+        return this.change(row, { state: 'failed', note: toFailure(error).message });
+      });
+    }
+  }
+
+  /** Starts the work, in the schedule's own chat. */
+  private async start(rule: Rule): Promise<void> {
+    if (rule.start.type !== 'agent') {
+      throw new PluginFailure('invalid', 'Only agents can be started for now.');
+    }
+    const scope = this.options.owner();
+    const { agentId, text } = rule.start;
+    const chatId = await this.chat(scope, rule, agentId);
+    const id = randomUUID();
+    const job = await this.options.jobs.send(scope, {
+      agentId,
+      chatId,
+      text,
+      from: { type: 'schedule', id: rule.id },
+    });
+    await this.options.db
+      .insertInto('runs')
+      .values({
+        workspaceId: scope.workspaceId,
+        id,
+        ruleId: rule.id,
+        at: this.now().toISOString(),
+        jobId: job.id,
+        state: 'started',
+        attempts: 0,
+        nextTry: null,
+        note: null,
+      })
+      .execute();
+    // It may have ended before the run was written down.
+    const status = await this.options.jobs.status(scope, job.id).catch(() => undefined);
+    if (status === 'done' || status === 'failed') await this.finished(scope, job.id, status);
+  }
+
+  private async finished(scope: Scope, jobId: Id, status: string): Promise<void> {
+    const { workspaceId } = scope;
+    const row = await this.options.db
+      .selectFrom('runs')
+      .selectAll()
+      .where((is) => is.and({ workspaceId, jobId, state: 'started' }))
+      .executeTakeFirst();
+    if (!row) return;
+    if (status !== 'failed') {
+      await this.change(row, { state: 'done' });
+      return;
+    }
+    let problem = 'It did not work.';
+    let again = false;
+    for await (const step of await this.options.jobs.watch(this.options.owner(), jobId)) {
+      if (step.type === 'error') ({ message: problem, retry: again = false } = step);
+    }
+    const wait = waits[row.attempts];
+    if (again && wait !== undefined) {
+      await this.change(row, {
+        state: 'retrying',
+        attempts: row.attempts + 1,
+        nextTry: new Date(this.now().getTime() + wait).toISOString(),
+        note: problem,
+      });
+      return;
+    }
+    await this.change(row, { state: 'failed', note: problem });
+    await this.tell(row.ruleId, `This scheduled job did not work: ${problem}`, `failed:${row.id}`);
+  }
+
+  private async missed(rule: Rule, at: string, why: string): Promise<void> {
+    const scope = this.options.owner();
+    const id = randomUUID();
+    await this.options.db
+      .insertInto('runs')
+      .values({
+        workspaceId: scope.workspaceId,
+        id,
+        ruleId: rule.id,
+        at,
+        jobId: null,
+        state: 'missed',
+        attempts: 0,
+        nextTry: null,
+        note: why,
+      })
+      .execute();
+    if (rule.start.type === 'agent') await this.chat(scope, rule, rule.start.agentId);
+    await this.tell(
+      rule.id,
+      `I did not run "${rule.name}". ${why} You can run it now under Schedules.`,
+      `missed:${id}`,
+    );
+  }
+
+  private async tell(ruleId: Id, text: string, key: string): Promise<void> {
+    const scope = this.options.owner();
+    const state = await this.state(scope.workspaceId, ruleId);
+    if (!state?.chatId) return;
+    await this.options.chats.add(scope, { chatId: state.chatId, from: 'agent', text }, key);
+  }
+
+  private async chat(scope: Scope, rule: Rule, agentId: Id): Promise<Id> {
+    const state = await this.state(scope.workspaceId, rule.id);
+    if (state?.chatId) {
+      const there = await this.options.chats.get(scope, state.chatId);
+      if (there?.agentId === agentId) return state.chatId;
+    }
+    const { id } = await this.options.chats.create(scope, { agentId, title: rule.name });
+    const spec = state?.spec ?? JSON.stringify([rule.on, rule.paused]);
+    await this.keep(scope.workspaceId, rule.id, {
+      spec,
+      next: state ? state.next : this.after(rule, this.now()),
+      chatId: id,
+    });
+    return id;
+  }
+
+  private after(rule: Rule, from: Date): string | null {
+    if (!('cron' in rule.on)) return null;
+    const { cron, timeZone } = rule.on;
+    return (
+      new Cron(cron, { timezone: timeZone, paused: true }).nextRun(from)?.toISOString() ?? null
+    );
+  }
+
+  private now(): Date {
+    return this.options.now?.() ?? new Date();
+  }
+
+  private automation() {
+    return this.options.plugins().use('automation');
+  }
+
+  private state(workspaceId: Id, ruleId: Id) {
+    return this.options.db
+      .selectFrom('schedules')
+      .selectAll()
+      .where((is) => is.and({ workspaceId, ruleId }))
+      .executeTakeFirst();
+  }
+
+  private async keep(
+    workspaceId: Id,
+    ruleId: Id,
+    change: { spec: string; next: string | null; chatId?: Id },
+  ): Promise<void> {
+    await this.options.db
+      .insertInto('schedules')
+      .values({ workspaceId, ruleId, chatId: null, ...change })
+      .onConflict((conflict) => conflict.columns(['workspaceId', 'ruleId']).doUpdateSet(change))
+      .execute();
+  }
+
+  private async change(row: Row, change: Partial<Row>): Promise<void> {
+    await this.options.db.updateTable('runs').set(change).where('id', '=', row.id).execute();
+  }
+
+  private async runs(workspaceId: Id, ruleId: Id, most: number): Promise<Run[]> {
+    const rows = await this.options.db
+      .selectFrom('runs')
+      .selectAll()
+      .where((is) => is.and({ workspaceId, ruleId }))
+      .orderBy('at', 'desc')
+      .limit(most)
+      .execute();
+    return rows.map(({ id, at, state, note }) => ({ id, at, state, ...(note && { note }) }));
+  }
+
+  private person(scope: Scope): Id {
+    const { workspaceId, userId } = this.options.scopes.check(scope);
+    if (userId === undefined) throw new PluginFailure('not_allowed', 'A person must ask for this.');
+    return workspaceId;
+  }
+}

@@ -9,7 +9,8 @@ export type Step =
   | { type: 'tool'; action: string; reason: string; result?: Json }
   | { type: 'waiting'; approvalId: Id }
   | { type: 'question'; text: string }
-  | { type: 'error'; message: string };
+  /** `retry` says that the same job may work later, such as when the internet was down. */
+  | { type: 'error'; message: string; retry?: boolean };
 
 export interface Job {
   /** Made by the core. The scope of every call about this job names it too. */

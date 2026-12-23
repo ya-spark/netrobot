@@ -1,5 +1,6 @@
 /** What the server sends to the web app, where it is not one of the plugins' own types. */
 import type { Agent } from './agents.js';
+import type { Rule } from './automation.js';
 import type { Id, Json } from './basics.js';
 import type { MemoryItem, MemorySuggestion } from './memory.js';
 import type { Message } from './core.js';
@@ -128,4 +129,21 @@ export interface SkillPreview {
   shown: string[];
   /** The skill of the same name that this would replace. */
   replaces?: { id: Id; shown: string };
+}
+
+/** One time a schedule ran, or did not. */
+export interface Run {
+  id: Id;
+  at: string;
+  state: 'started' | 'done' | 'retrying' | 'failed' | 'missed';
+  note?: string;
+}
+
+/** A schedule, with when it runs next and what happened last. */
+export interface Schedule {
+  rule: Rule;
+  next?: string;
+  /** Where its work is written. */
+  chatId?: Id;
+  runs: Run[];
 }

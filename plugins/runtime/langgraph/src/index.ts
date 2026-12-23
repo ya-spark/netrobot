@@ -28,6 +28,7 @@ interface Saved {
   waiting: { [approvalId: Id]: string };
   /** Why it failed, for whoever looks after it happened. */
   problem?: string;
+  retry?: boolean;
 }
 
 interface Active {
@@ -99,8 +100,10 @@ function runtime(core: Core): Runtime & { close(): Promise<void> } {
         await advance(scope, saved, maxSteps, stop.signal, answers);
       } catch (error) {
         if (!stop.signal.aborted) {
-          saved.problem = toFailure(error).message;
-          tell(id, { type: 'error', message: saved.problem });
+          const failure = toFailure(error);
+          saved.problem = failure.message;
+          saved.retry = failure.retry;
+          tell(id, { type: 'error', message: saved.problem, retry: failure.retry });
           await setStatus(scope, saved, 'failed');
         }
       } finally {
@@ -185,6 +188,7 @@ function runtime(core: Core): Runtime & { close(): Promise<void> } {
       if (!['queued', 'running', 'failed'].includes(saved.status)) return;
       saved.status = 'queued';
       delete saved.problem;
+      delete saved.retry;
       await save(scope, saved);
       await core.events.emit(scope, 'job.started', { jobId: job.id, agentId: job.agentId });
       work(scope, saved);
@@ -199,9 +203,9 @@ function runtime(core: Core): Runtime & { close(): Promise<void> } {
       const all = watchers.get(jobId) ?? new Set();
       watchers.set(jobId, all.add(watch));
       try {
-        const { status, problem } = await load(scope, jobId);
+        const { status, problem, retry = false } = await load(scope, jobId);
         if (status !== 'running' && status !== 'queued' && !active.has(jobId)) {
-          if (status === 'failed' && problem) yield { type: 'error', message: problem };
+          if (status === 'failed' && problem) yield { type: 'error', message: problem, retry };
           return;
         }
         while (true) {

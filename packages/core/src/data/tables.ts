@@ -112,6 +112,27 @@ export interface Tables {
   /** What a person changed an action to before allowing it. */
   edits: { workspaceId: Id; approvalId: Id; details: string };
 
+  /** When each schedule runs next, and the chat its work goes to. */
+  schedules: {
+    workspaceId: Id;
+    ruleId: Id;
+    spec: string;
+    next: Time | null;
+    chatId: Id | null;
+  };
+  /** Each time a schedule ran, or did not. */
+  runs: {
+    workspaceId: Id;
+    id: Id;
+    ruleId: Id;
+    at: Time;
+    jobId: Id | null;
+    state: 'started' | 'done' | 'retrying' | 'failed' | 'missed';
+    attempts: number;
+    nextTry: Time | null;
+    note: string | null;
+  };
+
   /** Which plugin does each job, and those that did it before. */
   activations: {
     seq: Generated<number>;

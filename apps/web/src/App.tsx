@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { call, useLoaded } from './api.js';
 import { Approvals } from './Approvals.js';
 import { Permissions } from './Permissions.js';
+import { Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
 import { Chat } from './Chat.js';
 import { money } from './Costs.js';
@@ -85,6 +86,7 @@ export function App() {
           {words.approvals} {count > 0 && <b>{count}</b>}
         </a>
         {link('permissions', words.permissions)}
+        {link('schedules', words.schedules)}
         {link('skills', words.skills)}
         {link('memory', words.memory)}
         {link('activity', words.activity)}
@@ -129,6 +131,7 @@ export function App() {
           <Permissions agents={agents} {...(first && { ruleId: first })} />
         )}
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
+        {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'memory' && <MemoryScreen />}
         {screen === 'plugins' && <Plugins />}

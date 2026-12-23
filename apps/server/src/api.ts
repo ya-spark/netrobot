@@ -12,6 +12,7 @@ import {
   type Message,
   isPluginError,
   type Price,
+  type Rule,
   type ProviderModels,
   type Scope,
   type Skill,
@@ -601,6 +602,38 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
     routes.delete<Params>('/api/skills/:id', async (request) => {
       await core().skills.delete(me(), request.params.id);
+      return {};
+    });
+
+    routes.get('/api/schedules', () => core().scheduler.list(me()));
+    type NewRule = Omit<Rule, 'id'> & { id?: string };
+    routes.put<{ Body: NewRule }>(
+      '/api/schedules',
+      body(['name', 'on', 'start', 'paused'], {
+        id: text,
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        paused: { type: 'boolean' },
+        on: {
+          type: 'object',
+          required: ['type', 'cron', 'timeZone'],
+          additionalProperties: false,
+          properties: { type: { const: 'time' }, cron: text, timeZone: text },
+        },
+        start: {
+          type: 'object',
+          required: ['type', 'agentId', 'text'],
+          additionalProperties: false,
+          properties: { type: { const: 'agent' }, agentId: text, text },
+        },
+      }),
+      async (request) => ({ id: await core().scheduler.save(me(), request.body) }),
+    );
+    routes.post<Params>('/api/schedules/:id/run', async (request) => {
+      await core().scheduler.run(me(), request.params.id);
+      return {};
+    });
+    routes.delete<Params>('/api/schedules/:id', async (request) => {
+      await core().scheduler.delete(me(), request.params.id);
       return {};
     });
 
