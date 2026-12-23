@@ -42,7 +42,7 @@ export const defaultLimits: Limits = {
 };
 
 /** These use tools or the internet, or move everything a plugin holds. */
-const slow = new Set(['tools.call', 'gateways.call', 'channels.send']);
+const slow = new Set(['tools.call', 'gateways.call', 'channels.send', 'channels.file']);
 const isSlow = (type: PluginType, name: string) => name === 'import' || slow.has(`${type}.${name}`);
 
 export async function limited<T>(ms: number, what: string, work: Promise<T>): Promise<T> {

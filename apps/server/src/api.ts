@@ -738,6 +738,17 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
 
     routes.get('/api/plugins', () => core().pluginForms(me()));
+    routes.get('/api/senders', () => core().channels.senders(me()));
+    type One = { Params: { channel: string; sender: string }; Body: { state?: 'allowed' } };
+    routes.put<One>(
+      '/api/senders/:channel/:sender',
+      body([], { state: { enum: ['allowed', 'blocked', 'owner'] } }),
+      async (request) => {
+        const { channel, sender } = request.params;
+        await core().channels.setSender(me(), channel, sender, request.body.state);
+        return {};
+      },
+    );
     routes.get('/api/library', () => core().library.shelf(me()));
     routes.post<{ Body: { link?: string; file?: string } }>(
       '/api/library/read',

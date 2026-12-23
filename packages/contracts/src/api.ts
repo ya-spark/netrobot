@@ -192,3 +192,12 @@ export interface PluginShelf {
   removed: { id: string; name: string; type: PluginType }[];
   back: { slot: PluginType; name: string }[];
 }
+
+/** Someone who has written to NetroBot on a channel. */
+export interface Sender {
+  channelId: string;
+  senderId: string;
+  name: string;
+  /** Waiting ones and blocked ones never reach an agent. Only the owner answers approvals. */
+  state: 'waiting' | 'allowed' | 'blocked' | 'owner';
+}

@@ -109,7 +109,7 @@ export function channelsKit(kit: Kit<'channels'>, peer: () => ChannelPeer) {
   kit.with('passes on a message, and answers in the same chat', async ({ core, plugin }) => {
     const other = peer();
     other.write('Hello');
-    const incoming = plugin.incoming()[Symbol.asyncIterator]();
+    const incoming = plugin.incoming(core.scope())[Symbol.asyncIterator]();
     const { value: message, done } = await within(2000, incoming.next());
     assert(!done, 'incoming() ended without a message');
     same(message.text, 'Hello', 'The message');

@@ -24,6 +24,7 @@ export class ExampleChatApp {
 export async function exampleChannel(core: Core, app: ExampleChatApp): Promise<Channel> {
   return {
     ...healthy,
+    file: async () => undefined,
     async *incoming() {
       while (true) {
         const next = app.waiting.shift();

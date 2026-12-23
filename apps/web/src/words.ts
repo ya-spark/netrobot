@@ -280,6 +280,12 @@ export const words = {
     automation: 'Schedules',
     safety: 'Permissions',
   },
+  senders: 'People who have written to NetroBot',
+  sendersHelp: 'Mark your own account. Only it can answer approvals from the phone.',
+  senderState: { waiting: 'waiting', allowed: 'let in', blocked: 'blocked', owner: 'you' },
+  thisIsMe: 'This is me',
+  letIn: 'Let in',
+  block: 'Block',
   addPlugin: 'Add a plugin',
   pluginWarning:
     'Adding a plugin is like installing any program. It can do harm. Add only plugins from people you trust.',

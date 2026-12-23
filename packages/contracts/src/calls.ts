@@ -66,7 +66,7 @@ export const calls: {
     call: 'call',
   },
   tools: { ...base, list: 'call', call: 'call' },
-  channels: { ...base, incoming: 'stream', send: 'call' },
+  channels: { ...base, incoming: 'stream', file: 'call', send: 'call' },
   automation: {
     ...base,
     ...movable,
