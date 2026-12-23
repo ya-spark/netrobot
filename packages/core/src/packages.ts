@@ -129,7 +129,9 @@ export function startOrder(packages: PluginPackage[]): {
       return;
     }
     path.push(item);
-    for (const type of item.manifest.permissions.use ?? []) {
+    // A tool starts only when it is first used, so nothing has to start before it.
+    const { type: own, permissions } = item.manifest;
+    for (const type of own === 'tools' ? [] : (permissions.use ?? [])) {
       packages.filter(({ manifest }) => manifest.type === type).forEach(visit);
     }
     path.pop();

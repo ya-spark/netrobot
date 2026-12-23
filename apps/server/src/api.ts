@@ -148,12 +148,16 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
 
     routes.get('/api/state', async (): Promise<AppState> => {
-      const agents = await (await core().plugins.use('agents')).list(me());
+      const listed = await (await core().plugins.use('agents')).list(me());
+      // The main assistant is first, so chat opens on it.
+      const main = await core().main.id(me().workspaceId);
+      const agents = [...listed].sort((a, b) => Number(b.id === main) - Number(a.id === main));
       const { total, cap } = await core().costs.summary(me());
       return {
         version,
         paused: core().isPaused(me()),
         agents,
+        mainMissing: core().main.possible() && !listed.some(({ id }) => id === main),
         setup: await core().needsSetup(me()),
         ...(cap !== null && total >= cap * 0.8 && { nearCap: { spent: total, cap } }),
       };
@@ -738,6 +742,17 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
 
     routes.get('/api/plugins', () => core().pluginForms(me()));
+    routes.get('/api/changes', () => core().changes.waiting(me()));
+    routes.post<Params & { Body: { yes: boolean; shown: string } }>(
+      '/api/changes/:id',
+      body(['yes', 'shown'], { yes: { type: 'boolean' }, shown: { type: 'string' } }),
+      async (request) => {
+        const { shown, yes } = request.body;
+        await core().changes.answer(me(), request.params.id, shown, yes);
+        return {};
+      },
+    );
+    routes.post('/api/netro', () => core().main.make(me()));
     routes.get('/api/senders', () => core().channels.senders(me()));
     type One = { Params: { channel: string; sender: string }; Body: { state?: 'allowed' } };
     routes.put<One>(

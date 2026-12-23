@@ -30,6 +30,8 @@ export interface AppState {
   version: string;
   paused: boolean;
   agents: Agent[];
+  /** The main assistant was deleted, and can be made again. */
+  mainMissing: boolean;
   /** True until the owner has chosen an AI model to start with. */
   setup: boolean;
   /** The month's limit for AI costs, once 80% of it is spent. */
@@ -200,4 +202,12 @@ export interface Sender {
   name: string;
   /** Waiting ones and blocked ones never reach an agent. Only the owner answers approvals. */
   state: 'waiting' | 'allowed' | 'blocked' | 'owner';
+}
+
+/** A change to NetroBot that waits for the owner's click. */
+export interface PendingChange {
+  id: string;
+  /** Exactly what will happen. The click counts only for these words. */
+  shown: string;
+  at: string;
 }

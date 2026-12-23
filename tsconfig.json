@@ -13,6 +13,7 @@
     { "path": "plugins/automation/schedules" },
     { "path": "plugins/memory/simple" },
     { "path": "plugins/tools/web" },
+    { "path": "plugins/tools/netrobot" },
     { "path": "plugins/safety/builtin" },
     { "path": "plugins/memory/builtin" },
     { "path": "plugins/models/claude" },

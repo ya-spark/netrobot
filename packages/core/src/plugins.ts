@@ -331,6 +331,7 @@ export class Plugins {
             plugins: () => Promise.reject(refused('look at other plugins')),
             activity: () => Promise.reject(refused('look at the activity history')),
             change: () => Promise.reject(refused('change NetroBot')),
+            pass: () => Promise.reject(refused('change NetroBot')),
           },
     });
   }

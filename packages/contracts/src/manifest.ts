@@ -195,9 +195,11 @@ const manifest = z
     tools: z.record(z.string(), toolFacts).optional(),
     dataVersion: z.int().min(1),
   })
-  .superRefine(({ type, entry }, ctx) => {
+  .superRefine(({ type, entry, permissions }, ctx) => {
     const isServer = typeof entry !== 'string';
-    if ((type === 'tools') !== isServer) {
+    // Tools that change NetroBot need the core, which a server cannot reach, so they are code.
+    const own = type === 'tools' && !isServer && permissions.manage === true;
+    if ((type === 'tools') !== isServer && !own) {
       ctx.addIssue({
         code: 'custom',
         path: ['entry'],

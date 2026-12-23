@@ -202,7 +202,7 @@ export function fakeCore(options: FakeCoreOptions = {}): FakeCore {
       return done.get(key) as never;
     },
 
-    manage: { plugins: notManager, activity: notManager, change: notManager },
+    manage: { plugins: notManager, activity: notManager, change: notManager, pass: notManager },
     log(level, message) {
       core.logs.push({ level, message });
     },
