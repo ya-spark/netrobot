@@ -5,6 +5,10 @@ import type { ServerStatus } from '@netrobot/contracts';
 import {
   type BadPackage,
   dataFolder,
+  openDatabase,
+  prepareFolder,
+  restore,
+  snapshot,
   NetroBot,
   type PluginPackage,
   readPackages,
@@ -13,6 +17,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { api, owner } from './api.js';
 import { recoveryPage } from './recovery.js';
+import { writeFile } from 'node:fs/promises';
 import { Sharing } from './sharing.js';
 
 const { version } = JSON.parse(
@@ -69,7 +74,15 @@ async function findPlugins({ data, bundled = originals }: Pick<StartOptions, 'da
 
 async function startCore(options: StartOptions): Promise<NetroBot> {
   const { folder, packages, bad } = await findPlugins(options);
-  const core = await NetroBot.start({ folder, packages, version });
+  // The launcher of a download names the folder where other versions go.
+  const versions = process.env.NETROBOT_VERSIONS;
+  const system = { win32: 'windows', darwin: 'macos', linux: 'linux' }[String(process.platform)];
+  const core = await NetroBot.start({
+    folder,
+    packages,
+    version,
+    ...(versions && { installed: { versions, platform: `${system}-${process.arch}` } }),
+  });
   // The first agent is made once. NetroBot still starts if that cannot be done.
   await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the first agent', { reason: String(error) });
@@ -78,6 +91,23 @@ async function startCore(options: StartOptions): Promise<NetroBot> {
     core.log('error', 'core', `The plugin in ${item.folder} cannot be used`, item.problems);
   }
   return core;
+}
+
+/** Makes one backup file in a folder, also while NetroBot runs. */
+export async function backUpNow(to: string | undefined, data?: string): Promise<string> {
+  const folder = dataFolder(data);
+  await prepareFolder(folder);
+  const db = await openDatabase(folder.database);
+  try {
+    return await snapshot(db, folder, to ?? folder.backups);
+  } finally {
+    await db.destroy();
+  }
+}
+
+/** Puts a backup in place of the data. NetroBot must not be running. */
+export async function restoreBackup(file: string, data?: string) {
+  return restore(file, dataFolder(data));
 }
 
 /** Sets a forgotten password, and signs every browser out. Nothing else changes. */
@@ -115,6 +145,19 @@ export async function startServer(options: StartOptions = {}): Promise<{
     () => core,
     version,
     () => sharing,
+    {
+      async restore(file) {
+        const folder = dataFolder(options.data);
+        await core.stop();
+        try {
+          // What is there now is kept, in case the wrong backup was chosen.
+          await backUpNow(undefined, options.data);
+          return await restore(file, folder);
+        } finally {
+          core = await startCore(options);
+        }
+      },
+    },
   );
   recoveryPage(server, {
     core: () => core,
@@ -130,6 +173,8 @@ export async function startServer(options: StartOptions = {}): Promise<{
     // this computer only.
     const host = process.env.NETROBOT_CONTAINER ? '0.0.0.0' : '127.0.0.1';
     const url = await server.listen({ host, port });
+    // Tells the launcher that this version started.
+    if (process.env.NETROBOT_READY) await writeFile(process.env.NETROBOT_READY, version);
     const networkPort = options.networkPort ?? (port === 0 ? 0 : port + 1);
     sharing = new Sharing(server, dataFolder(options.data).root, networkPort);
     if (await core.shared()) {

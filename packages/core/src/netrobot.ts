@@ -37,6 +37,8 @@ import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
+import { BackupService } from './services/backups.js';
+import { type Installed, Updates } from './services/updates.js';
 import { Changes } from './services/changes.js';
 import { MainAgent } from './services/main-agent.js';
 import { Channels } from './services/channels.js';
@@ -66,6 +68,8 @@ export interface NetroBotOptions {
   drain?: number;
   /** NetroBot's own version, which an added plugin must work with. */
   version?: string;
+  /** Set when it was installed from a download, which can update itself. */
+  installed?: Installed;
 }
 
 /** The core: everything that plugins cannot safely do for themselves. */
@@ -80,6 +84,8 @@ export class NetroBot {
   readonly scheduler: Scheduler;
   readonly channels: Channels;
   readonly changes: Changes;
+  readonly backups: BackupService;
+  readonly updates: Updates;
   readonly main: MainAgent;
   private clock: NodeJS.Timeout | undefined;
   private listening: NodeJS.Timeout | undefined;
@@ -172,6 +178,21 @@ export class NetroBot {
     this.events.on('core', 'job.finished', (scope, { jobId, status }) =>
       this.report(scope, jobId, status),
     );
+    this.backups = new BackupService({
+      db,
+      folder: options.folder,
+      scopes,
+      activity,
+      tell: (text, key) => this.tell(text, key),
+    });
+    this.updates = new Updates({
+      db,
+      folder: options.folder,
+      scopes,
+      packages: options.packages,
+      version: options.version ?? '0.5.0',
+      ...(options.installed && { installed: options.installed }),
+    });
     this.skills = new Skills({ scopes, plugins: () => this.plugins });
     this.packs = new Packs({
       scopes,
@@ -263,7 +284,10 @@ export class NetroBot {
       await netrobot.jobs.carryOn();
       await netrobot.scheduler.tick();
       netrobot.channels.watch();
-      netrobot.clock = setInterval(() => void netrobot.scheduler.tick(), 20_000);
+      netrobot.clock = setInterval(() => {
+        void netrobot.scheduler.tick();
+        void netrobot.backups.tick().catch(() => undefined);
+      }, 20_000);
       netrobot.clock.unref();
       netrobot.listening = setInterval(() => netrobot.channels.watch(), 3_000);
       netrobot.listening.unref();
@@ -500,16 +524,24 @@ export class NetroBot {
     if (!main || !job || job.fromType !== 'schedule' || job.agentId === main) return;
     const agents = await this.plugins.use('agents');
     const agent = await agents.get(owner, job.agentId);
-    if (!agent || !(await agents.get(owner, main))) return;
-    const [newest] = (await this.chats.list(owner, main)).items;
-    const chatId =
-      newest?.id ?? (await this.chats.create(owner, { agentId: main, title: 'News' })).id;
+    if (!agent) return;
     const reply = (await this.said(owner, job.chatId, jobId)).slice(0, 1000);
     const text =
       status === 'done'
         ? `${agent.name} finished its scheduled work:\n\n${reply}`
         : `${agent.name} could not finish its scheduled work. Its chat says why.`;
-    await this.chats.add(owner, { chatId, from: 'agent', text }, `report/${jobId}`);
+    await this.tell(text, `report/${jobId}`);
+  }
+
+  /** The main assistant says something in its newest chat. */
+  private async tell(text: string, key: string): Promise<void> {
+    const owner = this.ownerScope();
+    const main = await this.main.id('home');
+    if (!main || !(await (await this.plugins.use('agents')).get(owner, main))) return;
+    const [newest] = (await this.chats.list(owner, main)).items;
+    const chatId =
+      newest?.id ?? (await this.chats.create(owner, { agentId: main, title: 'News' })).id;
+    await this.chats.add(owner, { chatId, from: 'agent', text }, key);
   }
 
   /** Whether the owner lets other devices on the home network open the web app. */

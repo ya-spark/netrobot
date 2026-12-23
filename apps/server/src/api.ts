@@ -3,6 +3,7 @@ import {
   type Agent,
   type AgentPack,
   type AppState,
+  type BackupSettings,
   type Gateway,
   type Permission,
   type ToolEffect,
@@ -77,6 +78,7 @@ export function api(
   core: () => NetroBot,
   version: string,
   sharing: () => Sharing | undefined = () => undefined,
+  data?: { restore(file: string): Promise<{ lostKeys: boolean }> },
 ) {
   const me = (): Scope => core().scopes.make(owner);
 
@@ -770,6 +772,65 @@ export function api(
         return sharingNow();
       },
     );
+    const onThisComputer = (request: FastifyRequest) => {
+      if (!isLocal(request)) {
+        throw Object.assign(new Error('Do this on the computer that runs NetroBot.'), {
+          statusCode: 403,
+        });
+      }
+    };
+    routes.get('/api/backups', () => core().backups.view(me()));
+    routes.put<{ Body: BackupSettings }>(
+      '/api/backups',
+      body(['every', 'to', 'keep'], {
+        every: { enum: ['off', 'day', 'week'] },
+        to: { type: 'string', maxLength: 500 },
+        keep: { type: 'integer', minimum: 1, maximum: 100 },
+      }),
+      async (request) => {
+        onThisComputer(request);
+        await core().backups.set(me(), request.body);
+        return {};
+      },
+    );
+    routes.post('/api/backups', async () => ({ file: await core().backups.now(me()) }));
+    routes.post<{ Body: { file: string } }>(
+      '/api/backups/restore',
+      body(['file'], { file: { type: 'string', maxLength: 200 } }),
+      async (request) => {
+        onThisComputer(request);
+        const path = await core().backups.path(me(), request.body.file);
+        return data!.restore(path);
+      },
+    );
+    routes.get('/api/updates', () => core().updates.state(me()));
+    routes.put<{ Body: { check: boolean; channel: 'stable' | 'beta' } }>(
+      '/api/updates',
+      body(['check', 'channel'], {
+        check: { type: 'boolean' },
+        channel: { enum: ['stable', 'beta'] },
+      }),
+      async (request) => {
+        await core().updates.set(me(), request.body);
+        return {};
+      },
+    );
+    routes.post<{ Body: { version: string; anyway?: boolean } }>(
+      '/api/updates/install',
+      body(['version'], { version: { type: 'string' }, anyway: { type: 'boolean' } }),
+      async (request) => {
+        onThisComputer(request);
+        await core().updates.install(me(), request.body.version, request.body.anyway);
+        return {};
+      },
+    );
+    routes.post('/api/updates/back', async (request) => {
+      onThisComputer(request);
+      await core().updates.goBack(me());
+      // The data now fits the version before, so this one must not go on using it.
+      setTimeout(() => process.exit(0), 500);
+      return {};
+    });
     routes.get('/api/changes', () => core().changes.waiting(me()));
     routes.post<Params & { Body: { yes: boolean; shown: string } }>(
       '/api/changes/:id',
