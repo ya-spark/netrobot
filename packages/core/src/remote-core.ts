@@ -29,6 +29,7 @@ export function coreHandlers(core: Core, plugin: () => Peer): AnyCalls {
   const handlers: AnyCalls = {
     settings: (scope: Scope) => core.settings(scope),
     secret: (scope: Scope, name: string) => core.secret(scope, name),
+    profile: (scope: Scope) => core.profile(scope),
     emit: (scope: Scope, name: EventName, data: never) => core.events.emit(scope, name, data),
     on: (name: EventName) =>
       core.events.on(name, async (scope, data) => {
@@ -87,6 +88,7 @@ export function remoteCore(peer: () => Peer, about: { pluginId: string; folder: 
     manage: forward(parts.manage, 'manage'),
     settings: (scope: Scope) => peer().call('settings', scope),
     secret: (scope: Scope, name: string) => peer().call('secret', scope, name),
+    profile: (scope: Scope) => peer().call('profile', scope),
     log: (level: string, message: string, data?: Json) =>
       void peer()
         .call('log', level, message, data)
