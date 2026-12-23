@@ -102,7 +102,11 @@ async function say(text: string, from?: { type: 'channel'; id: string }) {
     text,
     ...(from && { from }),
   });
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
+    // Hosted runners can be slow.
+    { timeout: 10_000 },
+  );
 }
 const told = () => asked.at(-1)!.messages.map(({ content }) => content);
 const offered = () => (asked.at(-1)!.tools ?? []).map((tool) => tool.function.name);

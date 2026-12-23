@@ -6,7 +6,6 @@ import type { Plugins } from '../plugins.js';
 import { starters } from './starters.js';
 
 export const mainTools = 'netrobot-manage';
-const webTools = 'web';
 const option = 'mainAgent';
 
 const instructions = `You are the user's main assistant in NetroBot. Talk plainly and briefly.
@@ -19,6 +18,7 @@ export interface MainOptions {
   db: Database;
   packages: PluginPackage[];
   plugins: () => Plugins;
+  defaultGateway: (scope: Scope) => Promise<Id>;
 }
 
 /** The one assistant that can run NetroBot for the person. */
@@ -34,18 +34,6 @@ export class MainAgent {
     return this.options.packages.some(({ manifest }) => manifest.id === mainTools);
   }
 
-  /** The gateway that lets an agent search and read the web, made if there is none. */
-  async web(scope: Scope): Promise<Id | undefined> {
-    const plugins = this.options.plugins();
-    if (!plugins.status().some(({ id }) => id === webTools)) return undefined;
-    const gateways = await plugins.use('gateways');
-    const only = (await gateways.list(scope)).find(
-      ({ tools }) => tools.length === 1 && tools[0]!.pluginId === webTools,
-    );
-    return (only ?? (await gateways.save(scope, { name: 'Web', tools: [{ pluginId: webTools }] })))
-      .id;
-  }
-
   /** Makes it, or gives back the one there is. */
   async make(scope: Scope): Promise<Agent> {
     const agents = await this.options.plugins().use('agents');
@@ -57,7 +45,7 @@ export class MainAgent {
     const gateway =
       (await gateways.list(scope)).find((one) => one.name === name) ??
       (await gateways.save(scope, { name, tools: [{ pluginId: mainTools }] }));
-    const web = await this.web(scope);
+    const usual = await this.options.defaultGateway(scope);
     // Made again, it still has the starter skills that the user kept.
     const skills = (await agents.skills(scope)).filter(({ name }) =>
       starters.some((starter) => starter.name === name),
@@ -66,7 +54,7 @@ export class MainAgent {
       name: 'Netro',
       role: 'Main assistant',
       instructions,
-      gatewayIds: [gateway.id, ...(web === undefined ? [] : [web])],
+      gatewayIds: [gateway.id, usual],
       skillIds: skills.map(({ id }) => id),
     });
     await setOption(this.options.db, scope.workspaceId, option, agent.id);

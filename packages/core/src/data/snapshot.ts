@@ -10,7 +10,7 @@ import { Secrets } from './secrets.js';
 
 const name = /^netrobot-backup-.+\.zip$/;
 /** What is the user's. Never the main key, older backups or logs. */
-const kept = ['files', 'plugins', 'plugin-data', 'skills'] as const;
+const kept = ['files', 'libraries', 'plugins', 'plugin-data', 'skills'] as const;
 const inside = 'netrobot.db';
 
 async function walk(folder: string): Promise<string[]> {

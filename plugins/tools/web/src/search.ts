@@ -4,7 +4,7 @@ export async function searchWeb(
   request: typeof fetch = fetch,
 ): Promise<{ title: string; url: string; text: string }[]> {
   if (!key) {
-    throw new Error('Searching needs a key. Add one for Web under Plugins.');
+    throw new Error('Searching needs a key. Add one for Web under Gateways.');
   }
   const response = await request('https://api.tavily.com/search', {
     method: 'POST',

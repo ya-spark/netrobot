@@ -7,6 +7,7 @@ import {
   type Agent,
   type Channel,
   type Core,
+  type Gateways,
   type Id,
   type Interfaces,
   type Json,
@@ -37,6 +38,7 @@ import { ProfileService } from './services/profile.js';
 import { Tips } from './services/tips.js';
 import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
+import { Documents } from './services/documents.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
@@ -50,6 +52,7 @@ import { Rules } from './services/rules.js';
 import { Scheduler } from './services/scheduler.js';
 import { Skills } from './services/skills.js';
 import { Jobs } from './services/jobs.js';
+import { GatewayService } from './services/gateways.js';
 import { Library } from './services/library.js';
 import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
@@ -90,6 +93,7 @@ export class NetroBot {
   readonly changes: Changes;
   readonly backups: BackupService;
   readonly updates: Updates;
+  readonly gateways: GatewayService;
   readonly main: MainAgent;
   /** About the person, and how the main assistant should be. */
   readonly profile: ProfileService;
@@ -104,6 +108,8 @@ export class NetroBot {
   readonly jobs: Jobs;
   /** The files the user adds. */
   readonly files: PluginFiles;
+  /** Libraries of documents, and the tools for them. */
+  readonly documents: Documents;
   readonly events: EventHub;
   readonly settings: Settings;
   readonly scopes: Scopes;
@@ -171,7 +177,32 @@ export class NetroBot {
       plugins: () => this.plugins,
       owner: () => this.ownerScope(),
     });
-    this.main = new MainAgent({ db, packages: options.packages, plugins: () => this.plugins });
+    this.gateways = new GatewayService({
+      db,
+      plugins: () => this.plugins,
+      main: (workspaceId) => this.main.id(workspaceId),
+    });
+    this.main = new MainAgent({
+      db,
+      packages: options.packages,
+      plugins: () => this.plugins,
+      defaultGateway: (scope) => this.gateways.default(scope),
+    });
+    this.documents = new Documents({
+      db,
+      folder: options.folder,
+      scopes,
+      activity,
+      log,
+      gate: () => this.gate,
+      safety: () => this.plugins.use('safety'),
+      main: (workspaceId) => this.main.id(workspaceId),
+    });
+    this.events.on('core', 'agent.changed', async (scope, { agentId }) => {
+      const { workspaceId } = scope;
+      if (await (await this.plugins.use('agents')).get(this.ownerScope(), agentId)) return;
+      await this.documents.forgetAgent(workspaceId, agentId);
+    });
     this.profile = new ProfileService({
       db,
       scopes,
@@ -257,6 +288,7 @@ export class NetroBot {
       packages: options.packages,
       plugins: () => this.plugins,
       gate: () => this.gate,
+      libraries: (scope, ids) => this.documents.names(scope, ids),
     });
     this.connections = new Connections({
       db,
@@ -384,6 +416,7 @@ export class NetroBot {
     await this.scheduler.stop();
     await this.replacer.stop();
     await this.learner.stop();
+    await this.documents.stop();
     await this.plugins.stop();
     await this.channels.ended();
     await this.db.destroy();
@@ -771,6 +804,9 @@ export class NetroBot {
         },
       };
       return guarded as Interfaces[T];
+    }
+    if (used.type === 'gateways') {
+      return this.documents.beside(calls as Gateways) as Interfaces[T];
     }
     if (used.type === 'agents') {
       // A plugin may look. Only a person says what an agent is and what it may reach.

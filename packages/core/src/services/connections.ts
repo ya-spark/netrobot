@@ -53,6 +53,7 @@ interface Pending {
   pluginId: string;
   verifier: string;
   redirectUri: string;
+  gatewayId?: Id;
   until: number;
 }
 
@@ -107,10 +108,14 @@ export class Connections {
   async remove(scope: Scope, id: string): Promise<void> {
     const workspaceId = this.person(scope);
     const { db, folder, packages, plugins, secrets } = this.options;
-    const at = packages.findIndex(
-      ({ manifest, bundled }) => !bundled && manifest.type === 'tools' && manifest.id === id,
-    );
+    const at = packages.findIndex((item) => byOwner(item) && item.manifest.id === id);
     if (at === -1) throw new PluginFailure('not_found', 'That server was not added by you.');
+    // So that another server of the same name is not given to agents by itself.
+    const gateways = await plugins().use('gateways');
+    for (const gateway of await gateways.list(scope)) {
+      const tools = gateway.tools.filter(({ pluginId }) => pluginId !== id);
+      if (tools.length < gateway.tools.length) await gateways.save(scope, { ...gateway, tools });
+    }
     await plugins().remove(id);
     packages.splice(at, 1);
     await rm(join(folder, 'tools', id), { recursive: true, force: true });
@@ -120,14 +125,21 @@ export class Connections {
     }
   }
 
-  /** Every tool server, with what it offers. Listing starts it. */
+  /** Every MCP server and tool pack, with what it offers. Listing starts it. */
   async list(scope: Scope): Promise<ToolServer[]> {
     this.person(scope);
     const found: ToolServer[] = [];
-    for (const { manifest, bundled } of this.options.packages) {
-      if (manifest.type !== 'tools') continue;
+    const on = new Set(
+      this.options
+        .plugins()
+        .status()
+        .map((status) => status.id),
+    );
+    for (const item of this.options.packages) {
+      const { manifest, bundled } = item;
+      if (manifest.type !== 'tools' || !on.has(manifest.id)) continue;
       const { id, name, description } = manifest;
-      const server: ToolServer = { id, name, description, added: !bundled, tools: [] };
+      const server: ToolServer = { id, name, description, added: byOwner(item), tools: [] };
       const spec = bundled ? manifest.signIn : undefined;
       if (spec) {
         const place = { workspaceId: scope.workspaceId, pluginId: id };
@@ -151,7 +163,7 @@ export class Connections {
       }
       try {
         const tools: Tools = await this.options.plugins().use('tools', id);
-        const said = bundled ? {} : await this.said(id);
+        const said = !server.added ? {} : await this.said(id);
         server.tools = (await tools.list()).map(({ name, description }) => ({
           name,
           description,
@@ -228,7 +240,7 @@ export class Connections {
   async setEffect(scope: Scope, id: string, tool: string, effect: ToolEffect): Promise<void> {
     this.person(scope);
     const { packages, folder } = this.options;
-    if (!packages.some(({ manifest, bundled }) => !bundled && manifest.id === id)) {
+    if (!packages.some((item) => byOwner(item) && item.manifest.id === id)) {
       throw new PluginFailure('not_found', 'That server was not added by you.');
     }
     const said = { ...(await this.said(id)), [tool]: effect };
@@ -283,8 +295,16 @@ export class Connections {
     );
   }
 
-  /** The address of the provider's sign-in page, which sends the person back to `redirectUri`. */
-  async authorize(scope: Scope, pluginId: string, redirectUri: string): Promise<string> {
+  /**
+   * The address of the provider's sign-in page, which sends the person back to `redirectUri`. The
+   * account goes to one gateway, or to every one with these tools if none is named.
+   */
+  async authorize(
+    scope: Scope,
+    pluginId: string,
+    redirectUri: string,
+    gatewayId?: Id,
+  ): Promise<string> {
     this.person(scope);
     const spec = this.spec(pluginId);
     const client = await this.client(scope.workspaceId, pluginId);
@@ -298,6 +318,7 @@ export class Connections {
       pluginId,
       verifier,
       redirectUri,
+      ...(gatewayId !== undefined && { gatewayId }),
       until: Date.now() + signInTime,
     });
     const url = new URL(spec.authorizeUrl);
@@ -317,7 +338,7 @@ export class Connections {
 
   /**
    * The provider's answer. Only a sign-in that a person started here is accepted, and only once.
-   * The account goes into the gateway for this server, which is made if there is none.
+   * The account goes into its gateway, which is made if there is none.
    */
   async finish(state: string, code: string): Promise<void> {
     const pending = this.pending.get(state);
@@ -325,7 +346,7 @@ export class Connections {
     if (!pending || pending.until < Date.now()) {
       throw new PluginFailure('not_allowed', 'This sign-in ran out. Start it again.');
     }
-    const { scope, pluginId, verifier, redirectUri } = pending;
+    const { scope, pluginId, verifier, redirectUri, gatewayId } = pending;
     const spec = this.spec(pluginId);
     const client = await this.client(scope.workspaceId, pluginId);
     const answer = await this.token(spec.tokenUrl, client, {
@@ -350,10 +371,11 @@ export class Connections {
       JSON.stringify(tokens),
     );
 
-    await this.link(scope, pluginId, signInId);
+    await this.link(scope, pluginId, signInId, gatewayId);
+    await this.tidy(scope);
   }
 
-  /** For a server that takes a key the person pastes. */
+  /** For a server that takes a key the person pastes. Every gateway with its tools gets it. */
   async setKey(scope: Scope, pluginId: string, value: string): Promise<void> {
     this.person(scope);
     const spec = this.options.packages.find(
@@ -362,56 +384,71 @@ export class Connections {
     if (!spec || !('key' in spec)) {
       throw new PluginFailure('not_found', 'This server does not take a key.');
     }
-    await this.forget(scope, pluginId);
     const signInId = await this.signIn(scope, pluginId, { [spec.key.name]: value.trim() });
     await this.link(scope, pluginId, signInId);
+    await this.tidy(scope);
   }
 
-  /** Puts an account into the gateway for this server, which is made if there is none. */
-  private async link(scope: Scope, pluginId: string, signInId: Id): Promise<void> {
+  /** Puts an account into the gateways with these tools, or makes one if there is none. */
+  private async link(scope: Scope, pluginId: string, signInId: Id, gatewayId?: Id) {
     const gateways = await this.options.plugins().use('gateways');
-    const before = (await gateways.list(scope)).find(({ tools }) =>
-      tools.some((tool) => tool.pluginId === pluginId),
+    const having = (await gateways.list(scope)).filter(
+      ({ id, tools }) =>
+        (gatewayId === undefined || id === gatewayId) &&
+        tools.some((tool) => tool.pluginId === pluginId),
     );
+    for (const gateway of having) {
+      const tools = gateway.tools.map((tool) =>
+        tool.pluginId === pluginId ? { pluginId, signInId } : tool,
+      );
+      await gateways.save(scope, { ...gateway, tools });
+    }
+    if (having.length > 0) return;
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId)!;
-    await gateways.save(scope, {
-      ...(before && { id: before.id }),
-      name: before?.name ?? found.manifest.name,
-      tools: [
-        ...(before?.tools.filter((tool) => tool.pluginId !== pluginId) ?? []),
-        { pluginId, signInId },
-      ],
-    });
+    await gateways.save(scope, { name: found.manifest.name, tools: [{ pluginId, signInId }] });
   }
 
-  /** Forgets the account, and tells the provider to as well. */
-  async disconnect(scope: Scope, pluginId: string): Promise<void> {
+  /** Signs out of an account, in one gateway or in all. The tools stay, to connect again. */
+  async disconnect(scope: Scope, pluginId: string, gatewayId?: Id): Promise<void> {
     this.person(scope);
-    await this.forget(scope, pluginId);
     const gateways = await this.options.plugins().use('gateways');
     for (const gateway of await gateways.list(scope)) {
-      const tools = gateway.tools.filter((tool) => tool.pluginId !== pluginId);
-      if (tools.length === gateway.tools.length) continue;
-      if (tools.length === 0) await gateways.delete(scope, gateway.id);
-      else await gateways.save(scope, { ...gateway, tools });
+      if (gatewayId !== undefined && gateway.id !== gatewayId) continue;
+      if (!gateway.tools.some((tool) => tool.pluginId === pluginId && tool.signInId)) continue;
+      const tools = gateway.tools.map((tool) => (tool.pluginId === pluginId ? { pluginId } : tool));
+      await gateways.save(scope, { ...gateway, tools });
     }
+    await this.tidy(scope);
   }
 
-  /** Removes the saved accounts, and tells the provider to forget them too. */
-  private async forget(scope: Scope, pluginId: string): Promise<void> {
-    const { workspaceId } = scope;
-    const revokeUrl = manifestSignIn(this.options.packages, pluginId)?.revokeUrl;
-    const { secrets } = this.options;
-    for (const name of await secrets.names({ workspaceId, pluginId })) {
-      if (!name.startsWith(signInName(''))) continue;
-      const saved = await secrets.get({ workspaceId, pluginId, name });
-      const token = saved && (JSON.parse(saved) as Partial<Tokens>).oauth?.refresh;
-      if (token && revokeUrl) {
-        const body = new URLSearchParams({ token });
-        // Forgotten here even if the provider cannot be reached.
-        await fetch(revokeUrl, { method: 'POST', body }).catch(() => undefined);
+  /** Forgets the accounts that no gateway uses any more. */
+  async tidy(scope: Scope): Promise<void> {
+    const workspaceId = this.person(scope);
+    const { packages, plugins, secrets } = this.options;
+    const listed = await (await plugins().use('gateways')).list(scope);
+    const used = new Set(
+      listed.flatMap(({ tools }) => tools.map(({ signInId }) => signInName(signInId ?? ''))),
+    );
+    for (const { manifest } of packages) {
+      if (manifest.type !== 'tools') continue;
+      const pluginId = manifest.id;
+      const kept = (await secrets.names({ workspaceId, pluginId })).filter((name) =>
+        name.startsWith(signInName('')),
+      );
+      const last = !kept.some((name) => used.has(name));
+      const revokeUrl = manifestSignIn(packages, pluginId)?.revokeUrl;
+      for (const name of kept) {
+        if (used.has(name)) continue;
+        // Revoking one sign-in ends every other one to the same account, so only the last is.
+        if (last && revokeUrl) {
+          const saved = await secrets.get({ workspaceId, pluginId, name });
+          const token = saved && (JSON.parse(saved) as Partial<Tokens>).oauth?.refresh;
+          const body = token && new URLSearchParams({ token });
+          // Forgotten here even if the provider cannot be reached.
+          if (body) await fetch(revokeUrl, { method: 'POST', body }).catch(() => undefined);
+        }
+        await secrets.delete({ workspaceId, pluginId, name });
       }
-      await secrets.delete({ workspaceId, pluginId, name });
     }
   }
 
@@ -439,7 +476,7 @@ export class Connections {
       throw new PluginFailure(
         response.status < 500 ? 'not_allowed' : 'unavailable',
         response.status < 500
-          ? 'The account is no longer signed in. Connect it again under Plugins.'
+          ? 'The account is no longer signed in. Connect it again under Gateways.'
           : 'The sign-in service cannot be reached. Try again later.',
       );
     }
@@ -485,6 +522,10 @@ export class Connections {
     return workspaceId;
   }
 }
+
+/** An MCP server that the owner added by its command or address, and not as a plugin. */
+const byOwner = ({ manifest, bundled }: PluginPackage) =>
+  !bundled && manifest.type === 'tools' && manifest.author.name === addedBy;
 
 function manifestSignIn(packages: PluginPackage[], pluginId: string) {
   const found = packages.find(({ manifest }) => manifest.id === pluginId);

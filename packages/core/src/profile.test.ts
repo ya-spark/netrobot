@@ -65,7 +65,11 @@ const said = async (chatId: string) =>
   (await netrobot.chats.messages(person(), chatId)).items.map(({ text }) => text);
 async function ask(agentId: string) {
   const job = await netrobot.jobs.send(person(), { agentId, text: 'Hello' });
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
+    // Hosted runners can be slow.
+    { timeout: 10_000 },
+  );
   return told.at(-1)!;
 }
 

@@ -47,7 +47,7 @@ export class Tips {
       id: 'gmail',
       text: 'I can sort your inbox and draft replies. Sending waits for your approval, unless you make a rule that allows it.',
       label: 'Connect Gmail',
-      to: 'plugins/tools',
+      to: 'gateways',
       used: async (scope) =>
         this.missing('gmail') || (await this.options.connections().signedIn(scope, 'gmail')),
     },

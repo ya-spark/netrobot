@@ -8,8 +8,10 @@ import { SkillsScreen } from './Skills.js';
 import { Avatar } from './Avatar.js';
 import { Changes } from './Changes.js';
 import { Chat } from './Chat.js';
+import { GatewaysScreen } from './Connections.js';
 import { money } from './Costs.js';
 import { Icon } from './Icon.js';
+import { Libraries } from './Libraries.js';
 import { Logo } from './Logo.js';
 import { MemoryScreen } from './Memory.js';
 import { ProfileScreen } from './Profile.js';
@@ -135,8 +137,10 @@ export function App() {
         <h2>{words.setUp}</h2>
         {link('profile', words.profile)}
         {link('permissions', words.permissions)}
+        {link('libraries', words.libraries)}
         {link('skills', words.skills)}
         {link('memory', words.memory)}
+        {link('gateways', words.gateways)}
         {link('plugins', words.plugins)}
         {link('settings', words.settings)}
         <div className="foot">
@@ -183,11 +187,13 @@ export function App() {
         {screen === 'permissions' && (
           <Permissions agents={agents} {...(first && { ruleId: first })} />
         )}
+        {screen === 'libraries' && <Libraries agents={agents} />}
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'profile' && <ProfileScreen reload={state.reload} />}
         {screen === 'memory' && <MemoryScreen />}
+        {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
         {screen === 'plugins' && <Plugins tab={first} />}
         {screen === 'settings' && <Settings agents={agents} tab={first} />}
         {screen === 'agent' && (

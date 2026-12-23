@@ -2,6 +2,7 @@
 import type { Agent } from './agents.js';
 import type { Rule } from './automation.js';
 import type { Id, Json } from './basics.js';
+import type { Gateway } from './gateways.js';
 import type { MemoryItem, MemorySuggestion } from './memory.js';
 import type { Message } from './core.js';
 import type { PluginType } from './manifest.js';
@@ -128,12 +129,18 @@ export interface Memories {
   learning: boolean;
 }
 
-/** An MCP server, and the tools it offers. */
+/** A gateway on the Gateways screen. */
+export type GatewayView = Gateway & {
+  /** The one NetroBot comes with, which cannot be deleted. */
+  isDefault: boolean;
+};
+
+/** An MCP server or a tool pack, and the tools it offers. */
 export interface ToolServer {
   id: string;
   name: string;
   description: string;
-  /** True for one the owner added, which can be removed. */
+  /** True for an MCP server the owner added. Any other is a tool pack, added as a plugin. */
   added: boolean;
   tools: { name: string; description: string; effect?: ToolEffect }[];
   problem?: string;
@@ -297,4 +304,38 @@ export interface UpdateState {
   /** Added plugins the newer version would not run. */
   breaks: string[];
   problem?: string;
+}
+
+/** Documents that chosen agents can use. */
+export interface LibraryView {
+  id: Id;
+  name: string;
+  /** The agents that can use it. */
+  agentIds: Id[];
+  /** Files added to the library itself. */
+  files: { name: string; bytes: number; problem?: string }[];
+  /** Folders on the computer that belong to it. */
+  folders: {
+    id: Id;
+    /** What agents see in place of the path. */
+    name: string;
+    path: string;
+    files: number;
+    /** How many are still to be read. */
+    left: number;
+    /** There are more files than NetroBot reads. */
+    more: boolean;
+    problem?: string;
+    /** Some of the files that could not be read, and why. */
+    unread: { file: string; problem: string }[];
+  }[];
+}
+
+/** The folders in one folder of this computer. */
+export interface FolderList {
+  path: string;
+  up?: string;
+  folders: { name: string; path: string }[];
+  /** Good places to start from. */
+  starts: { name: string; path: string }[];
 }

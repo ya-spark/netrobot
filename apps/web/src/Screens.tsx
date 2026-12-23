@@ -1,8 +1,16 @@
-import type { Activity, Agent, Gateway, Page, PluginForm, Template } from '@netrobot/contracts';
+import type {
+  Activity,
+  Agent,
+  GatewayView,
+  LibraryView,
+  Page,
+  PluginForm,
+  Template,
+} from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
-import { Gateways, ToolServers } from './Connections.js';
+import { ToolPacks } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
 import { Fold } from './Fold.js';
 import { Icon } from './Icon.js';
@@ -280,10 +288,9 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
   );
 }
 
-/** Tools and gateways, a tab for each other type of plugin, and one to add more. */
+/** Tool packs, a tab for each other type of plugin, and one to add more. */
 const tabs: [string, string][] = [
-  ['tools', words.tools],
-  ['gateways', words.types.gateways],
+  ['tools', words.toolPacks],
   ['models', words.types.models],
   ['channels', words.types.channels],
   ['memory', words.types.memory],
@@ -303,14 +310,13 @@ export function Plugins({ tab }: { tab?: string | undefined }) {
       <h1>{words.plugins}</h1>
       <Tabs screen="plugins" tabs={tabs} now={now} />
       <Problem text={problem} />
-      {now === 'tools' && <ToolServers cameBack={tab?.startsWith('sign-in-') ?? false} />}
-      {now === 'gateways' && <Gateways />}
+      {now === 'tools' && <ToolPacks reload={reload} />}
       {now === 'channels' && <Senders />}
       {now === 'add' && <Library reload={reload} />}
-      {now === 'gateways' && <h2>{words.madeBy}</h2>}
+      {now === 'tools' && <h2>{words.madeBy}</h2>}
       {value
-        // Tools are listed as the services they reach, not a second time as plugins.
-        ?.filter(({ type }) => type === now && type !== 'tools')
+        // Tool packs are listed above with their tools, not a second time as plugins.
+        ?.filter(({ type }) => type === (now === 'tools' ? 'gateways' : now))
         .map((plugin) => (
           <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
         ))}
@@ -416,8 +422,22 @@ const starters: Record<string, { tools: string[]; cron?: string; task?: string }
 export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<void> }) {
   const templates = useLoaded<Template[]>('/api/templates');
   const [templateId, setTemplateId] = useState('');
-  const gateways = useLoaded<Gateway[]>('/api/gateways');
+  const gateways = useLoaded<GatewayView[]>('/api/gateways');
   const [linked, setLinked] = useState<string[]>(agent?.gatewayIds ?? []);
+  const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  // Until the person ticks something, show what it can use now.
+  const [ticked, setTicked] = useState<string[]>();
+  const usable =
+    ticked ??
+    (libraries.value ?? [])
+      .filter(({ agentIds }) => agent && agentIds.includes(agent.id))
+      .map(({ id }) => id);
+  const give = async (agentId: string) => {
+    if (ticked === undefined) return;
+    await call(`/api/agents/${agentId}/libraries`, 'PUT', { libraryIds: ticked });
+    await libraries.reload();
+    setTicked(undefined);
+  };
   const [fields, setFields] = useState({
     name: agent?.name ?? '',
     role: agent?.role ?? '',
@@ -429,11 +449,11 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
   function start(id: string) {
     setTemplateId(id);
     const uses = starters[id]?.tools ?? [];
-    setLinked(
-      (gateways.value ?? [])
-        .filter(({ tools }) => tools.some(({ pluginId }) => uses.includes(pluginId)))
-        .map((gateway) => gateway.id),
+    // The first gateway with each of them. The default one comes first.
+    const having = uses.map((use) =>
+      gateways.value?.find(({ tools }) => tools.some(({ pluginId }) => pluginId === use)),
     );
+    setLinked([...new Set(having.flatMap((gateway) => gateway?.id ?? []))]);
     const found = templates.value?.find((template) => template.templateId === id);
     setFields({
       name: found?.name ?? '',
@@ -448,6 +468,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
     void act(async () => {
       if (agent) {
         await call(`/api/agents/${agent.id}`, 'PATCH', { ...fields, gatewayIds: linked });
+        await give(agent.id);
         await reload();
       } else {
         const made = await call<Agent>('/api/agents', 'POST', {
@@ -455,6 +476,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
           gatewayIds: linked,
           ...(templateId && { templateId }),
         });
+        await give(made.id);
         const { cron, task } = starters[templateId] ?? {};
         if (cron && task) {
           // Saved switched off, for the person to turn on.
@@ -525,8 +547,10 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
         </div>
         {field('instructions', words.instructions, true)}
         <fieldset>
-          <legend>{words.gateways}</legend>
-          {gateways.value?.length === 0 && <p className="quiet">{words.noGateways}</p>}
+          <legend>{words.agentGateways}</legend>
+          <p className="quiet">
+            {words.agentGatewaysNote} <a href="#/gateways">{words.openGateways}</a>
+          </p>
           {gateways.value?.map(({ id, name }) => (
             <label key={id} className="check">
               <input
@@ -535,6 +559,24 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
                 onChange={(event) =>
                   setLinked(
                     event.target.checked ? [...linked, id] : linked.filter((item) => item !== id),
+                  )
+                }
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>{words.libraries}</legend>
+          {libraries.value?.length === 0 && <p className="quiet">{words.noLibraries}</p>}
+          {libraries.value?.map(({ id, name }) => (
+            <label key={id} className="check">
+              <input
+                type="checkbox"
+                checked={usable.includes(id)}
+                onChange={(event) =>
+                  setTicked(
+                    event.target.checked ? [...usable, id] : usable.filter((item) => item !== id),
                   )
                 }
               />

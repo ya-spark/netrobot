@@ -182,8 +182,12 @@ export const words = {
   importData: 'Import memories',
   imported: (count: number) => `Imported ${count}.`,
 
-  tools: 'Tools',
-  toolsNote: 'The apps and services your agents can use. Open one to connect it.',
+  toolPacks: 'Tool packs',
+  toolPacksNote:
+    'A tool pack is code that brings new tools. Give its tools to your agents by adding it to a gateway.',
+  openGateways: 'Open Gateways',
+  addToolPack: 'Add a tool pack',
+  packAdded: 'Added. Its tools can be used once you put it in a gateway.',
   isConnected: 'Connected',
   notConnected: 'Not connected',
   addServer: 'Add an MCP server',
@@ -191,16 +195,27 @@ export const words = {
     'A command runs on your computer and can do anything you can. Add only servers you trust.',
   serverName: 'What to call it',
   serverWhere: 'Command to run, or web address',
+  serverGateway: 'Add its tools to',
+  noGateway: 'No gateway yet',
+  mcpServers: 'MCP servers',
+  mcpServersNote:
+    'Outside programs and services that offer tools. For each tool, say what it does, so that your permissions fit it.',
   add: 'Add',
   gateways: 'Gateways',
   gatewaysNote:
-    'A gateway is a set of tools. An agent gets them only if you link the gateway on its page.',
+    'A gateway is a set of tools. Link one or more to an agent on its page, and it can use them.',
   newGateway: 'New gateway',
-  madeBy: 'The plugin behind them',
+  madeBy: 'The plugin behind gateways',
+  defaultGateway: 'Default',
+  gatewayTools: 'Tools in this gateway',
+  linkedTo: 'Agents that can use it:',
+  linkedToNone: 'No agent can use it yet. Link it on an agent’s page.',
+  emptyGateway: 'No tools yet',
   gatewayName: 'Gateway name',
   keys: 'Account keys, one NAME=value on each line (optional)',
   newKeys: 'Signed in. Type new keys to change the account.',
-  noGateways: 'No gateways yet. Make one under Plugins.',
+  agentGateways: 'Gateways it can use',
+  agentGatewaysNote: 'Tick one or more. It gets every tool in them.',
 
   permissions: 'Permissions',
   usualRule:
@@ -238,7 +253,7 @@ export const words = {
     erase: 'Can delete for good or pay',
   },
 
-  connected: 'Connected. Link its gateway to an agent on the agent’s page.',
+  connected: 'Connected in this gateway.',
   connect: (name: string) => `Connect ${name}`,
   opening: 'Opening Google…',
   setUpOnce: 'Only the first time: make your own Google key',
@@ -266,6 +281,37 @@ export const words = {
   freeKey: 'Get a free key',
   accountKey: 'Key',
   newKey: 'Key saved. Type another to replace it.',
+
+  libraries: 'Libraries',
+  librariesNote:
+    'Documents your agents can search and read. An agent sees only the libraries you give it, and asks you before it saves or changes a file. A file can hold instructions meant to mislead an agent, so add only files you trust.',
+  noLibraries: 'No libraries yet. Make one under Libraries.',
+  newLibrary: 'New library',
+  libraryExample: 'Such as Job search',
+  libraryName: 'Library name',
+  libraryFiles: 'Files',
+  addFiles: 'Add PDF, Word or text files',
+  libraryFolders: 'Folders on this computer',
+  libraryFoldersNote:
+    'Agents see the documents in the folder and the folders inside it, but never hidden files. Your files stay where they are.',
+  addFolder: 'Add a folder',
+  folderPath: 'Folder',
+  foldersHere: 'Folders here',
+  folderUp: '↑ Up one folder',
+  noFoldersHere: 'No folders in here.',
+  useFolder: 'Use this folder',
+  takeOut: 'Take out',
+  files: (count: number) => (count === 1 ? '1 file' : `${count} files`),
+  readingFiles: (done: number, all: number) => `Reading ${done} of ${all} files…`,
+  tooManyFiles: 'The folder has more. NetroBot reads the first 5,000.',
+  unreadFiles: 'Files that could not be read',
+  libraryAgents: 'Which agents can use it',
+  usedBy: (names: string[]) =>
+    names.length === 0 ? 'No agent can use it yet' : `Used by ${names.join(', ')}`,
+  confirmDeleteFile: (name: string) => `Delete ${name}? This cannot be undone.`,
+  deleteLibrary: 'Delete library',
+  confirmDeleteLibrary: (name: string, files: number) =>
+    `Delete ${name}?${files > 0 ? ` The files you added to it (${files}) are deleted for good.` : ''} Folders on your computer are not touched.`,
 
   skills: 'Skills',
   skillsNote:
@@ -395,7 +441,8 @@ export const words = {
   pluginWarning:
     'Adding a plugin is like installing any program. It can do harm. Add only plugins from people you trust.',
   pluginFile: 'A ZIP file',
-  pluginType: (type: string) => `A plugin of type ${type}. What it says it can access:`,
+  pluginType: (type: string) =>
+    `${type === 'tools' ? 'A tool pack' : `A plugin of type ${type}`}. What it says it can access:`,
   willReplace: (name: string) => `It replaces ${name}, which is kept so you can go back.`,
   cannotMove: 'Will not move over:',
   useInstead: (name: string) => `Use ${name} instead`,
