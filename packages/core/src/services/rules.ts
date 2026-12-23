@@ -14,6 +14,7 @@ import {
 import type { PluginPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
 import type { Gate } from './gate.js';
+import { librariesId } from './documents.js';
 import type { Scopes } from './scopes.js';
 
 export interface RulesOptions {
@@ -21,6 +22,8 @@ export interface RulesOptions {
   packages: PluginPackage[];
   plugins: () => Plugins;
   gate: () => Gate;
+  /** The names of libraries. */
+  libraries: (scope: Scope, ids: Id[]) => Promise<string[]>;
 }
 
 type Choice = Pick<Permission, 'agentId' | 'action' | 'only' | 'until'>;
@@ -37,6 +40,14 @@ const doing: Record<Effect, string> = {
   run: 'run commands and tools',
 };
 
+const libraryWords: Record<string, string> = {
+  search_documents: 'search documents',
+  list_documents: 'list documents',
+  read_document: 'read documents',
+  save_document: 'save new documents',
+  change_document: 'change documents',
+};
+
 /** The Permissions and Approvals screens. Only a signed-in person changes anything here. */
 export class Rules {
   constructor(private readonly options: RulesOptions) {}
@@ -50,7 +61,10 @@ export class Rules {
     for (const [name, values] of Object.entries(only)) {
       if (name === 'account') words += ` with ${await this.accounts(scope, values)}`;
       else if (name === 'recipient') words += ` to ${values.join(', ')}`;
-      else words += `, only for ${name} ${values.join(', ')}`;
+      else if (name === 'library') {
+        const libraries = await this.options.libraries(scope, values);
+        words += ` in ${libraries.map((library) => `"${library}"`).join(', ')}`;
+      } else words += `, only for ${name} ${values.join(', ')}`;
     }
     return until === undefined ? words : `${words}, until ${until.slice(0, 10)}`;
   }
@@ -146,6 +160,7 @@ export class Rules {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
     const name = found?.manifest.name;
     const tool = rest.join('.');
+    if (pluginId === librariesId) return libraryWords[tool] ?? 'use libraries';
     if (name === undefined || tool === '') return `do "${action}"`;
     if (found!.manifest.type === 'channels' && tool === 'send') return `send messages with ${name}`;
     return `use "${tool.replace(/[_-]+/g, ' ')}" from ${name}`;

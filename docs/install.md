@@ -48,6 +48,8 @@ docker compose up -d
 
 Then open http://localhost:4310. Your data is in the folder `netrobot-data` beside `compose.yaml`.
 
+In Docker, NetroBot sees none of your other folders. To use one in a library, add a line under `volumes` in `compose.yaml`, such as `- ~/Documents:/documents`, start it again, and choose `/documents`.
+
 ## Your data
 
 The program and your data are apart. Your data is in the folder `.netrobot` in your home folder, and removing NetroBot keeps it. Delete that folder yourself only if you want everything gone.

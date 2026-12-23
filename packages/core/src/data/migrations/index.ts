@@ -10,6 +10,7 @@ import * as edits from './0008-edits.js';
 import * as schedules from './0009-schedules.js';
 import * as senders from './0010-senders.js';
 import * as changes from './0011-changes.js';
+import * as libraries from './0012-libraries.js';
 import * as trails from './0013-trails.js';
 
 /**
@@ -31,5 +32,6 @@ export const migrations: Record<string, Required<Migration>> = {
   '0009-schedules': schedules,
   '0010-senders': senders,
   '0011-changes': changes,
+  '0012-libraries': libraries,
   '0013-trails': trails,
 };
