@@ -42,6 +42,7 @@ import { Rules } from './services/rules.js';
 import { Scheduler } from './services/scheduler.js';
 import { Skills } from './services/skills.js';
 import { Jobs } from './services/jobs.js';
+import { Library } from './services/library.js';
 import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
 import { Scopes } from './services/scopes.js';
@@ -60,6 +61,8 @@ export interface NetroBotOptions {
   limits?: Partial<Limits>;
   /** Milliseconds to wait for work under way before a plugin is replaced. */
   drain?: number;
+  /** NetroBot's own version, which an added plugin must work with. */
+  version?: string;
 }
 
 /** The core: everything that plugins cannot safely do for themselves. */
@@ -70,6 +73,7 @@ export class NetroBot {
   readonly connections: Connections;
   readonly rules: Rules;
   readonly packs: Packs;
+  readonly library: Library;
   readonly scheduler: Scheduler;
   private clock: NodeJS.Timeout | undefined;
   readonly skills: Skills;
@@ -186,6 +190,21 @@ export class NetroBot {
       events: this.events,
       log,
       ...(options.drain !== undefined && { drain: options.drain }),
+    });
+    this.library = new Library({
+      db,
+      scopes,
+      folder: options.folder,
+      secrets,
+      packages: options.packages,
+      plugins: () => this.plugins,
+      replacer: () => this.replacer,
+      password: async (typed) => {
+        const result = await this.signIn({ password: typed });
+        if ('token' in result) await this.signOut(result.token);
+        return 'token' in result;
+      },
+      version: options.version ?? '0.5.0',
     });
     this.recovery = new Recovery(db, options.packages);
     this.tidying = setInterval(() => void this.tidy(), day);

@@ -7,7 +7,7 @@ import type { Tables } from './data/tables.js';
 import type { PluginPackage } from './packages.js';
 
 const codeOption = 'recovery.code';
-const offOption = 'plugins.off';
+export const offOption = 'plugins.off';
 
 /** No letters that look like a number, or like each other. */
 const letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
