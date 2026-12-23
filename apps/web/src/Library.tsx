@@ -1,4 +1,4 @@
-import type { PluginPreview, PluginShelf } from '@netrobot/contracts';
+import type { PluginPreview, PluginShelf, PluginSwitch } from '@netrobot/contracts';
 import { useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';
@@ -17,6 +17,7 @@ export function Library({ reload }: { reload(): Promise<void> }) {
   const shelf = useLoaded<PluginShelf>('/api/library');
   const [link, setLink] = useState('');
   const [read, setRead] = useState<PluginPreview>();
+  const [change, setChange] = useState<PluginSwitch & { id: string }>();
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<string>();
 
@@ -120,6 +121,69 @@ export function Library({ reload }: { reload(): Promise<void> }) {
           </button>
         </p>
       ))}
+      {shelf.value?.others.map(({ id, name }) => (
+        <p key={id}>
+          <button
+            type="button"
+            onClick={() =>
+              void work(async () => {
+                setChange(undefined);
+                setChange({ ...(await call<PluginSwitch>(`/api/library/${id}/use`)), id });
+              })
+            }
+          >
+            {words.useInstead(name)}
+          </button>
+        </p>
+      ))}
+      {change && (
+        <div className="notice">
+          <p>{words.willReplace(change.replaces)}</p>
+          {change.left.map((reason) => (
+            <p key={reason}>
+              {words.cannotMove} {reason}
+            </p>
+          ))}
+          {change.jobs.length > 0 && (
+            <>
+              <p>{words.unfinishedJobs}</p>
+              <ul>
+                {change.jobs.map((job, at) => (
+                  <li key={at}>{job}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {change.needsPassword && (
+            <label>
+              {words.password}
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              void work(async () => {
+                await call(`/api/library/${change.id}/use`, 'POST', {
+                  stopJobs: change.jobs.length > 0,
+                  ...(change.needsPassword && { password }),
+                });
+                setChange(undefined);
+                setPassword('');
+              })
+            }
+          >
+            {change.jobs.length > 0 ? words.cancelAndSwitch : words.useInstead(change.name)}
+          </button>{' '}
+          <button type="button" onClick={() => setChange(undefined)}>
+            {change.jobs.length > 0 ? words.letThemFinish : words.notNow}
+          </button>
+        </div>
+      )}
       {shelf.value?.removed.map(({ id, name }) => (
         <p key={id}>
           <button

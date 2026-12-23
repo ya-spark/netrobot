@@ -20,6 +20,7 @@
     { "path": "plugins/models/openai" },
     { "path": "plugins/models/gemini" },
     { "path": "plugins/models/ollama" },
-    { "path": "plugins/runtime/langgraph" }
+    { "path": "plugins/runtime/langgraph" },
+    { "path": "plugins/runtime/strands" }
   ]
 }

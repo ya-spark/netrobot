@@ -133,3 +133,33 @@ test('Pause everything holds a running job and refuses new ones, until Resume', 
   await becomes(job.id, 'done');
   expect(await replies(job.chatId)).toHaveLength(1);
 }, 20_000);
+
+test('a chat carries on after changing from LangGraph to Strands and back', async () => {
+  const { person, agentId, echo, becomes, replies } = await setup();
+  const first = await netrobot!.jobs.send(person(), { agentId, text: 'hello' });
+  await becomes(first.id, 'done');
+  const waiting = await netrobot!.jobs.send(person(), {
+    agentId,
+    chatId: first.chatId,
+    text: `use ${echo}`,
+  });
+  await becomes(waiting.id, 'waiting');
+
+  const { others } = await netrobot!.library.shelf(person());
+  expect(others).toContainEqual({ id: 'strands', name: 'Strands', type: 'runtime' });
+  const change = await netrobot!.library.plan(person(), 'strands');
+  expect(change).toMatchObject({ replaces: 'LangGraph', jobs: [`use ${echo}`] });
+  await expect(netrobot!.library.use(person(), 'strands')).rejects.toThrow('not finished');
+  await netrobot!.library.use(person(), 'strands', { stopJobs: true });
+
+  const next = await netrobot!.jobs.send(person(), { agentId, chatId: first.chatId, text: 'on' });
+  await becomes(next.id, 'done');
+  await netrobot!.library.goBack(person(), 'runtime');
+  const last = await netrobot!.jobs.send(person(), { agentId, chatId: first.chatId, text: 'back' });
+  await becomes(last.id, 'done');
+  expect(await replies(first.chatId)).toEqual([
+    'You said: hello',
+    'You said: on',
+    'You said: back',
+  ]);
+}, 20_000);

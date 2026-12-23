@@ -882,6 +882,20 @@ export function api(
         return {};
       },
     );
+    routes.get<Params>('/api/library/:id/use', (request) =>
+      core().library.plan(me(), request.params.id),
+    );
+    routes.post<Params & { Body: { password?: string; stopJobs?: boolean } }>(
+      '/api/library/:id/use',
+      body([], {
+        password: { type: 'string', maxLength: 200 },
+        stopJobs: { type: 'boolean' },
+      }),
+      async (request) => {
+        await core().library.use(me(), request.params.id, request.body);
+        return {};
+      },
+    );
     routes.post<Params>('/api/library/:id/back-again', async (request) => {
       await core().library.bringBack(me(), request.params.id);
       return {};

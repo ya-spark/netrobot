@@ -327,6 +327,12 @@ export const words = {
   pluginType: (type: string) => `A plugin of type ${type}. What it says it can access:`,
   willReplace: (name: string) => `It replaces ${name}, which is kept so you can go back.`,
   cannotMove: 'Will not move over:',
+  useInstead: (name: string) => `Use ${name} instead`,
+  unfinishedJobs:
+    'These jobs are not finished. Let them finish first, or cancel them and switch now.',
+  cancelAndSwitch: 'Cancel these and switch',
+  letThemFinish: 'Not now, let them finish',
+  notNow: 'Not now',
   goBackTo: (name: string) => `Go back to ${name}`,
   bringBack: (name: string) => `Bring back ${name}`,
   confirmRemove: (name: string) => `Delete ${name}?`,
