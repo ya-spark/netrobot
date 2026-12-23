@@ -259,3 +259,37 @@ export interface UpdateState {
   breaks: string[];
   problem?: string;
 }
+
+/** Documents that chosen agents can use. */
+export interface LibraryView {
+  id: Id;
+  name: string;
+  /** The agents that can use it. */
+  agentIds: Id[];
+  /** Files added to the library itself. */
+  files: { name: string; bytes: number; problem?: string }[];
+  /** Folders on the computer that belong to it. */
+  folders: {
+    id: Id;
+    /** What agents see in place of the path. */
+    name: string;
+    path: string;
+    files: number;
+    /** How many are still to be read. */
+    left: number;
+    /** There are more files than NetroBot reads. */
+    more: boolean;
+    problem?: string;
+    /** Some of the files that could not be read, and why. */
+    unread: { file: string; problem: string }[];
+  }[];
+}
+
+/** The folders in one folder of this computer. */
+export interface FolderList {
+  path: string;
+  up?: string;
+  folders: { name: string; path: string }[];
+  /** Good places to start from. */
+  starts: { name: string; path: string }[];
+}

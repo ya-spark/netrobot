@@ -8,6 +8,7 @@
 ## Good to know
 
 - **Approvals:** sending and deleting wait for you. You can set rules on the **Permissions** screen.
+- **Libraries:** documents your agents can search and read. Netro can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
 - **Plugins:** connect tools such as Gmail or web search, or chat from your phone with Telegram.
