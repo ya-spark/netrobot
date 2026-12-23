@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join, parse, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, parse, posix } from 'node:path';
 import {
   type FolderList,
   type Gateways,
@@ -149,13 +149,14 @@ async function isWsl(): Promise<boolean> {
 /** A folder as a person writes it, or copies it from Windows. */
 export function typedPath(typed: string, home = homedir(), platform = process.platform): string {
   const path = typed.trim().replace(/^"(.*)"$/, '$1');
-  if (path === '~' || /^~[/\\]/.test(path)) return join(home, path.slice(1));
-  if (platform === 'win32') return resolve(path);
+  if (path === '~' || /^~[/\\]/.test(path))
+    return (platform === 'win32' ? join : posix.join)(home, path.slice(1));
+  if (platform === 'win32') return path;
   const inside = /^\\\\wsl(?:\$|\.localhost)\\[^\\]+(.*)$/i.exec(path);
   if (inside) return inside[1]!.replaceAll('\\', '/') || '/';
   const drive = /^([a-z]):(?:[\\/](.*))?$/i.exec(path);
   if (drive) {
-    return join('/mnt', drive[1]!.toLowerCase(), (drive[2] ?? '').replaceAll('\\', '/'));
+    return posix.join('/mnt', drive[1]!.toLowerCase(), (drive[2] ?? '').replaceAll('\\', '/'));
   }
   return path;
 }
