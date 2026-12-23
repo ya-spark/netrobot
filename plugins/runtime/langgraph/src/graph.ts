@@ -80,6 +80,12 @@ export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
       }
     }
     stop.throwIfAborted();
+    // Some models send nothing at all when they get a tool request wrong.
+    if (text.trim() === '' && toolCalls.length === 0) {
+      throw new PluginFailure('failed', 'The AI model gave an empty answer. Try again.', {
+        retry: true,
+      });
+    }
     const said: ModelMessage = { role: 'assistant', text, toolCalls };
     return { messages: [said], steps: steps + 1, allowed: limit };
   }
