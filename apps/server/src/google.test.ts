@@ -93,16 +93,16 @@ const gmail = async () => {
   return servers.find(({ id }) => id === 'gmail')!.signIn!;
 };
 
-test('a sign-in that does not work says so on the Plugins screen', async () => {
+test('a sign-in that does not work says so on the Gateways screen', async () => {
   const installed = { client_id: 'me', client_secret: 'mine' };
   await call('PUT', '/api/servers/gmail/key', { file: JSON.stringify({ installed }) });
 
   const refused = await back({ state: (await start()).get('state')!, error: 'access_denied' });
-  expect(refused).toMatchObject({ status: 302, to: '/#/plugins/sign-in-refused' });
+  expect(refused).toMatchObject({ status: 302, to: '/#/gateways/sign-in-refused' });
   const bad = await back({ state: (await start()).get('state')!, code: 'bad' });
-  expect(bad).toMatchObject({ status: 302, to: '/#/plugins/sign-in-failed' });
+  expect(bad).toMatchObject({ status: 302, to: '/#/gateways/sign-in-failed' });
   const guessed = await back({ state: 'guess', code: 'good' });
-  expect(guessed).toMatchObject({ status: 302, to: '/#/plugins/sign-in-failed' });
+  expect(guessed).toMatchObject({ status: 302, to: '/#/gateways/sign-in-failed' });
   expect(await gmail()).toMatchObject({ connected: false });
 });
 
@@ -111,7 +111,7 @@ test.each(['localhost', '127.0.0.1'])('Google sends the browser back to %s', asy
   const told = await start(name);
   expect(told.get('redirect_uri')).toBe(`http://${name}:${port}/api/oauth/callback`);
   const done = await back({ state: told.get('state')!, code: 'good' }, name);
-  expect(done).toMatchObject({ status: 302, to: '/#/plugins' });
+  expect(done).toMatchObject({ status: 302, to: '/#/gateways' });
   expect(asked.at(-1)!.get('redirect_uri')).toBe(told.get('redirect_uri'));
   expect(await gmail()).toMatchObject({ connected: true });
   await call('POST', '/api/servers/gmail/disconnect');

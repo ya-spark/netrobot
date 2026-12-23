@@ -28,7 +28,7 @@ A plugin that fails gives way to the last one that worked. If that is not enough
 
 - Chat with agents you create from templates
 - Sort your inbox and draft replies in Gmail
-- Connect any tool that speaks MCP
+- Group tools in gateways, add any MCP server, and choose which agents can use them
 - Remember what matters, and let you see, edit and delete it
 - Run on a schedule
 - Work with Claude, OpenAI, Gemini or a local model, and show what each agent costs

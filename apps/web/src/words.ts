@@ -145,8 +145,12 @@ export const words = {
   importData: 'Import memories',
   imported: (count: number) => `Imported ${count}.`,
 
-  tools: 'Tools',
-  toolsNote: 'The apps and services your agents can use. Open one to connect it.',
+  toolPacks: 'Tool packs',
+  toolPacksNote:
+    'A tool pack is code that brings new tools. Give its tools to your agents by adding it to a gateway.',
+  openGateways: 'Open Gateways',
+  addToolPack: 'Add a tool pack',
+  packAdded: 'Added. Its tools can be used once you put it in a gateway.',
   isConnected: 'Connected',
   notConnected: 'Not connected',
   addServer: 'Add an MCP server',
@@ -154,16 +158,27 @@ export const words = {
     'A command runs on your computer and can do anything you can. Add only servers you trust.',
   serverName: 'What to call it',
   serverWhere: 'Command to run, or web address',
+  serverGateway: 'Add its tools to',
+  noGateway: 'No gateway yet',
+  mcpServers: 'MCP servers',
+  mcpServersNote:
+    'Outside programs and services that offer tools. For each tool, say what it does, so that your permissions fit it.',
   add: 'Add',
   gateways: 'Gateways',
   gatewaysNote:
-    'A gateway is a set of tools. An agent gets them only if you link the gateway on its page.',
+    'A gateway is a set of tools. Link one or more to an agent on its page, and it can use them.',
   newGateway: 'New gateway',
-  madeBy: 'The plugin behind them',
+  madeBy: 'The plugin behind gateways',
+  defaultGateway: 'Default',
+  gatewayTools: 'Tools in this gateway',
+  linkedTo: 'Agents that can use it:',
+  linkedToNone: 'No agent can use it yet. Link it on an agent’s page.',
+  emptyGateway: 'No tools yet',
   gatewayName: 'Gateway name',
   keys: 'Account keys, one NAME=value on each line (optional)',
   newKeys: 'Signed in. Type new keys to change the account.',
-  noGateways: 'No gateways yet. Make one under Plugins.',
+  agentGateways: 'Gateways it can use',
+  agentGatewaysNote: 'Tick one or more. It gets every tool in them.',
 
   permissions: 'Permissions',
   usualRule:
@@ -201,7 +216,7 @@ export const words = {
     erase: 'Can delete for good or pay',
   },
 
-  connected: 'Connected. Link its gateway to an agent on the agent’s page.',
+  connected: 'Connected in this gateway.',
   connect: (name: string) => `Connect ${name}`,
   opening: 'Opening Google…',
   setUpOnce: 'Only the first time: make your own Google key',
@@ -358,7 +373,8 @@ export const words = {
   pluginWarning:
     'Adding a plugin is like installing any program. It can do harm. Add only plugins from people you trust.',
   pluginFile: 'A ZIP file',
-  pluginType: (type: string) => `A plugin of type ${type}. What it says it can access:`,
+  pluginType: (type: string) =>
+    `${type === 'tools' ? 'A tool pack' : `A plugin of type ${type}`}. What it says it can access:`,
   willReplace: (name: string) => `It replaces ${name}, which is kept so you can go back.`,
   cannotMove: 'Will not move over:',
   useInstead: (name: string) => `Use ${name} instead`,

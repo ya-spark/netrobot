@@ -1,7 +1,8 @@
-import type { Gateway, ToolServer } from '@netrobot/contracts';
+import type { Agent, GatewayView, ToolServer } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
+import { RemovePlugin } from './Library.js';
 import { words } from './words.js';
 
 /** Splits a command as a terminal does, so that a part in quotes stays whole. */
@@ -31,102 +32,163 @@ function useWork() {
   return { work, problem };
 }
 
-function GatewayForm(props: { gateway?: Gateway; servers: ToolServer[]; reload(): Promise<void> }) {
-  const { gateway, servers, reload } = props;
+/** One gateway, or an empty form for a new one. */
+function GatewayCard(props: {
+  gateway?: GatewayView;
+  servers: ToolServer[];
+  agents?: Agent[];
+  reload(): Promise<void>;
+}) {
+  const { gateway, servers, agents = [], reload } = props;
   const [name, setName] = useState(gateway?.name ?? '');
-  const [chosen, setChosen] = useState<string[]>(gateway?.tools.map((tool) => tool.pluginId) ?? []);
+  // Only what was changed here, so that a server added elsewhere on the page shows as well.
+  const [changed, setChanged] = useState<Record<string, boolean>>({});
   const [keys, setKeys] = useState<Record<string, string>>({});
   const { work, problem } = useWork();
+  const toolOf = (id: string) => gateway?.tools.find(({ pluginId }) => pluginId === id);
+  const isIn = (id: string) => changed[id] ?? toolOf(id) !== undefined;
+  const inside = servers.filter(({ id }) => toolOf(id));
+  const linked = agents.filter(({ gatewayIds }) => gateway && gatewayIds.includes(gateway.id));
 
   function save(event: FormEvent) {
     event.preventDefault();
     void work(async () => {
+      const ids = new Set([
+        // One whose plugin is switched off stays, for when it is brought back.
+        ...(gateway?.tools.map(({ pluginId }) => pluginId) ?? []),
+        ...servers.map(({ id }) => id),
+      ]);
       await call('/api/gateways', 'PUT', {
         ...(gateway && { id: gateway.id }),
         name,
-        tools: chosen.map((pluginId) => ({
-          pluginId,
-          ...gateway?.tools.find((tool) => tool.pluginId === pluginId),
-          keys: keysIn(keys[pluginId] ?? ''),
-        })),
+        tools: [...ids]
+          .filter(isIn)
+          .map((id) => ({ pluginId: id, ...toolOf(id), keys: keysIn(keys[id] ?? '') })),
       });
       setKeys({});
-      if (!gateway) {
-        setName('');
-        setChosen([]);
-      }
+      setChanged({});
+      if (!gateway) setName('');
       await reload();
     });
   }
 
   return (
     <Fold
-      title={gateway?.name ?? words.newGateway}
-      about={gateway?.tools
-        .map(({ pluginId }) => servers.find(({ id }) => id === pluginId)?.name ?? pluginId)
-        .join(', ')}
+      title={
+        <>
+          {gateway?.name ?? words.newGateway}
+          {gateway?.isDefault && <span className="badge">{words.defaultGateway}</span>}
+        </>
+      }
+      about={gateway && (inside.map((server) => server.name).join(', ') || words.emptyGateway)}
     >
       <form onSubmit={save}>
         <label>
           {words.gatewayName}
-          <input required value={name} onChange={(event) => setName(event.target.value)} />
+          <input
+            required
+            maxLength={60}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
         </label>
-        {servers.map((server) => (
-          <div key={server.id}>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={chosen.includes(server.id)}
-                onChange={(event) =>
-                  setChosen(
-                    event.target.checked
-                      ? [...chosen, server.id]
-                      : chosen.filter((id) => id !== server.id),
-                  )
-                }
-              />
-              {server.name}
-            </label>
-            {chosen.includes(server.id) && (
-              <label>
-                {gateway?.tools.find((tool) => tool.pluginId === server.id)?.signInId
-                  ? words.newKeys
-                  : words.keys}
-                <textarea
-                  rows={2}
-                  autoComplete="off"
-                  value={keys[server.id] ?? ''}
-                  onChange={(event) => setKeys({ ...keys, [server.id]: event.target.value })}
+        <fieldset>
+          <legend>{words.gatewayTools}</legend>
+          {servers.map((server) => (
+            <div key={server.id}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={isIn(server.id)}
+                  onChange={(event) =>
+                    setChanged({ ...changed, [server.id]: event.target.checked })
+                  }
                 />
+                {server.name}
               </label>
-            )}
-          </div>
-        ))}
+              {server.added && isIn(server.id) && (
+                <label>
+                  {toolOf(server.id)?.signInId ? words.newKeys : words.keys}
+                  <textarea
+                    rows={2}
+                    autoComplete="off"
+                    value={keys[server.id] ?? ''}
+                    onChange={(event) => setKeys({ ...keys, [server.id]: event.target.value })}
+                  />
+                </label>
+              )}
+            </div>
+          ))}
+        </fieldset>
         <button type="submit">{gateway ? words.save : words.create}</button>
-        {gateway && (
+        {gateway && !gateway.isDefault && (
           <button
             type="button"
             className="danger"
-            onClick={() =>
+            onClick={() => {
+              if (!confirm(words.confirmDelete(gateway.name))) return;
               void work(async () => {
                 await call(`/api/gateways/${gateway.id}`, 'DELETE');
                 await reload();
-              })
-            }
+              });
+            }}
           >
             {words.forget}
           </button>
         )}
         {problem && <p className="notice">{problem}</p>}
       </form>
+      {gateway &&
+        inside
+          .filter(({ signIn }) => signIn)
+          .map((server) => {
+            const connected = toolOf(server.id)?.signInId !== undefined;
+            const account = { server, connected, gatewayId: gateway.id, reload };
+            return (
+              <section key={server.id} className="account">
+                <h3>
+                  {server.name}{' '}
+                  <span className={connected ? 'badge good' : 'badge'}>
+                    {connected ? words.isConnected : words.notConnected}
+                  </span>
+                </h3>
+                <p className="quiet">{server.description}</p>
+                {server.signIn!.kind === 'oauth' ? (
+                  <Account {...account} />
+                ) : (
+                  <KeyAccount {...account} />
+                )}
+              </section>
+            );
+          })}
+      {gateway && linked.length === 0 && <p className="quiet">{words.linkedToNone}</p>}
+      {linked.length > 0 && (
+        <p>
+          {words.linkedTo}{' '}
+          {linked.map((agent, at) => (
+            <span key={agent.id}>
+              {at > 0 && ', '}
+              <a href={`#/agent/${agent.id}`}>{agent.name}</a>
+            </span>
+          ))}
+        </p>
+      )}
     </Fold>
   );
 }
 
-function KeyAccount({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
+/** What is needed to connect one service in one gateway. */
+interface AccountProps {
+  server: ToolServer;
+  connected: boolean;
+  gatewayId: string;
+  reload(): Promise<void>;
+}
+
+function KeyAccount({ server, connected, reload }: AccountProps) {
   const [key, setKey] = useState('');
   const { work, problem } = useWork();
-  const { connected, setupUrl } = server.signIn!;
+  const { setupUrl } = server.signIn!;
   return (
     <form
       onSubmit={(event) => {
@@ -229,21 +291,20 @@ function MakeKey(props: { name: string; setupUrl?: string; use(file: string): vo
   );
 }
 
-function Account({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
+function Account({ server, connected, gatewayId, reload }: AccountProps) {
   const { work, problem } = useWork();
   const [making, setMaking] = useState(false);
   const [opening, setOpening] = useState(false);
-  const { hasKey, connected, setupUrl } = server.signIn!;
+  const { hasKey, setupUrl } = server.signIn!;
   const path = `/api/servers/${server.id}`;
-  // The server puts how a sign-in ended at the end of the address.
-  const ended = words.signInProblems[location.hash.split('/')[2] ?? ''];
+  const here = `gatewayId=${encodeURIComponent(gatewayId)}`;
 
   const signIn = (file?: string) =>
     void work(async () => {
       setOpening(true);
       try {
         if (file !== undefined) await call(`${path}/key`, 'PUT', { file });
-        const { url } = await call<{ url: string }>(`${path}/sign-in`, 'POST');
+        const { url } = await call<{ url: string }>(`${path}/sign-in?${here}`, 'POST');
         location.assign(url);
       } catch (error) {
         setOpening(false);
@@ -254,7 +315,6 @@ function Account({ server, reload }: { server: ToolServer; reload(): Promise<voi
   return (
     <>
       {connected && <p>{words.connected}</p>}
-      {!connected && !problem && ended && <p className="notice">{ended}</p>}
       <button
         type="button"
         className="primary"
@@ -269,7 +329,7 @@ function Account({ server, reload }: { server: ToolServer; reload(): Promise<voi
           className="danger"
           onClick={() =>
             void work(async () => {
-              await call(`${path}/disconnect`, 'POST');
+              await call(`${path}/disconnect?${here}`, 'POST');
               await reload();
             })
           }
@@ -294,23 +354,36 @@ function Account({ server, reload }: { server: ToolServer; reload(): Promise<voi
   );
 }
 
-function AddServer({ reload }: { reload(): Promise<void> }) {
+function AddServer({ gateways, reload }: { gateways: GatewayView[]; reload(): Promise<void> }) {
   const [name, setName] = useState('');
   const [where, setWhere] = useState('');
+  const [chosen, setChosen] = useState<string>();
   const { work, problem } = useWork();
+  const gatewayId = chosen ?? gateways.find(({ isDefault }) => isDefault)?.id ?? '';
 
   function add(event: FormEvent) {
     event.preventDefault();
     void work(async () => {
       const [command, ...args] = parts(where);
-      await call(
+      const { id } = await call<{ id: string }>(
         '/api/servers',
         'POST',
         /^https?:\/\//.test(where) ? { name, url: where.trim() } : { name, command, args },
       );
       setName('');
       setWhere('');
-      await reload();
+      const gateway = gateways.find((one) => one.id === gatewayId);
+      try {
+        if (gateway) {
+          await call('/api/gateways', 'PUT', {
+            id: gateway.id,
+            name: gateway.name,
+            tools: [...gateway.tools, { pluginId: id }],
+          });
+        }
+      } finally {
+        await reload();
+      }
     });
   }
 
@@ -326,6 +399,17 @@ function AddServer({ reload }: { reload(): Promise<void> }) {
           {words.serverWhere}
           <input required value={where} onChange={(event) => setWhere(event.target.value)} />
         </label>
+        <label>
+          {words.serverGateway}
+          <select value={gatewayId} onChange={(event) => setChosen(event.target.value)}>
+            {gateways.map((gateway) => (
+              <option key={gateway.id} value={gateway.id}>
+                {gateway.name}
+              </option>
+            ))}
+            <option value="">{words.noGateway}</option>
+          </select>
+        </label>
         <button type="submit">{words.add}</button>
         {problem && <p className="notice">{problem}</p>}
       </form>
@@ -333,106 +417,127 @@ function AddServer({ reload }: { reload(): Promise<void> }) {
   );
 }
 
-/** The apps and services agents can use. */
-export function ToolServers({ cameBack }: { cameBack: boolean }) {
-  const servers = useLoaded<ToolServer[]>('/api/servers');
+const Title = ({ server }: { server: ToolServer }) => (
+  <>
+    {server.name}
+    {server.problem && <span className="badge bad">{words.state.failed}</span>}
+  </>
+);
+
+/** An MCP server the owner added, and what they say each of its tools does. */
+function ServerCard({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
   const { work, problem } = useWork();
-  const { reload } = servers;
+  return (
+    <Fold title={<Title server={server} />} about={server.description}>
+      {(server.problem ?? problem) && <p className="notice">{server.problem ?? problem}</p>}
+      {server.tools.map((tool) => (
+        <label key={tool.name}>
+          {tool.name}
+          <select
+            value={tool.effect ?? ''}
+            onChange={(event) =>
+              void work(async () => {
+                await call(`/api/servers/${server.id}/effect`, 'PUT', {
+                  tool: tool.name,
+                  effect: event.target.value,
+                });
+                await reload();
+              })
+            }
+          >
+            {!tool.effect && <option value="">{words.notSaid}</option>}
+            {Object.entries(words.toolEffects).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <button
+        type="button"
+        className="danger"
+        onClick={() => {
+          if (!confirm(words.confirmDelete(server.name))) return;
+          void work(async () => {
+            await call(`/api/servers/${server.id}`, 'DELETE');
+            await reload();
+          });
+        }}
+      >
+        {words.forget}
+      </button>
+    </Fold>
+  );
+}
+
+/** Sets of tools, which are what an agent is given, and the MCP servers that can be in them. */
+export function GatewaysScreen({ agents, ended }: { agents: Agent[]; ended?: string | undefined }) {
+  const servers = useLoaded<ToolServer[]>('/api/servers');
+  const gateways = useLoaded<GatewayView[]>('/api/gateways');
+  const reload = async () => {
+    await Promise.all([servers.reload(), gateways.reload()]);
+  };
+  // The server puts how a sign-in ended at the end of the address.
+  const problem = words.signInProblems[ended ?? ''] ?? gateways.problem ?? servers.problem;
+  const all = servers.value ?? [];
+  return (
+    <section>
+      <h1>{words.gateways}</h1>
+      <p className="quiet">{words.gatewaysNote}</p>
+      {problem && <p className="notice">{problem}</p>}
+      {gateways.value?.map((gateway) => (
+        <GatewayCard
+          key={gateway.id}
+          gateway={gateway}
+          servers={all}
+          agents={agents}
+          reload={reload}
+        />
+      ))}
+      <GatewayCard servers={all} reload={reload} />
+      <h2>{words.mcpServers}</h2>
+      <p className="quiet">{words.mcpServersNote}</p>
+      {all
+        .filter(({ added }) => added)
+        .map((server) => (
+          <ServerCard key={server.id} server={server} reload={reload} />
+        ))}
+      <AddServer gateways={gateways.value ?? []} reload={reload} />
+    </section>
+  );
+}
+
+/** Code that brings tools, which a gateway then gives to agents. */
+export function ToolPacks({ reload }: { reload(): Promise<void> }) {
+  const servers = useLoaded<ToolServer[]>('/api/servers');
+  const both = async () => {
+    await Promise.all([servers.reload(), reload()]);
+  };
   return (
     <>
-      <p className="quiet">{words.toolsNote}</p>
-      {(servers.problem ?? problem) && <p className="notice">{servers.problem ?? problem}</p>}
-      {servers.value?.map((server) => (
-        <Fold
-          key={server.id}
-          title={
-            <>
-              {server.name}
-              {server.signIn && (
-                <span className={server.signIn.connected ? 'badge good' : 'badge'}>
-                  {server.signIn.connected ? words.isConnected : words.notConnected}
-                </span>
-              )}
-              {server.problem && <span className="badge bad">{words.state.failed}</span>}
-            </>
-          }
-          about={server.description}
-          // Someone back from a sign-in that did not work sees why.
-          open={cameBack && server.signIn?.kind === 'oauth'}
-        >
-          {server.problem && <p className="notice">{server.problem}</p>}
-          {server.signIn?.kind === 'oauth' && <Account server={server} reload={reload} />}
-          {server.signIn?.kind === 'key' && <KeyAccount server={server} reload={reload} />}
-          {!server.added && !server.signIn && server.tools.length > 0 && (
+      <p className="quiet">
+        {words.toolPacksNote} <a href="#/gateways">{words.openGateways}</a>
+      </p>
+      {servers.problem && <p className="notice">{servers.problem}</p>}
+      {servers.value
+        ?.filter(({ added }) => !added)
+        .map((server) => (
+          <Fold key={server.id} title={<Title server={server} />} about={server.description}>
+            {server.problem && <p className="notice">{server.problem}</p>}
             <ul className="chips">
               {server.tools.map(({ name }) => (
                 <li key={name}>{name}</li>
               ))}
             </ul>
-          )}
-          {server.added &&
-            server.tools.map((tool) => (
-              <label key={tool.name}>
-                {tool.name}
-                <select
-                  value={tool.effect ?? ''}
-                  onChange={(event) =>
-                    void work(async () => {
-                      await call(`/api/servers/${server.id}/effect`, 'PUT', {
-                        tool: tool.name,
-                        effect: event.target.value,
-                      });
-                      await servers.reload();
-                    })
-                  }
-                >
-                  {!tool.effect && <option value="">{words.notSaid}</option>}
-                  {Object.entries(words.toolEffects).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          {server.added && (
-            <button
-              type="button"
-              className="danger"
-              onClick={() =>
-                void work(async () => {
-                  await call(`/api/servers/${server.id}`, 'DELETE');
-                  await reload();
-                })
-              }
-            >
-              {words.forget}
-            </button>
-          )}
-        </Fold>
-      ))}
-      <AddServer reload={reload} />
-    </>
-  );
-}
-
-/** Sets of tools, which are what an agent is given. */
-export function Gateways() {
-  const servers = useLoaded<ToolServer[]>('/api/servers');
-  const gateways = useLoaded<Gateway[]>('/api/gateways');
-  return (
-    <>
-      <p className="quiet">{words.gatewaysNote}</p>
-      {gateways.problem && <p className="notice">{gateways.problem}</p>}
-      {gateways.value?.map((gateway) => (
-        <GatewayForm
-          key={gateway.id}
-          gateway={gateway}
-          servers={servers.value ?? []}
-          reload={gateways.reload}
-        />
-      ))}
-      <GatewayForm servers={servers.value ?? []} reload={gateways.reload} />
+            <RemovePlugin id={server.id} name={server.name} reload={both} />
+          </Fold>
+        ))}
+      <p>
+        <a className="button" href="#/plugins/add">
+          {words.addToolPack}
+        </a>
+      </p>
     </>
   );
 }
