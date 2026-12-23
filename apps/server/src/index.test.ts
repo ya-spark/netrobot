@@ -1,16 +1,18 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { startServer } from './index.js';
 
 let webRoot: string;
+let data: string;
 let server: Awaited<ReturnType<typeof startServer>>;
 
 beforeAll(async () => {
   webRoot = await mkdtemp(join(tmpdir(), 'netrobot-'));
   await writeFile(join(webRoot, 'index.html'), '<h1>NetroBot</h1>');
-  server = await startServer({ port: 0, webRoot });
+  data = join(webRoot, 'data');
+  server = await startServer({ port: 0, webRoot, data });
 });
 
 afterAll(async () => {
@@ -22,6 +24,16 @@ test('reports its status', async () => {
   const response = await fetch(`${server.url}/api/status`);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ name: 'NetroBot', version: '0.0.0' });
+});
+
+test('makes its data folder by itself, where it was told to', async () => {
+  expect(await readdir(data)).toEqual(expect.arrayContaining(['netrobot.db', 'key', 'files']));
+});
+
+test('stops cleanly when the port is taken', async () => {
+  const port = Number(new URL(server.url).port);
+  const again = startServer({ port, webRoot, data: join(webRoot, 'other') });
+  await expect(again).rejects.toMatchObject({ code: 'EADDRINUSE' });
 });
 
 test('serves the web app', async () => {

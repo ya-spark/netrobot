@@ -1,0 +1,78 @@
+import type { Activity, Chat, FileInfo, Id, Message, Time } from '@netrobot/contracts';
+import type { Generated } from 'kysely';
+
+/**
+ * The tables as they are after the last migration. Every record has a workspace, even with one
+ * user, so that others can be added without a rewrite. JSON is kept as text.
+ */
+export interface Tables {
+  secrets: {
+    workspaceId: Id;
+    pluginId: string;
+    name: string;
+    /** Encrypted. */
+    value: Uint8Array;
+  };
+  activity: {
+    seq: Generated<number>;
+    id: Id;
+    workspaceId: Id;
+    at: Time;
+    byType: Activity['by']['type'];
+    byId: string;
+    pluginId: string | null;
+    chatId: Id | null;
+    jobId: Id | null;
+    action: string;
+    summary: string;
+    result: Activity['result'];
+    decidedBy: string;
+  };
+  /** Choices about NetroBot itself. Those of a plugin are kept apart. */
+  options: { workspaceId: Id; name: string; value: string };
+
+  /** What plugins store, kept apart for each one. */
+  records: {
+    workspaceId: Id;
+    pluginId: string;
+    collection: string;
+    id: Id;
+    value: string;
+    /** All its text in small letters, for searching. */
+    words: string;
+  };
+  /** Which form a plugin's records are in, so that an update knows what to change. */
+  dataVersions: { workspaceId: Id; pluginId: string; version: number };
+  settings: { workspaceId: Id; pluginId: string; value: string };
+  files: FileInfo & { workspaceId: Id };
+  chats: Chat & { workspaceId: Id };
+  messages: {
+    seq: Generated<number>;
+    id: Id;
+    workspaceId: Id;
+    chatId: Id;
+    /** Adding with the same one again changes nothing. */
+    key: string;
+    from: Message['from'];
+    text: string;
+    words: string;
+    files: string | null;
+    jobId: Id | null;
+    at: Time;
+  };
+  /** Every action that went to the permission gate, so that none is done twice. */
+  calls: {
+    workspaceId: Id;
+    pluginId: string;
+    callId: Id;
+    action: string;
+    agentId: Id | null;
+    jobId: Id | null;
+    state: 'waiting' | 'allowed' | 'denied' | 'running' | 'done' | 'failed';
+    approvalId: Id | null;
+    /** The person who allowed or denied it. */
+    answeredBy: Id | null;
+    result: string | null;
+    at: Time;
+  };
+}

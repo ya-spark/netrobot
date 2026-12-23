@@ -1,0 +1,17 @@
+import type { Migration } from 'kysely/migration';
+import * as secrets from './0001-secrets.js';
+import * as activity from './0002-activity.js';
+import * as services from './0003-services.js';
+
+/**
+ * Every change to the tables, oldest first. One that has been released never changes again.
+ *
+ * Going back must lose nothing, because the user can go forward again. So `down` never drops a
+ * table or a column that holds data. An older version ignores what it does not know, and `up`
+ * uses `ifNotExists`. The tests check this for every migration.
+ */
+export const migrations: Record<string, Required<Migration>> = {
+  '0001-secrets': secrets,
+  '0002-activity': activity,
+  '0003-services': services,
+};

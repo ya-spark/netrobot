@@ -11,6 +11,12 @@ export default defineConfig(
   { files: ['**/*.{js,mjs}'], languageOptions: { globals: globals.node } },
   {
     plugins: { netrobot: { rules: { 'plugin-imports': pluginImports } } },
-    rules: { 'netrobot/plugin-imports': 'error' },
+    rules: {
+      'netrobot/plugin-imports': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', destructuredArrayIgnorePattern: '^_' },
+      ],
+    },
   },
 );

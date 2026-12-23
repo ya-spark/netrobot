@@ -1,0 +1,17 @@
+{
+  "id": "circle-agents",
+  "type": "agents",
+  "name": "Circle agents",
+  "description": "Only for tests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./index.js",
+  "permissions": {
+    "use": ["memory"]
+  },
+  "dataVersion": 1
+}

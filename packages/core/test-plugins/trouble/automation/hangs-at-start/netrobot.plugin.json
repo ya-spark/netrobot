@@ -1,0 +1,15 @@
+{
+  "id": "hangs-at-start",
+  "type": "automation",
+  "name": "Hangs at start",
+  "description": "Only for tests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./index.js",
+  "permissions": {},
+  "dataVersion": 1
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@netrobot/plugin-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./testing": "./dist/testing/index.js",
+    "./examples": "./dist/examples/index.js"
+  },
+  "dependencies": {
+    "@netrobot/contracts": "0.0.0"
+  }
+}

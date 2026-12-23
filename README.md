@@ -14,6 +14,8 @@ npm start
 
 This installs what it needs, builds NetroBot and shows the address to open. Only your own computer can reach it. To use another port, run `npm start -- --port 5000`.
 
+Everything that belongs to you is kept in the folder `.netrobot` in your home folder. To use another one, add `--data <folder>`. The file `key` in it opens your saved passwords, so never share it or keep it with a backup.
+
 ## What the first version will do
 
 - Chat with agents you create from templates
@@ -29,9 +31,11 @@ This installs what it needs, builds NetroBot and shows the address to open. Only
 
 ```
 apps/        the server, web app and command-line tool
-packages/    code the apps and plugins share
+packages/    code the apps and plugins share, and the plugin SDK
 plugins/     one folder per type, then one per plugin (coming next)
 ```
+
+To write a plugin, start with the [plugin SDK](packages/plugin-sdk/README.md).
 
 `npm run check` builds everything and runs the type, lint and test checks that every pull request must pass. Plugins never import each other, and a lint rule enforces it.
 
