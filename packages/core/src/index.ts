@@ -9,3 +9,9 @@ export {
 } from './packages.js';
 export { Plugins, type PluginsOptions, type PluginStatus, type Services } from './plugins.js';
 export { defaultLimits, type Limits } from './supervisor.js';
+export { ActivityLog } from './data/activity.js';
+export { type Database, openDatabase } from './data/database.js';
+export { type DataFolder, dataFolder, prepareFolder } from './data/folder.js';
+export { type Level, type Log, openLog } from './data/log.js';
+export { Redactor } from './data/redact.js';
+export { type SecretPlace, Secrets } from './data/secrets.js';
