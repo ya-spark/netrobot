@@ -9,6 +9,7 @@ import {
   type PluginPackage,
   readPackages,
 } from '@netrobot/core';
+import type { MemoryItem } from '@netrobot/contracts';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 let folder: DataFolder;
@@ -119,7 +120,11 @@ async function say(text: string, from?: { type: 'channel'; id: string }, agentId
     text,
     ...(from && { from }),
   });
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+  // Hosted runners can be several times slower than this computer.
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
+    10_000,
+  );
 }
 const told = () => asked.at(-1)!.messages.map(({ content }) => content);
 const offered = () => (asked.at(-1)!.tools ?? []).map((tool) => tool.function.name);
@@ -284,7 +289,11 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     await say('Remember that I prefer short answers');
     expect(await remembered()).toMatchObject([{ layer: 'user', group: 'About you' }]);
     // More than are recalled for one question, and all closer to it.
-    for (let i = 0; i < 31; i++) await remember(`Invoice ${i} is paid`, 'Shared');
+    const memory = await netrobot.plugins.use('memory');
+    const [{ id: _, savedAt: __, ...item }] = (await remembered()) as [MemoryItem];
+    for (let i = 0; i < 31; i++) {
+      await memory.save(person(), { ...item, text: `Invoice ${i} is paid`, group: 'Work' });
+    }
 
     await say('Which invoice is paid?', undefined, writer.id);
     expect(told()[0]).toContain(
