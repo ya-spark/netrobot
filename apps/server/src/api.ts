@@ -11,6 +11,7 @@ import {
   type Json,
   type Memories,
   type MemoryItem,
+  memoryOf,
   type Message,
   isPluginError,
   type Price,
@@ -204,6 +205,7 @@ export function api(
       instructions: { type: 'string', maxLength: 20_000 },
       gatewayIds: { type: 'array', maxItems: 50, items: text },
       skillIds: { type: 'array', maxItems: 50, items: text },
+      memoryIds: { type: 'array', maxItems: 100, items: text },
       model: {
         type: 'object',
         required: ['pluginId', 'model'],
@@ -239,6 +241,7 @@ export function api(
       async (request) => (await agents()).update(me(), request.params.id, request.body),
     );
     routes.delete<Params>('/api/agents/:id', async (request) => {
+      await core().memories.keepOf(me(), request.params.id);
       await (await agents()).delete(me(), request.params.id);
       return {};
     });
@@ -460,22 +463,44 @@ export function api(
       return items.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     }
     routes.get('/api/memories', async (): Promise<Memories> => {
-      const { learner } = core();
+      const { learner, memories } = core();
+      await memories.adopt(me(), 'Deleted agent');
       const items = await remembered();
       const corrected = new Set(items.map(({ corrects }) => corrects));
       return {
         // One that was corrected is no longer used, so it is not shown.
         items: items.filter(({ id }) => !corrected.has(id)),
+        places: await memories.list(me()),
         waiting: await learner.waiting(me()),
         learning: await learner.learning(owner.workspaceId),
       };
     });
-    routes.patch<Params & { Body: { text: string; group?: string } }>(
+    routes.patch<Params & { Body: { text: string; group?: string; memoryId?: string } }>(
       '/api/memories/:id',
-      body(['text'], { text, group: { type: 'string', maxLength: 40 } }),
-      async ({ params, body: { text, group } }) =>
-        (await memory()).update(me(), params.id, text, group?.trim()),
+      body(['text'], { text, group: { type: 'string', maxLength: 40 }, memoryId: text }),
+      async ({ params, body: { text, group, memoryId } }) => {
+        const changed = await (await memory()).update(me(), params.id, text, group?.trim());
+        if (memoryId === undefined || memoryId === memoryOf(changed)) return changed;
+        await core().memories.move(me(), params.id, memoryId);
+        return { ...changed, ...(await core().memories.place(me(), memoryId)) };
+      },
     );
+    const placeName = body(['name'], { name: { type: 'string', minLength: 1, maxLength: 60 } });
+    routes.post<{ Body: { name: string } }>('/api/memories/places', placeName, async (request) => ({
+      id: await core().memories.add(me(), request.body.name),
+    }));
+    routes.patch<Params & { Body: { name: string } }>(
+      '/api/memories/places/:id',
+      placeName,
+      async (request) => {
+        await core().memories.rename(me(), request.params.id, request.body.name);
+        return {};
+      },
+    );
+    routes.delete<Params>('/api/memories/places/:id', async (request) => {
+      await core().memories.delete(me(), request.params.id);
+      return {};
+    });
     routes.delete<Params>('/api/memories/:id', async (request) => {
       await (await memory()).delete(me(), request.params.id);
       return {};
@@ -526,7 +551,7 @@ export function api(
               properties: {
                 id: short,
                 text,
-                layer: { enum: ['user', 'agent', 'team', 'project'] },
+                layer: { enum: ['user', 'agent', 'named', 'team', 'project'] },
                 ownerId: short,
                 source: {
                   type: 'object',
@@ -546,7 +571,9 @@ export function api(
         async function* each() {
           yield* request.body;
         }
-        return (await memory()).import(me(), each());
+        const moved = await (await memory()).import(me(), each());
+        await core().memories.adopt(me(), 'Imported');
+        return moved;
       },
     );
 

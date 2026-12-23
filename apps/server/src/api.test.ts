@@ -186,6 +186,27 @@ test('memories can be taken in, changed, downloaded and deleted', async () => {
     headers: { cookie: session },
   });
   expect(await text.text()).toBe('- Likes black tea (Food, saved 2026-01-01)\n');
+  const { id: places } = await call<{ id: string }>('/api/memories/places', 'POST', {
+    name: 'Drinks',
+  });
+  await call('/api/memories/memory-1', 'PATCH', { text: 'Likes black tea', memoryId: places });
+  expect(await call('/api/memories')).toMatchObject({
+    items: [{ layer: 'named', ownerId: places, group: 'Food' }],
+    places: expect.arrayContaining([
+      { id: places, name: 'Drinks', kind: 'named', agentIds: [] },
+    ]) as unknown,
+  });
+  await call(`/api/memories/places/${places}`, 'PATCH', { name: 'Tea' });
+  // One that is not known here gets a name, so that nothing in it is out of sight.
+  await call('/api/memories/import', 'POST', [
+    { ...item, id: 'memory-2', layer: 'agent', ownerId: 'from-elsewhere' },
+  ]);
+  expect(await call('/api/memories')).toMatchObject({
+    places: expect.arrayContaining([
+      { id: 'from-elsewhere', name: 'Imported', kind: 'named', agentIds: [] },
+    ]) as unknown,
+  });
+  await call('/api/memories/places/from-elsewhere', 'DELETE');
   await call('/api/memories/memory-1', 'DELETE');
   expect(await call('/api/memories')).toMatchObject({ items: [] });
 });

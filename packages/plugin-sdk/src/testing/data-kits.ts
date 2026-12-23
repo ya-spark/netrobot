@@ -147,6 +147,20 @@ export function memoryKit(kit: Kit<'memory'>) {
     const other = core.scope({ agentId: 'agent-2' });
     same(await plugin.recall(other, 'French', 5), [], 'recall() by another agent');
   });
+  kit.with('recalls only from the memories asked for', async ({ core, plugin }) => {
+    const scope = core.scope({ agentId: 'agent-1' });
+    const client = { ...memory('The meeting is at noon'), layer: 'named' as const };
+    const { id } = await plugin.save(scope, { ...client, ownerId: 'client' });
+    await plugin.save(scope, { ...client, ownerId: 'other' });
+    await plugin.save(scope, memory('The meeting is in Sydney'));
+    const found = await plugin.recall(scope, 'the meeting', 1, ['client']);
+    same(
+      found.map((item) => item.id),
+      [id],
+      'recall() from one memory',
+    );
+    same((await plugin.recall(scope, 'the meeting', 9, [])).length, 0, 'recall() from none');
+  });
   kit.with('lists one layer at a time', async ({ core, plugin }) => {
     const scope = core.scope({ userId: 'owner', agentId: 'agent-1' });
     await plugin.save(scope, memory('About the owner'));

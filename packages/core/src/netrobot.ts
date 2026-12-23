@@ -12,6 +12,7 @@ import {
   type Interfaces,
   type Json,
   type Manifest,
+  type Memory,
   type Models,
   type Plugin,
   PluginFailure,
@@ -54,6 +55,7 @@ import { Skills } from './services/skills.js';
 import { Jobs } from './services/jobs.js';
 import { GatewayService } from './services/gateways.js';
 import { Library } from './services/library.js';
+import { Memories } from './services/memories.js';
 import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
 import { Scopes } from './services/scopes.js';
@@ -104,6 +106,8 @@ export class NetroBot {
   private listening: NodeJS.Timeout | undefined;
   readonly skills: Skills;
   readonly learner: Learner;
+  /** Which memories there are, and who uses them. */
+  readonly memories: Memories;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
   /** The files the user adds. */
@@ -188,6 +192,7 @@ export class NetroBot {
       plugins: () => this.plugins,
       defaultGateway: (scope) => this.gateways.default(scope),
     });
+    this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
     this.documents = new Documents({
       db,
       folder: options.folder,
@@ -208,6 +213,7 @@ export class NetroBot {
       scopes,
       plugins: () => this.plugins,
       main: () => this.main,
+      memories: () => this.memories,
       scheduler: () => this.scheduler,
     });
     this.intro = new Intro({
@@ -235,6 +241,7 @@ export class NetroBot {
       main: this.main,
     });
     this.changes = new Changes({
+      memories: this.memories,
       db,
       scopes,
       activity,
@@ -274,6 +281,7 @@ export class NetroBot {
       scheduler: this.scheduler,
     });
     this.learner = new Learner({
+      memories: this.memories,
       db,
       scopes,
       chats: this.chats,
@@ -714,6 +722,7 @@ export class NetroBot {
         emit: async (scope, name, data) => this.events.emitFrom(manifest, scope, name, data),
         on: async (name, handler) => this.events.on(dataSet, name, handler),
       },
+      memories: (scope) => this.memories.forAgent(scope),
       act: <T extends Json>(
         scope: Scope,
         callId: Id,
@@ -850,6 +859,7 @@ export class NetroBot {
       };
       return guarded as Interfaces[T];
     }
+    if (used.type === 'memory') return this.memories.guard(calls as Memory) as Interfaces[T];
     if (used.type === 'models') {
       return this.costs.meter(used.id, calls as Models) as Interfaces[T];
     }

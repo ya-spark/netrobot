@@ -1,5 +1,5 @@
 // A small memory plugin to copy and change. It imports only the SDK.
-import { definePlugin, healthy, PluginFailure } from '@netrobot/plugin-sdk';
+import { definePlugin, healthy, memoryOf, PluginFailure } from '@netrobot/plugin-sdk';
 
 const collection = 'memories';
 
@@ -26,7 +26,7 @@ export default definePlugin('memory', {
         put(scope, { ...item, id: crypto.randomUUID(), savedAt: new Date().toISOString() }),
 
       // Change this to find memories in a smarter way. This one counts shared words.
-      async recall(scope, about, limit) {
+      async recall(scope, about, limit, from = undefined) {
         const items = await all(scope);
         const corrected = new Set(items.map((item) => item.corrects));
         const words = about.toLowerCase().split(/\W+/).filter(Boolean);
@@ -34,8 +34,10 @@ export default definePlugin('memory', {
           items
             .filter((item) => !corrected.has(item.id))
             // One agent's own notes are not for another.
-            .filter(
-              (item) => item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
+            .filter((item) =>
+              from
+                ? from.includes(memoryOf(item))
+                : item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
             )
             .map((item) => ({
               item,

@@ -125,8 +125,8 @@ export function App() {
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
+        {screen === 'memory' && <MemoryScreen agents={agents} tab={first} />}
         {screen === 'profile' && <ProfileScreen reload={state.reload} />}
-        {screen === 'memory' && <MemoryScreen />}
         {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
         {screen === 'plugins' && <Plugins tab={first} />}
         {screen === 'settings' && <Settings agents={agents} tab={first} />}
