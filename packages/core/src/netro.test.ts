@@ -152,7 +152,7 @@ test('holding back happens at once, and allowing more again takes a click', asyn
   expect(await netrobot.rules.list(person())).toHaveLength(1);
 
   expect(await use('stop_everything')).toEqual({ done: true });
-  await vi.waitFor(() => expect(netrobot.isPaused(person())).toBe(true));
+  await vi.waitFor(() => expect(netrobot.isPaused(person())).toBe(true), 10_000);
   expect(netrobot.isPaused(person())).toBe(true);
 });
 

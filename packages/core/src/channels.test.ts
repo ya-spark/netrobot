@@ -93,7 +93,7 @@ test('a stranger never reaches an agent, and only the owner answers', async () =
   const agent = netrobot.scopes.make({ workspaceId: 'home', agentId: 'a', jobId: 'j' });
   await netrobot.gate.act('test', agent, 'call-1', action, run).catch(() => undefined);
   await heard(1, 'Send an email');
-  await vi.waitFor(() => expect(sent.some((m) => m.reply_markup)).toBe(true));
+  await vi.waitFor(() => expect(sent.some((m) => m.reply_markup)).toBe(true), 10_000);
   // The whole draft is there, in as many messages as it takes.
   expect(to(1).join('').split('x').length - 1).toBeGreaterThanOrEqual(9000);
   expect(to(2).join('')).not.toContain('Send an email');

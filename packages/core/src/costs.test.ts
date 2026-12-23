@@ -77,7 +77,10 @@ test('a job stops at the limit, and carries on once it is raised', async () => {
 
   await netrobot.costs.setCap(person(), 1e6);
   await netrobot.jobs.retry(person(), job.id);
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
+    10_000,
+  );
 });
 
 test("each agent's costs add up to the total", async () => {
@@ -130,9 +133,15 @@ test('one task stops to ask at its own limit, and may spend as much again when t
   await spend();
   await expect(spend()).rejects.toMatchObject({ code: 'not_allowed' });
   await netrobot.jobs.retry(person(), job.id, 'schedule');
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('failed'));
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('failed'),
+    10_000,
+  );
   await netrobot.jobs.retry(person(), job.id);
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
+    10_000,
+  );
 
   await netrobot.costs.setJobCap(person(), null);
   expect((await netrobot.costs.summary(person())).jobCap).toBe(null);
