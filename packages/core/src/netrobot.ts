@@ -151,6 +151,7 @@ export class NetroBot {
       events: this.events,
       pause,
       log,
+      goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
       runtime: () => this.plugins.use('runtime'),
     });
     this.scheduler = new Scheduler({
