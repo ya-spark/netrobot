@@ -738,6 +738,47 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
 
     routes.get('/api/plugins', () => core().pluginForms(me()));
+    routes.get('/api/library', () => core().library.shelf(me()));
+    routes.post<{ Body: { link?: string; file?: string } }>(
+      '/api/library/read',
+      {
+        bodyLimit: 8 * 1024 * 1024,
+        ...body([], { link: { type: 'string', maxLength: 2000 }, file: { type: 'string' } }),
+      },
+      async (request) => {
+        const { link, file = '' } = request.body;
+        if (link !== undefined) return core().library.fromLink(me(), link);
+        return core().library.fromFile(me(), Buffer.from(file, 'base64'));
+      },
+    );
+    routes.post<{ Body: { token: string; password?: string } }>(
+      '/api/library',
+      body(['token'], { token: text, password: { type: 'string', maxLength: 200 } }),
+      async (request) => {
+        await core().library.add(me(), request.body.token, request.body.password);
+        return {};
+      },
+    );
+    routes.delete<Params & { Querystring: { data?: string } }>(
+      '/api/library/:id',
+      async (request) => {
+        const data = request.query.data === 'true';
+        await core().library.remove(me(), request.params.id, { data });
+        return {};
+      },
+    );
+    routes.post<Params>('/api/library/:id/back-again', async (request) => {
+      await core().library.bringBack(me(), request.params.id);
+      return {};
+    });
+    routes.post<Params & { Body: { password?: string } }>(
+      '/api/library/:id/go-back',
+      body([], { password: { type: 'string', maxLength: 200 } }),
+      async (request) => {
+        await core().library.goBack(me(), request.params.id, request.body.password);
+        return {};
+      },
+    );
     routes.put<Params & { Body: { [name: string]: Json } }>(
       '/api/plugins/:id/settings',
       { schema: { body: { type: 'object' } } },

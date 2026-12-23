@@ -74,7 +74,7 @@ export function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
 /** The folder with the SKILL.md nearest the top, and everything in it. */
 export function folderWith(
   files: Map<string, Uint8Array>,
-  wanted: 'SKILL.md' | 'AGENT.md',
+  wanted: string,
   under = '',
 ): Map<string, Uint8Array> {
   const depth = (path: string) => path.split('/').length;
@@ -83,7 +83,8 @@ export function folderWith(
     .filter((path) => path.split('/').at(-1)!.toLowerCase() === wanted.toLowerCase())
     .sort((a, b) => depth(a) - depth(b));
   if (main === undefined) {
-    const what = wanted === 'SKILL.md' ? 'a skill' : 'an agent';
+    const what =
+      wanted === 'SKILL.md' ? 'a skill' : wanted === 'AGENT.md' ? 'an agent' : 'a plugin';
     throw bad(`There is no ${wanted} file in this, so it is not ${what}.`);
   }
   const folder = main.slice(0, main.lastIndexOf('/') + 1);
@@ -236,7 +237,7 @@ export class Skills {
 /** The folder behind a link: to one file, a ZIP, or a folder on GitHub. */
 export async function filesAt(
   link: string,
-  wanted: 'SKILL.md' | 'AGENT.md',
+  wanted: string,
   fetch: (url: string) => Promise<Fetched> = (url) => fetchPublic(url, { largest: largestZip }),
 ): Promise<Map<string, Uint8Array>> {
   const folder =

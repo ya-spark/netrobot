@@ -99,7 +99,7 @@ export class Connections {
       throw new PluginFailure('invalid', item.problems.join(' '));
     }
     packages.push(item);
-    plugins().add(item);
+    await plugins().add(item);
     return id;
   }
 

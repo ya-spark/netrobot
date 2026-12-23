@@ -66,7 +66,7 @@ async function findPlugins({ data, bundled = originals }: Pick<StartOptions, 'da
 
 async function startCore(options: StartOptions): Promise<NetroBot> {
   const { folder, packages, bad } = await findPlugins(options);
-  const core = await NetroBot.start({ folder, packages });
+  const core = await NetroBot.start({ folder, packages, version });
   // The first agent is made once. NetroBot still starts if that cannot be done.
   await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the first agent', { reason: String(error) });

@@ -1,0 +1,165 @@
+import type { PluginPreview, PluginShelf } from '@netrobot/contracts';
+import { useState } from 'react';
+import { call, useLoaded } from './api.js';
+import { words } from './words.js';
+
+async function base64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(text);
+}
+
+/** Adding a plugin, bringing one back, and going back to an earlier one. */
+export function Library({ reload }: { reload(): Promise<void> }) {
+  const shelf = useLoaded<PluginShelf>('/api/library');
+  const [link, setLink] = useState('');
+  const [read, setRead] = useState<PluginPreview>();
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState<string>();
+
+  const work = async (run: () => Promise<unknown>) => {
+    setProblem(undefined);
+    try {
+      await run();
+      await Promise.all([shelf.reload(), reload()]);
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+  };
+  const show = async (from: object) => {
+    setRead(undefined);
+    setRead(await call<PluginPreview>('/api/library/read', 'POST', from));
+  };
+
+  return (
+    <div className="card">
+      <h3>{words.addPlugin}</h3>
+      <p className="quiet">{words.pluginWarning}</p>
+      <label>
+        {words.pluginFile}
+        <input
+          type="file"
+          accept=".zip"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void work(async () => show({ file: await base64(file) }));
+          }}
+        />
+      </label>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void work(() => show({ link }));
+        }}
+      >
+        <label>
+          {words.skillLink}
+          <input type="url" required value={link} onChange={(e) => setLink(e.target.value)} />
+        </label>
+        <button type="submit">{words.readIt}</button>
+      </form>
+      {read && (
+        <>
+          <h3>
+            {read.name} {read.version}
+          </h3>
+          <p>{read.description}</p>
+          <p className="quiet">{words.writtenBy(read.author)}</p>
+          <p>{words.pluginType(read.type)}</p>
+          <pre>{JSON.stringify(read.access, null, 2)}</pre>
+          {read.replaces && <p className="notice">{words.willReplace(read.replaces)}</p>}
+          {read.left.map((reason) => (
+            <p key={reason} className="notice">
+              {words.cannotMove} {reason}
+            </p>
+          ))}
+          {read.needsPassword && (
+            <label>
+              {words.password}
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              void work(async () => {
+                await call('/api/library', 'POST', {
+                  token: read.token,
+                  ...(read.needsPassword && { password }),
+                });
+                setRead(undefined);
+                setPassword('');
+              })
+            }
+          >
+            {words.add}
+          </button>
+        </>
+      )}
+      {shelf.value?.back.map(({ slot, name }) => (
+        <p key={slot}>
+          <button
+            type="button"
+            onClick={() => {
+              const guarded = slot === 'accounts' || slot === 'safety';
+              const typed = guarded ? prompt(words.password) : undefined;
+              if (typed === null) return;
+              void work(() =>
+                call(`/api/library/${slot}/go-back`, 'POST', typed ? { password: typed } : {}),
+              );
+            }}
+          >
+            {words.goBackTo(name)}
+          </button>
+        </p>
+      ))}
+      {shelf.value?.removed.map(({ id, name }) => (
+        <p key={id}>
+          <button
+            type="button"
+            onClick={() => void work(() => call(`/api/library/${id}/back-again`, 'POST'))}
+          >
+            {words.bringBack(name)}
+          </button>
+        </p>
+      ))}
+      {problem && <p className="notice">{problem}</p>}
+    </div>
+  );
+}
+
+export function RemovePlugin({
+  id,
+  name,
+  reload,
+}: {
+  id: string;
+  name: string;
+  reload(): Promise<void>;
+}) {
+  const [problem, setProblem] = useState<string>();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          if (!confirm(words.confirmRemove(name))) return;
+          const data = confirm(words.alsoData(name));
+          void call(`/api/library/${id}?data=${data}`, 'DELETE')
+            .then(reload)
+            .catch((error: Error) => setProblem(error.message));
+        }}
+      >
+        {words.forget}
+      </button>
+      {problem && <p className="notice">{problem}</p>}
+    </>
+  );
+}

@@ -168,3 +168,27 @@ export interface AgentPack {
   /** AGENT.md with hidden characters made visible. */
   shown: string;
 }
+
+/** A plugin as read from a file or a link, before the person has added it. */
+export interface PluginPreview {
+  /** Says which reading the person agreed to. */
+  token: string;
+  id: string;
+  type: PluginType;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  /** Its permissions, as its package states them. */
+  access: Json;
+  replaces?: string;
+  /** What could not move to it from the one in use. */
+  left: string[];
+  needsPassword: boolean;
+}
+
+/** Plugins that were switched off, and types with an earlier plugin to go back to. */
+export interface PluginShelf {
+  removed: { id: string; name: string; type: PluginType }[];
+  back: { slot: PluginType; name: string }[];
+}

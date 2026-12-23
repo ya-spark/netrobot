@@ -134,19 +134,25 @@ export class Plugins {
     return loaded;
   }
 
-  /** Adds a tool while running. It starts when it is first used. */
-  add(item: Placed): void {
-    if (item.manifest.type !== 'tools' || this.loaded.has(item.manifest.id)) {
-      throw new PluginFailure('invalid', `${item.manifest.name} cannot be added.`);
+  /** Turns on, while running, a plugin of a type that can have many. */
+  async add(item: Placed): Promise<void> {
+    const { id, type, name } = item.manifest;
+    if (singleTypes.includes(type) || this.loaded.has(id)) {
+      throw new PluginFailure('invalid', `${name} cannot be added.`);
     }
-    this.makeLive(this.load(item));
+    const loaded = this.load(item);
+    this.makeLive(loaded);
+    // A tool starts when it is first used.
+    if (type !== 'tools') await this.copy(loaded).start();
   }
 
+  /** Turns one of those off. */
   async remove(id: string): Promise<void> {
     const loaded = this.loaded.get(id);
-    if (loaded?.package.manifest.type !== 'tools') return;
+    if (!loaded || singleTypes.includes(loaded.package.manifest.type)) return;
     loaded.live = false;
     this.loaded.delete(id);
+    this.slot(loaded.slot).current = undefined;
     await this.close(loaded);
   }
 

@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Connections } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
+import { Library, RemovePlugin } from './Library.js';
 import { ImportAgent, ShareAgent } from './Packs.js';
 import { words } from './words.js';
 
@@ -246,6 +247,7 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
           <Problem text={problem} />
         </form>
       )}
+      <RemovePlugin id={plugin.id} name={plugin.name} reload={reload} />
     </article>
   );
 }
@@ -258,11 +260,18 @@ export function Plugins() {
       <Problem text={problem} />
       <Connections />
       <h2>{words.installed}</h2>
-      {value
-        ?.filter(({ type }) => type !== 'tools')
-        .map((plugin) => (
-          <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
-        ))}
+      <Library reload={reload} />
+      {Object.entries(words.types).map(([type, label]) => {
+        const found = value?.filter((plugin) => plugin.type === type) ?? [];
+        return found.length === 0 ? null : (
+          <section key={type}>
+            <h3>{label}</h3>
+            {found.map((plugin) => (
+              <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
+            ))}
+          </section>
+        );
+      })}
     </section>
   );
 }
