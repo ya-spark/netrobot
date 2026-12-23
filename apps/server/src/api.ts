@@ -6,6 +6,7 @@ import {
   type Json,
   type Message,
   isPluginError,
+  type Price,
   type ProviderModels,
   type Scope,
   type SentMessage,
@@ -65,7 +66,13 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
 
     routes.get('/api/state', async (): Promise<AppState> => {
       const agents = await (await core().plugins.use('agents')).list(me());
-      return { version, paused: core().isPaused(me()), agents };
+      const { total, cap } = await core().costs.summary(me());
+      return {
+        version,
+        paused: core().isPaused(me()),
+        agents,
+        ...(cap !== null && total >= cap * 0.8 && { nearCap: { spent: total, cap } }),
+      };
     });
 
     routes.get('/api/models', async (): Promise<ProviderModels[]> => {
@@ -215,9 +222,10 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
 
     routes.get<{ Querystring: Record<string, string> }>('/api/activity', async (request) => {
-      const { agentId, result, text: words, since, until, after } = request.query;
+      const { agentId, pluginId, result, text: words, since, until, after } = request.query;
       return core().activity.list(me(), {
         ...(agentId && { agentId }),
+        ...(pluginId && { pluginId }),
         ...((result === 'done' || result === 'failed' || result === 'refused') && { result }),
         ...(words && { text: words }),
         ...(since && { since }),
@@ -241,6 +249,35 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       { schema: { body: { type: 'object' } } },
       async (request) => {
         await core().saveSettings(me(), request.params.id, request.body);
+        return {};
+      },
+    );
+
+    routes.get('/api/costs', () => core().costs.summary(me()));
+    routes.put<{ Body: { cap: number | null } }>(
+      '/api/costs/cap',
+      body(['cap'], { cap: { type: ['number', 'null'], minimum: 0 } }),
+      async (request) => {
+        await core().costs.setCap(me(), request.body.cap);
+        return {};
+      },
+    );
+    const amount = { type: 'number', minimum: 0 };
+    routes.put<{ Body: { pluginId: string; model: string; price: Price | null } }>(
+      '/api/costs/price',
+      body(['pluginId', 'model', 'price'], {
+        pluginId: text,
+        model: text,
+        price: {
+          type: ['object', 'null'],
+          required: ['input', 'output'],
+          properties: { input: amount, output: amount },
+          additionalProperties: false,
+        },
+      }),
+      async (request) => {
+        const { pluginId, model, price } = request.body;
+        await core().costs.setPrice(me(), pluginId, model, price);
         return {};
       },
     );

@@ -9,6 +9,7 @@ import {
   type Interfaces,
   type Json,
   type Manifest,
+  type Models,
   type Plugin,
   PluginFailure,
   type PluginForm,
@@ -27,6 +28,7 @@ import { Recovery } from './recovery.js';
 import { Replacer } from './replacer.js';
 import { Plugins, type PluginStatus, type Services } from './plugins.js';
 import { CoreChats, PluginChats } from './services/chats.js';
+import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
@@ -54,6 +56,7 @@ export interface NetroBotOptions {
 export class NetroBot {
   readonly plugins: Plugins;
   readonly gate: Gate;
+  readonly costs: Costs;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
   /** The files the user adds. */
@@ -87,6 +90,7 @@ export class NetroBot {
       pause,
       safety: () => this.plugins.use('safety'),
     });
+    this.costs = new Costs(db, scopes);
     this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
     this.jobs = new Jobs({
       db,
@@ -271,7 +275,10 @@ export class NetroBot {
     };
   }
 
-  /** So that no plugin can use a tool or send a message without asking first. */
+  /**
+   * So that no plugin can use a tool or send a message without asking first, or spend past the
+   * limit on AI requests.
+   */
   private guard<T extends PluginType>(
     user: Manifest,
     used: Manifest,
@@ -317,6 +324,9 @@ export class NetroBot {
         },
       };
       return guarded as Interfaces[T];
+    }
+    if (used.type === 'models') {
+      return this.costs.meter(used.id, calls as Models) as Interfaces[T];
     }
     return calls;
   }

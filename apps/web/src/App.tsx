@@ -2,6 +2,7 @@ import type { AppState } from '@netrobot/contracts';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
 import { Chat } from './Chat.js';
+import { money } from './Costs.js';
 import { Logo } from './Logo.js';
 import {
   ActivityScreen,
@@ -48,7 +49,7 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused } = state.value;
+  const { agents, paused, nearCap } = state.value;
   const chatting = !screen || screen === 'chat';
   const current = agents.find(({ id }) => id === first) ?? agents[0];
   const link = (to: string, label: string) => (
@@ -102,6 +103,12 @@ export function App() {
       <main>
         {paused && <p className="notice">{words.paused}</p>}
         {state.problem && <p className="notice">{state.problem}</p>}
+        {nearCap && (
+          <p className="notice">
+            {words.nearCap(money(nearCap.spent), money(nearCap.cap))}{' '}
+            <a href="#/settings">{words.settings}</a>
+          </p>
+        )}
         {chatting && current && (
           <Chat
             key={`${current.id}/${second ?? ''}`}
@@ -113,7 +120,7 @@ export function App() {
         {screen === 'approvals' && <Approvals waiting={waiting.value ?? []} agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'plugins' && <Plugins />}
-        {screen === 'settings' && <Settings />}
+        {screen === 'settings' && <Settings agents={agents} />}
         {screen === 'agent' && (
           <AgentForm
             key={first ?? 'new'}

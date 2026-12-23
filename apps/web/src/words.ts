@@ -77,6 +77,25 @@ export const words = {
   notifyRefused: 'The browser does not allow notifications for NetroBot.',
   notifyApproval: 'An approval is waiting.',
 
+  costs: 'AI costs',
+  costsNote:
+    'NetroBot is free. You pay your AI provider on your own key, and models on this computer cost nothing. These are estimates, and the provider’s bill is what counts.',
+  thisMonth: (amount: string) => `This month: ${amount}`,
+  agentCost: (amount: string) => `Estimated AI cost this month: ${amount}`,
+  underACent: 'under $0.01',
+  cap: 'Monthly limit in US dollars',
+  noCap: 'Leave empty for no limit. At the limit, agents stop and ask.',
+  nearCap: (spent: string, cap: string) =>
+    `You have used ${spent} of your ${cap} limit for AI costs this month.`,
+  notCounted: (model: string) =>
+    `The price of ${model} is not known, so its cost is not counted. You can enter it.`,
+  inputPrice: 'US dollars per million tokens sent',
+  outputPrice: 'US dollars per million tokens received',
+  other: 'Other',
+  deleted: 'Deleted agents',
+  plugin: 'Plugin',
+  anyPlugin: 'Any plugin',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',
