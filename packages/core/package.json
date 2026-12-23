@@ -9,7 +9,7 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@netrobot/contracts": "0.0.0",
     "ajv": "^8.20.0",
-    "croner": "^9.1.0",
+    "croner": "^11.2.0",
     "fflate": "^0.8.2",
     "kysely": "^0.29.10",
     "semver": "^7.8.6",
