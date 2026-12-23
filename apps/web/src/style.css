@@ -704,6 +704,10 @@ main > section > form > h2 {
   padding-block: 0.25rem;
 }
 
+.fold > .inside > .items {
+  margin-block: -1rem;
+}
+
 .item {
   display: flex;
   flex-wrap: wrap;

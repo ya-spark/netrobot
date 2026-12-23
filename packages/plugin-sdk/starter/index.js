@@ -53,10 +53,10 @@ export default definePlugin('memory', {
         return { items: items.filter((item) => !layer || item.layer === layer) };
       },
 
-      async update(scope, id, text) {
+      async update(scope, id, text, group = undefined) {
         const item = await store.get(scope, collection, id);
         if (!item) throw new PluginFailure('not_found', 'That memory does not exist.');
-        return put(scope, { ...item, text });
+        return put(scope, { ...item, text, ...(group !== undefined && { group }) });
       },
 
       // What it corrected goes too, so that nothing old comes back.
