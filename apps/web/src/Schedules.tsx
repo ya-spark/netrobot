@@ -93,9 +93,9 @@ function ScheduleForm(props: { saved?: Schedule; agents: Agent[]; reload(): Prom
       about={saved && (rule!.paused ? words.heldBack : words.nextRun(saved.next))}
     >
       <form onSubmit={save}>
-        {saved?.chatId && (
+        {start && saved?.chatId && (
           <p>
-            <a href={`#/chat/${agentId}/${saved.chatId}`}>{words.seeChat}</a>
+            <a href={`#/chat/${start.agentId}/${saved.chatId}`}>{words.seeChat}</a>
           </p>
         )}
         <div className="fields">
