@@ -12,9 +12,10 @@ it('lays out what an agent wrote', () => {
 
 it('never runs or loads anything an agent wrote', () => {
   const page = show(
-    '<script>alert(1)</script> ![x](https://example.com/?secret) [go](javascript:alert(1))',
+    '<script>alert(1)</script>\n\n![x](https://example.com/?secret)\n\n[go](javascript:alert(1))',
   );
   expect(page).not.toContain('<script');
-  expect(page).not.toContain('<img');
+  expect(page).not.toContain('example.com');
+  expect(page).toContain('>go</a>');
   expect(page).not.toContain('javascript:');
 });
