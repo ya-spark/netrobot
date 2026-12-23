@@ -23,6 +23,7 @@ import {
   type Sharing as Sharing_,
   toFailure,
 } from '@netrobot/contracts';
+import rateLimit from '@fastify/rate-limit';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { isLocal, isShared } from './recovery.js';
@@ -83,6 +84,8 @@ export function api(
   const me = (): Scope => core().scopes.make(owner);
 
   server.register(async (routes) => {
+    // Only for the routes that ask for it.
+    await routes.register(rateLimit, { global: false });
     routes.addHook('onRequest', async (request, reply) => {
       if (!isLocal(request) && !isShared(request)) {
         return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
@@ -395,7 +398,9 @@ export function api(
       },
     );
     type InGateway = Params & { Querystring: { gatewayId?: string } };
-    routes.post<InGateway>('/api/servers/:id/sign-in', async (request) => {
+    // Each one waits in memory for the provider's answer.
+    const fewSignIns = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+    routes.post<InGateway>('/api/servers/:id/sign-in', fewSignIns, async (request) => {
       // Providers send people back to this computer only, not to an address on the home network.
       onThisComputer(request);
       const back = `http://${request.headers.host}/api/oauth/callback`;

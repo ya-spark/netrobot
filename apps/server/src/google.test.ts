@@ -116,3 +116,11 @@ test.each(['localhost', '127.0.0.1'])('Google sends the browser back to %s', asy
   expect(await gmail()).toMatchObject({ connected: true });
   await call('POST', '/api/servers/gmail/disconnect');
 });
+
+test('sign-ins cannot be started without end', async () => {
+  const tries = Array.from({ length: 21 }, () => call('POST', '/api/servers/gmail/sign-in'));
+  const answers = (await Promise.all(tries)).map(({ status }) => status);
+  expect(answers).toContain(429);
+  // Nothing else is held back.
+  expect((await call('GET', '/api/gateways')).status).toBe(200);
+});
