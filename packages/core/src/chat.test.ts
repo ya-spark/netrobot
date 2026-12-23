@@ -19,6 +19,8 @@ interface Said {
   thinking?: string;
   content?: string;
   call?: { name: string; arguments: object };
+  /** Says it only after this. */
+  after?: Promise<void>;
 }
 /** What the model says each time it is asked. With nothing left, it says "Done." */
 let says: Said[];
@@ -41,7 +43,8 @@ async function model(url: string | URL | Request, init?: RequestInit) {
   }
   asked.push(JSON.parse(String(init?.body)) as Asked);
   await hold;
-  const { thinking, content = '', call } = says.shift() ?? { content: 'Done.' };
+  const { thinking, content = '', call, after } = says.shift() ?? { content: 'Done.' };
+  await after;
   const line = (message: object, more: object = { done: false }) =>
     `${JSON.stringify({ model: 'small', created_at: '2027-01-01T00:00:00Z', message: { role: 'assistant', content: '', ...message }, ...more })}\n`;
   return new Response(
@@ -77,8 +80,10 @@ afterEach(async () => {
 });
 
 const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+/** Hosted runners can be slow. */
+const soon = <T>(check: () => T) => vi.waitFor(check, 10_000);
 const ended = (jobId: string, status = 'done') =>
-  vi.waitFor(async () => expect(await netrobot.jobs.status(person(), jobId)).toBe(status));
+  soon(async () => expect(await netrobot.jobs.status(person(), jobId)).toBe(status));
 const messages = async (chatId: string) =>
   (await netrobot.chats.messages(person(), chatId)).items.map(({ text }) => text);
 
@@ -92,7 +97,7 @@ async function say(text: string, more: { chatId?: string; from?: 'channel' } = {
   });
 }
 const trail = async ({ id, chatId }: { id: string; chatId: string }) =>
-  vi.waitFor(async () => {
+  soon(async () => {
     const found = (await netrobot.trails.inChat('home', chatId))[id]!;
     expect(found.steps.every((step) => step.type !== 'tool' || step.state !== 'doing')).toBe(true);
     return found;
@@ -183,7 +188,7 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     // Both at once would leave two answers.
     await expect(netrobot.jobs.again(person(), first.id)).rejects.toThrow('Only the last');
     go();
-    await vi.waitFor(async () => expect(await messages(first.chatId)).toEqual(['Hi', 'Second.']));
+    await soon(async () => expect(await messages(first.chatId)).toEqual(['Hi', 'Second.']));
     // It is asked the same, and does not see the answer it replaces.
     expect(
       asked
@@ -199,11 +204,10 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
 test('someone who looks halfway sees what was done before', async () => {
   await start('langgraph');
   let go = () => {};
-  says = [file('plan.md', '# Plan'), { content: 'Ready.' }];
+  const after = new Promise<void>((resolve) => (go = resolve));
+  says = [file('plan.md', '# Plan'), { content: 'Ready.', after }];
   const job = await say('Write a plan');
-  await vi.waitFor(() => expect(asked).toHaveLength(1));
-  hold = new Promise((resolve) => (go = resolve));
-  await vi.waitFor(() => expect(asked).toHaveLength(2));
+  await soon(() => expect(asked).toHaveLength(2));
   const events = await netrobot.jobs.watch(person(), job.id);
   const [first] = await Array.fromAsync(
     (async function* () {
