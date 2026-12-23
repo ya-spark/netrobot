@@ -156,7 +156,7 @@ export class Scheduler {
       .execute();
     for (const row of due) {
       await this.change(row, { state: 'started', nextTry: null });
-      await this.options.jobs.retry(scope, row.jobId!).catch((error: unknown) => {
+      await this.options.jobs.retry(scope, row.jobId!, 'schedule').catch((error: unknown) => {
         return this.change(row, { state: 'failed', note: toFailure(error).message });
       });
     }

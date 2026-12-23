@@ -7,6 +7,7 @@ import {
   denied,
   type Outcome,
   type Run,
+  unfinished,
 } from '@netrobot/plugin-sdk/agent';
 import {
   Agent,
@@ -84,19 +85,28 @@ async function next(work: Work) {
     delete state.results;
     await work.keep();
   }
-  if (state.steps >= state.allowed) {
-    state.limit = true;
+  while (true) {
+    if (state.steps >= state.allowed) {
+      state.limit = true;
+      await work.keep();
+      work.waits.push({ key: 'limit', wait: { steps: state.steps } });
+      return { role: 'assistant' as const, text: '' };
+    }
+    const said = await ask(run, state.messages);
+    const more = said.toolCalls?.length ? undefined : await unfinished(run, state.messages, said);
+    state.steps++;
+    if (more) {
+      // Strands ends at an answer without calls, so it is not shown one that is not the last.
+      state.messages = [...state.messages, said, more];
+      await work.keep();
+      continue;
+    }
+    if (said.toolCalls?.length) state.said = said;
+    else work.text = said.text;
+    work.given = true;
     await work.keep();
-    work.waits.push({ key: 'limit', wait: { steps: state.steps } });
-    return { role: 'assistant' as const, text: '' };
+    return said;
   }
-  const said = await ask(run, state.messages);
-  state.steps++;
-  if (said.toolCalls?.length) state.said = said;
-  else work.text = said.text;
-  work.given = true;
-  await work.keep();
-  return said;
 }
 
 function* events({ text, toolCalls = [] }: { text: string; toolCalls?: ModelToolCall[] }) {

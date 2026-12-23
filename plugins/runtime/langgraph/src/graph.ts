@@ -13,7 +13,7 @@ import {
   type ModelMessage,
   type ModelToolCall,
 } from '@netrobot/plugin-sdk';
-import { actions, ask, denied, type Run, type Wait } from '@netrobot/plugin-sdk/agent';
+import { actions, ask, denied, type Run, unfinished, type Wait } from '@netrobot/plugin-sdk/agent';
 
 export const State = Annotation.Root({
   /** Everything the model has been told and has said. */
@@ -28,7 +28,7 @@ export const State = Annotation.Root({
 });
 
 /**
- * One job: ask the model, run what it asks for, and repeat. Each tool call is a step of its
+ * One job: ask the model, run what it asks for, and repeat until the task is finished. Each tool call is a step of its
  * own, so that one can wait for a person while the others carry on.
  */
 export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
@@ -42,7 +42,8 @@ export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
       limit = steps + run.maxSteps;
     }
     const said = await ask(run, messages);
-    return { messages: [said], steps: steps + 1, allowed: limit };
+    const more = said.toolCalls?.length ? undefined : await unfinished(run, messages, said);
+    return { messages: more ? [said, more] : [said], steps: steps + 1, allowed: limit };
   }
 
   async function act({ request }: { request: ModelToolCall }) {
@@ -70,7 +71,9 @@ export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
     .addNode('act', act)
     .addEdge(START, 'think')
     .addConditionalEdges('think', ({ messages }) => {
-      const calls = messages.at(-1)?.toolCalls ?? [];
+      const last = messages.at(-1);
+      if (last?.role === 'user') return 'think';
+      const calls = last?.toolCalls ?? [];
       return calls.length === 0 ? END : calls.map((request) => new Send('act', { request }));
     })
     .addEdge('act', 'think')

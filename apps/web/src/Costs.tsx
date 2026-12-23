@@ -14,14 +14,21 @@ export function AgentCost({ agentId }: { agentId: string }) {
   return <p className="quiet">{words.agentCost(money(cost))}</p>;
 }
 
-function CapForm({ cap, reload }: { cap: number | null; reload(): Promise<void> }) {
+function CapForm(props: {
+  path: string;
+  label: string;
+  note: string;
+  cap: number | null;
+  reload(): Promise<void>;
+}) {
+  const { cap, reload } = props;
   const [typed, setTyped] = useState(String(cap ?? ''));
   const [problem, setProblem] = useState<string>();
 
   async function save(event: FormEvent) {
     event.preventDefault();
     try {
-      await call('/api/costs/cap', 'PUT', { cap: typed === '' ? null : Number(typed) });
+      await call(props.path, 'PUT', { cap: typed === '' ? null : Number(typed) });
       setProblem(undefined);
       await reload();
     } catch (error) {
@@ -32,7 +39,7 @@ function CapForm({ cap, reload }: { cap: number | null; reload(): Promise<void> 
   return (
     <form onSubmit={(event) => void save(event)}>
       <label>
-        {words.cap}
+        {props.label}
         <input
           type="number"
           min={0}
@@ -41,7 +48,7 @@ function CapForm({ cap, reload }: { cap: number | null; reload(): Promise<void> 
           onChange={(event) => setTyped(event.target.value)}
         />
       </label>
-      <p className="quiet">{words.noCap}</p>
+      <p className="quiet">{props.note}</p>
       <button type="submit">{words.save}</button>
       {typed === String(cap ?? '') && cap !== null && <span role="status">{words.saved}</span>}
       {problem && <p className="notice">{problem}</p>}
@@ -127,7 +134,20 @@ export function CostsCard({ agents }: { agents: Agent[] }) {
               reload={reload}
             />
           ))}
-          <CapForm cap={value.cap} reload={reload} />
+          <CapForm
+            path="/api/costs/cap"
+            label={words.cap}
+            note={words.noCap}
+            cap={value.cap}
+            reload={reload}
+          />
+          <CapForm
+            path="/api/costs/job-cap"
+            label={words.jobCap}
+            note={words.noJobCap}
+            cap={value.jobCap}
+            reload={reload}
+          />
         </>
       )}
     </article>
