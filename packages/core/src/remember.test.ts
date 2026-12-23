@@ -161,7 +161,7 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
       await say(`Remember: ${text}`);
     }
     expect((await remembered()).map(({ group }) => group)).toEqual(['Food', 'Food']);
-    expect(told()[0]).toContain('Memories are in these groups: Food.');
+    expect(told()[0]).toContain('Memories are in these groups: About the user, Food.');
   });
 
   test('memories from before there were groups are sorted, once', async () => {
@@ -269,6 +269,32 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     await say('What do you know?', undefined, writer.id);
     expect(offered()).not.toContain('save_memory');
     expect(told()[0]).not.toContain('- ');
+  });
+
+  test('who the user is and what they prefer is always known, by all on the shared memory', async () => {
+    await start(runtime);
+    await netrobot.learner.setLearning(person(), false);
+    await netrobot.profile.save(person(), { about: 'Call me Bob.' }, 'UTC');
+    const outsider = await another('Outsider', ['own']);
+    const writer = await another('Writer');
+    next = {
+      name: 'save_memory',
+      arguments: { text: 'The user prefers short answers', group: 'preferences' },
+    };
+    await say('Remember that I prefer short answers');
+    expect(await remembered()).toMatchObject([{ layer: 'user', group: 'About you' }]);
+    // More than are recalled for one question, and all closer to it.
+    for (let i = 0; i < 31; i++) await remember(`Invoice ${i} is paid`, 'Shared');
+
+    await say('Which invoice is paid?', undefined, writer.id);
+    expect(told()[0]).toContain(
+      'About the user. Act on what they prefer:\nCall me Bob.\n- The user prefers short answers',
+    );
+    expect(told()[0]!.split('prefers short answers')).toHaveLength(2);
+    expect(told()[0]).toContain('- Invoice 30 is paid');
+    await say('Which invoice is paid?', undefined, outsider.id);
+    expect(told()[0]).not.toContain('Bob');
+    expect(told()[0]).not.toContain('short answers');
   });
 
   test('a correction stays in the memory where the mistake was', async () => {

@@ -181,6 +181,7 @@ export class NetroBot {
       scopes,
       plugins: () => this.plugins,
       main: () => this.main,
+      memories: () => this.memories,
       scheduler: () => this.scheduler,
     });
     this.intro = new Intro({

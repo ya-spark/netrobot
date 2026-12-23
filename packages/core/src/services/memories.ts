@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   type Agent,
   type Id,
+  isAboutYou,
   type Memory,
   type MemoryItem,
   memoryOf,
@@ -19,6 +20,8 @@ import type { Scopes } from './scopes.js';
 
 const option = 'memory.named';
 const most = 100;
+/** What every job is told about the person must stay short. */
+const mostAboutUser = 50;
 
 type Named = { id: Id; name: string };
 
@@ -77,6 +80,17 @@ export class Memories {
     const { agentId } = this.options.scopes.check(scope);
     if (agentId === undefined) return [];
     return (await this.list(scope)).filter(({ agentIds }) => agentIds.includes(agentId));
+  }
+
+  /** What was saved about the person themselves, newest first. */
+  async aboutUser(scope: Scope): Promise<string[]> {
+    const items = await everything(await this.options.plugins().use('memory'), scope);
+    const corrected = new Set(items.map(({ corrects }) => corrects));
+    return items
+      .filter((item) => isAboutYou(item) && !corrected.has(item.id))
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+      .slice(0, mostAboutUser)
+      .map(({ text }) => text);
   }
 
   /** The memory plugin, held to the memories of the agent that a call is for. */

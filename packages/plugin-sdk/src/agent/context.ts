@@ -1,4 +1,10 @@
-import { type Job, type ModelMessage, PluginFailure, type Scope } from '@netrobot/contracts';
+import {
+  isAboutYou,
+  type Job,
+  type ModelMessage,
+  PluginFailure,
+  type Scope,
+} from '@netrobot/contracts';
 import type { Core } from '../index.js';
 import { aboutMemory } from './memory.js';
 
@@ -33,7 +39,10 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
 
   const memory = await core.use('memory').catch(() => undefined);
   parts.push(...(await aboutMemory(core, scope, job)));
-  const remembered = memory ? await memory.recall(scope, asked, 10) : [];
+  // What is about the user is in the profile, all of it.
+  const remembered = memory
+    ? (await memory.recall(scope, asked, 30)).filter((item) => !isAboutYou(item)).slice(0, 10)
+    : [];
   if (remembered.length > 0) {
     parts.push(['What you remember:', ...remembered.map(({ text }) => `- ${text}`)].join('\n'));
   }

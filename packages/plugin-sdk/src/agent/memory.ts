@@ -1,5 +1,6 @@
 import {
   groupName,
+  groupsForModel,
   type Job,
   type Json,
   type Memory,
@@ -38,7 +39,7 @@ const tools = (places: MemoryPlace[]): ToolInfo[] => [
           description: `Leave out, for "${usualMemory(places).name}". Give another only if the user names it, or the fact is only about it.`,
         },
         group: text(
-          'What it is about, in one or two words, such as "About me", "Family", "Work" or "Food". Use a group there already if it fits, and never the name of a memory.',
+          'What it is about, in one or two words, such as "Family", "Work" or "Food". Use "About the user" for who the user is and what they like or prefer. Use a group there already if it fits, and never the name of a memory.',
         ),
         replaces: text('The memory this corrects, word for word. Leave out if there is none.'),
         sensitive: {
@@ -88,7 +89,7 @@ export async function aboutMemory(core: Core, scope: Scope, job: Job): Promise<s
   return [
     memoryRules,
     `${placesLine(places, job.agentId)}\nUse "${usualMemory(places).name}", unless the user names another or it is only about another.`,
-    ...(groups.length > 0 ? [`Memories are in these groups: ${groups.join(', ')}.`] : []),
+    `Memories are in these groups: ${groupsForModel(groups)}.`,
   ];
 }
 
@@ -146,7 +147,7 @@ export async function useMemory(run: Run, { name, input }: ModelToolCall): Promi
   // Some models give the memory's name again, which would sort nothing.
   const group = places.some((one) => same(one.name, String(given['group'] ?? '')))
     ? undefined
-    : groupName(given['group'], await memoryGroups(memory, scope));
+    : groupName(given['group'], await memoryGroups(memory, scope), before ?? placeIn(place));
   const item = await memory.save(scope, {
     text: wanted,
     // A correction stays where the memory it corrects is, for all who use that one.

@@ -1,4 +1,4 @@
-import type { Agent, Memories, MemoryItem, MemoryPlace } from '@netrobot/contracts';
+import type { Agent, Memories, MemoryItem, MemoryPlace, Profile } from '@netrobot/contracts';
 import { type ChangeEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
@@ -101,6 +101,54 @@ function Item({ item, places, act }: { item: MemoryItem; places: MemoryPlace[]; 
         </button>
       </div>
     </article>
+  );
+}
+
+/** The same as in the core. */
+const aboutYou = 'About you';
+
+/** The start of the shared memory: what the person wrote about themselves, and what was learned. */
+function AboutYou(props: { items: MemoryItem[]; places: MemoryPlace[]; act: Act }) {
+  const { items, places, act } = props;
+  const { value, problem, reload } = useLoaded<Profile>('/api/profile');
+  const [text, setText] = useState<string>();
+  const now = text ?? value?.about ?? '';
+  return (
+    <Fold open title={aboutYou} about={words.aboutYouInShared}>
+      {problem && <p className="notice">{problem}</p>}
+      {value && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act(async () => {
+              const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              await call('/api/profile', 'PUT', { about: now, timeZone });
+              await reload();
+              setText(undefined);
+            });
+          }}
+        >
+          <textarea
+            aria-label={aboutYou}
+            rows={3}
+            maxLength={1000}
+            placeholder={words.profileExamples.about}
+            value={now}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <button type="submit" disabled={now === value.about}>
+            {words.save}
+          </button>
+        </form>
+      )}
+      {items.length > 0 && (
+        <div className="items">
+          {items.map((item) => (
+            <Item key={item.id} item={item} places={places} act={act} />
+          ))}
+        </div>
+      )}
+    </Fold>
   );
 }
 
@@ -222,7 +270,9 @@ export function MemoryScreen({ agents, tab }: { agents: Agent[]; tab?: string | 
   const places = value?.places ?? [];
   const adding = tab === 'add';
   const place = places.find(({ id }) => id === tab) ?? places[0];
-  const items = (value?.items ?? []).filter((item) => memoryOf(item) === place?.id);
+  const inPlace = (value?.items ?? []).filter((item) => memoryOf(item) === place?.id);
+  const shared = place?.kind === 'shared';
+  const items = shared ? inPlace.filter(({ group }) => group !== aboutYou) : inPlace;
 
   return (
     <section>
@@ -273,18 +323,29 @@ export function MemoryScreen({ agents, tab }: { agents: Agent[]; tab?: string | 
           />
           {adding && <AddMemory act={act} />}
           {!adding && place && (
-            <About key={place.id} place={place} agents={agents} count={items.length} act={act} />
+            <About key={place.id} place={place} agents={agents} count={inPlace.length} act={act} />
           )}
-          {!adding && items.length === 0 && (
+          <datalist id="memory-groups">
+            {[...new Set([aboutYou, ...value.items.flatMap(({ group }) => group || [])])].map(
+              (name) => (
+                <option key={name} value={name} />
+              ),
+            )}
+          </datalist>
+          {!adding && shared && (
+            <AboutYou
+              items={inPlace.filter(({ group }) => group === aboutYou)}
+              places={places}
+              act={act}
+            />
+          )}
+          {!adding && inPlace.length === 0 && !shared && (
             <p className="empty">
               <Icon name="memory" /> {words.nothingRemembered}
             </p>
           )}
           {!adding && items.length > 0 && (
             <>
-              <datalist id="memory-groups">
-                {grouped(value.items).map(([name]) => name && <option key={name} value={name} />)}
-              </datalist>
               {grouped(items).map(([name, items]) => (
                 <Fold
                   key={name}

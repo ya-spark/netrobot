@@ -64,12 +64,35 @@ export function placesLine(places: MemoryPlace[], agentId: Id): string {
     .join('\n')}`;
 }
 
+/**
+ * The part of the shared memory that says who the person is and what they prefer. Agents that use
+ * that memory always know it, not only when it fits the question.
+ */
+export const aboutYou = 'About you';
+/** What a model calls it, as "you" would be the model itself. */
+export const aboutTheUser = 'About the user';
+const alsoAboutYou = ['about me', 'about user', 'user', 'personal', 'preferences'];
+
+export const isAboutYou = ({ layer, group }: Pick<MemoryItem, 'layer' | 'group'>): boolean =>
+  layer === 'user' && group === aboutYou;
+
+/** The groups as a model is told of them. */
+export const groupsForModel = (groups: string[]): string =>
+  [aboutTheUser, ...groups.filter((group) => group !== aboutYou)].join(', ');
+
 /** The name to keep a group under: one there already, if it differs only in small ways. */
-export function groupName(given: unknown, existing: string[]): string | undefined {
+export function groupName(
+  given: unknown,
+  existing: string[],
+  place?: Pick<MemoryItem, 'layer'>,
+): string | undefined {
   if (typeof given !== 'string') return undefined;
   const name = given.trim().replace(/\s+/g, ' ').slice(0, 40);
   if (name === '') return undefined;
-  const same = existing.find((group) => group.toLowerCase() === name.toLowerCase());
+  const lower = name.toLowerCase();
+  if ([aboutYou, aboutTheUser].some((one) => one.toLowerCase() === lower)) return aboutYou;
+  if (place?.layer === 'user' && alsoAboutYou.includes(lower)) return aboutYou;
+  const same = existing.find((group) => group.toLowerCase() === lower);
   return same ?? name[0]!.toUpperCase() + name.slice(1);
 }
 

@@ -140,7 +140,10 @@ export const words = {
   profileNote:
     'Who you are, and how your main assistant should be. Changes count from the next message.',
   aboutYou: 'About you',
-  aboutYouNote: 'All your agents are told this.',
+  aboutYouNote:
+    'This is also at the top of the Shared memory. Every agent that uses that memory follows it.',
+  aboutYouInShared:
+    'Who you are and what you prefer. Every agent that uses this memory always knows it, and adds to it as you chat.',
   yourAssistant: 'Your assistant',
   personality: 'Personality',
   rules: 'Rules',
