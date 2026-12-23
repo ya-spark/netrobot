@@ -114,6 +114,22 @@ export class Jobs {
     return (await this.options.runtime()).status(own, jobId);
   }
 
+  /** The jobs of a chat that are not finished, oldest first. */
+  async inChat(scope: Scope, chatId: Id): Promise<{ job: Job; status: JobStatus }[]> {
+    const { workspaceId } = this.person(scope);
+    const rows = await this.rows(workspaceId);
+    const runtime = await this.options.runtime();
+    const found: { job: Job; status: JobStatus }[] = [];
+    for (const row of rows.filter((item) => item.chatId === chatId)) {
+      const own = this.scopeOf(workspaceId, job(row));
+      const status = await runtime.status(own, row.id).catch(() => undefined);
+      if (status && status !== 'done' && status !== 'stopped') {
+        found.push({ job: job(row), status });
+      }
+    }
+    return found;
+  }
+
   /** "Try again", for a job that failed. It carries on from where it got to. */
   async retry(scope: Scope, jobId: Id): Promise<void> {
     const { workspaceId, job, own } = await this.find(scope, jobId);

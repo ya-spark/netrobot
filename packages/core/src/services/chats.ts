@@ -10,11 +10,13 @@ import {
 } from '@netrobot/contracts';
 import { sql, type SqlBool } from 'kysely';
 import type { Database } from '../data/database.js';
+import { getOption, setOption } from '../data/options.js';
 import type { Tables } from '../data/tables.js';
 import type { Scopes } from './scopes.js';
 import { hasWords } from './words.js';
 
 const pageSize = 100;
+const clearing = 'chats.clearAfterDays';
 
 /** The chats, as one plugin or the core itself sees them. */
 export class PluginChats implements Chats {
@@ -130,6 +132,51 @@ export class CoreChats extends PluginChats {
       .where((is) => is.and({ workspaceId, id }))
       .executeTakeFirst();
     if (numUpdatedRows === 0n) throw noChat();
+  }
+
+  async get(scope: Scope, id: Id): Promise<Chat | undefined> {
+    const { workspaceId } = this.scopes.check(scope);
+    return this.db
+      .selectFrom('chats')
+      .select(['id', 'agentId', 'title', 'updatedAt'])
+      .where((is) => is.and({ workspaceId, id }))
+      .executeTakeFirst();
+  }
+
+  /** Days to keep a chat that nobody writes in, or `null` to keep it until it is deleted. */
+  async clearAfter(scope: Scope): Promise<number | null> {
+    const { workspaceId } = this.scopes.check(scope);
+    return (await getOption<number>(this.db, workspaceId, clearing)) ?? null;
+  }
+
+  async setClearAfter(scope: Scope, days: number | null): Promise<void> {
+    const { workspaceId } = this.scopes.check(scope);
+    if (days !== null && !(Number.isInteger(days) && days >= 1)) {
+      throw new PluginFailure('invalid', 'Choose a whole number of days, 1 or more.');
+    }
+    await setOption(this.db, workspaceId, clearing, days);
+  }
+
+  /** Deletes the chats of those who asked for old ones to go. */
+  async clearOld(): Promise<void> {
+    const rows = await this.db
+      .selectFrom('options')
+      .select(['workspaceId', 'value'])
+      .where('name', '=', clearing)
+      .execute();
+    for (const { workspaceId, value } of rows) {
+      const days = JSON.parse(value) as number | null;
+      if (days === null) continue;
+      const before = new Date(Date.now() - days * 24 * 60 * 60_000).toISOString();
+      const old = await this.db
+        .selectFrom('chats')
+        .select('id')
+        .where('workspaceId', '=', workspaceId)
+        .where('updatedAt', '<', before)
+        .execute();
+      const scope = this.scopes.make({ workspaceId });
+      for (const { id } of old) await this.delete(scope, id);
+    }
   }
 
   async delete(scope: Scope, chatId: Id): Promise<void> {

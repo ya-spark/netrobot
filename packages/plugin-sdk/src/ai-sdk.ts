@@ -10,6 +10,7 @@ import {
   type LanguageModel,
   type ModelMessage as AiMessage,
   RetryError,
+  UnsupportedFunctionalityError,
   streamText,
   tool,
   type ToolSet,
@@ -46,6 +47,8 @@ export interface Provider {
    * The provider's name in the AI SDK, if its notes on a tool call must be sent back with it.
    */
   keep?: string;
+  /** True for the kinds of file it can read, apart from text. All, if not given. */
+  reads?(type: string): boolean;
   /** What to say when there is no answer at all. */
   unreachable?(scope: Scope): Promise<string>;
 }
@@ -88,7 +91,7 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
         ]);
         const result = streamText({
           model: connected.model,
-          messages: await toAi(core, scope, messages, names.safe),
+          messages: await toAi(core, scope, messages, names.safe, provider),
           allowSystemInMessages: true,
           ...(tools.length > 0 && { tools: toTools(tools, names.safe) }),
           ...(limit !== undefined && { maxOutputTokens: limit }),
@@ -205,6 +208,7 @@ async function toAi(
   scope: Scope,
   messages: ModelMessage[],
   safe: (name: string) => string,
+  provider: Provider,
 ): Promise<AiMessage[]> {
   const asked = new Map<string, string>();
   const out: AiMessage[] = [];
@@ -247,20 +251,24 @@ async function toAi(
       out.push({ role, content: text });
     } else {
       const content: Exclude<UserContent, string> = [{ type: 'text', text }];
-      for (const id of files) content.push(await filePart(core, scope, id));
+      for (const id of files) content.push(await filePart(core, scope, id, provider));
       out.push({ role, content });
     }
   }
   return out;
 }
 
-async function filePart(core: Core, scope: Scope, id: string) {
+async function filePart(core: Core, scope: Scope, id: string, { name, reads }: Provider) {
   const info = await core.files.info(scope, id);
   if (!info) throw new PluginFailure('not_found', 'An attached file no longer exists.');
+  const plainText = /^text\/|^application\/(json|xml)\b/.test(info.type);
+  if (!plainText && reads && !reads(info.type)) {
+    throw new PluginFailure('invalid', `${name} cannot read this kind of file.`);
+  }
   const chunks = await Array.fromAsync(core.files.read(scope, id));
   const data = Buffer.concat(chunks);
   // Plain text goes in as text, which every provider can read.
-  return /^text\/|^application\/(json|xml)\b/.test(info.type)
+  return plainText
     ? { type: 'text' as const, text: `File "${info.name}":\n${data.toString('utf8')}` }
     : { type: 'file' as const, data, mediaType: info.type, filename: info.name };
 }
@@ -293,6 +301,9 @@ export function providerFailure(
 ): PluginFailure {
   if (error instanceof PluginFailure) return error;
   const cause = RetryError.isInstance(error) ? error.lastError : error;
+  if (UnsupportedFunctionalityError.isInstance(cause)) {
+    return new PluginFailure('invalid', `${name} cannot read this kind of file.`, { cause: error });
+  }
   const call = APICallError.isInstance(cause) ? cause : undefined;
   const status = call?.statusCode ?? (cause instanceof HttpFailure ? cause.status : undefined);
   const body = call?.responseBody ?? (cause instanceof HttpFailure ? cause.body : '');
@@ -323,5 +334,10 @@ export function providerFailure(
   if (/overloaded|rate.?limit/i.test(said)) {
     return fail('unavailable', `${name} is busy. Try again in a minute.`);
   }
+  // Only a fault on the way there means it could not be reached.
+  const lost =
+    call !== undefined ||
+    /fetch failed|terminated|ECONN|ENOTFOUND|timed? ?out|aborted|network|socket/i.test(said);
+  if (!lost) return fail('failed', `${name} could not handle this request.`);
   return fail('unavailable', unreachable ?? `Could not reach ${name}. Check your connection.`);
 }

@@ -11,6 +11,7 @@ import {
   withRecovery,
 } from '@netrobot/core';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { api, owner } from './api.js';
 import { recoveryPage } from './recovery.js';
 
 const { version } = JSON.parse(
@@ -30,6 +31,16 @@ export function createServer({
   const server = Fastify();
   server.get('/api/status', (): ServerStatus => ({ name: 'NetroBot', version }));
   server.register(fastifyStatic, { root: webRoot });
+  server.addHook('onSend', async (_request, reply) => {
+    // Nothing loads from, or runs from, anywhere but NetroBot itself.
+    if (!reply.hasHeader('content-security-policy')) {
+      reply.header(
+        'content-security-policy',
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      );
+    }
+    reply.header('x-content-type-options', 'nosniff');
+  });
   return server;
 }
 
@@ -56,6 +67,10 @@ async function findPlugins({ data, bundled = originals }: Pick<StartOptions, 'da
 async function startCore(options: StartOptions): Promise<NetroBot> {
   const { folder, packages, bad } = await findPlugins(options);
   const core = await NetroBot.start({ folder, packages });
+  // The first agent is made once. NetroBot still starts if that cannot be done.
+  await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {
+    core.log('warn', 'core', 'Could not make the first agent', { reason: String(error) });
+  });
   for (const item of bad) {
     core.log('error', 'core', `The plugin in ${item.folder} cannot be used`, item.problems);
   }
@@ -82,6 +97,7 @@ export async function startServer(options: StartOptions = {}): Promise<{
   const { port = 4310, webRoot } = options;
   let core = await startCore(options);
   const server = createServer(webRoot === undefined ? {} : { webRoot });
+  api(server, () => core, version);
   recoveryPage(server, {
     core: () => core,
     restart: async () => {

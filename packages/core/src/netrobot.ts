@@ -11,6 +11,7 @@ import {
   type Manifest,
   type Plugin,
   PluginFailure,
+  type PluginForm,
   type PluginType,
   type Scope,
   type Tools,
@@ -55,6 +56,8 @@ export class NetroBot {
   readonly gate: Gate;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
+  /** The files the user adds. */
+  readonly files: PluginFiles;
   readonly events: EventHub;
   readonly settings: Settings;
   readonly scopes: Scopes;
@@ -84,6 +87,7 @@ export class NetroBot {
       pause,
       safety: () => this.plugins.use('safety'),
     });
+    this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
     this.jobs = new Jobs({
       db,
       scopes,
@@ -152,6 +156,7 @@ export class NetroBot {
   private async tidy(): Promise<void> {
     try {
       await this.activity.clearOld();
+      await this.chats.clearOld();
       await this.gate.forget(new Date(Date.now() - keepCalls).toISOString());
     } catch (error) {
       this.log('error', 'core', 'Could not clear old entries', {
@@ -185,6 +190,43 @@ export class NetroBot {
     const agent = await agents.create(scope, { templateId: template.templateId });
     await setOption(this.db, workspaceId, 'firstAgent', agent.id);
     return agent;
+  }
+
+  isPaused(scope: Scope): boolean {
+    return this.pause.isOn(this.scopes.check(scope).workspaceId);
+  }
+
+  /** Every plugin in use, with what the settings screen needs. Secrets are never given back. */
+  async pluginForms(scope: Scope): Promise<PluginForm[]> {
+    this.scopes.check(scope);
+    const forms: PluginForm[] = [];
+    for (const status of this.status()) {
+      const manifest = this.manifest(status.id);
+      const { name, description, settings } = manifest;
+      forms.push({
+        ...status,
+        name,
+        description,
+        ...(settings && {
+          settings: { schema: settings, ...(await this.settings.form(scope, manifest)) },
+        }),
+      });
+    }
+    return forms;
+  }
+
+  /** Only for a person. A plugin has no way to reach this. */
+  async saveSettings(scope: Scope, pluginId: string, values: { [name: string]: Json }) {
+    if (this.scopes.check(scope).userId === undefined) {
+      throw new PluginFailure('not_allowed', 'A person must change settings.');
+    }
+    await this.settings.save(scope, this.manifest(pluginId), values);
+  }
+
+  private manifest(pluginId: string): Manifest {
+    const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
+    if (!found) throw new PluginFailure('not_found', 'That plugin does not exist.');
+    return found.manifest;
   }
 
   private services(manifest: Manifest, dataSet: string): Services {
