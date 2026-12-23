@@ -54,6 +54,7 @@ import { Library } from './services/library.js';
 import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
 import { Scopes } from './services/scopes.js';
+import { Starters } from './services/starters.js';
 import { Settings } from './services/settings.js';
 import { type Session, Sessions } from './services/sessions.js';
 import { PluginStore } from './services/store.js';
@@ -94,6 +95,7 @@ export class NetroBot {
   readonly profile: ProfileService;
   readonly intro: Intro;
   readonly tips: Tips;
+  private readonly starters: Starters;
   private clock: NodeJS.Timeout | undefined;
   private listening: NodeJS.Timeout | undefined;
   readonly skills: Skills;
@@ -193,6 +195,12 @@ export class NetroBot {
       costs: () => this.costs,
       rules: () => this.rules,
       profile: this.profile,
+    });
+    this.starters = new Starters({
+      db,
+      plugins: () => this.plugins,
+      scheduler: this.scheduler,
+      main: this.main,
     });
     this.changes = new Changes({
       db,
@@ -456,7 +464,7 @@ export class NetroBot {
    * Gives every agent that has no AI model one from the plugin the owner chose. Asking for the
    * list of models also shows that the key works.
    */
-  async finishSetup(scope: Scope, pluginId: string): Promise<string> {
+  async finishSetup(scope: Scope, pluginId: string, timeZone?: string): Promise<string> {
     const { workspaceId } = this.scopes.check(scope);
     const models = await (await this.plugins.use('models', pluginId)).list(scope);
     const chosen =
@@ -471,12 +479,25 @@ export class NetroBot {
       }
     }
     await setOption(this.db, workspaceId, 'setup', true);
+    await this.starterSkills(scope, timeZone);
     const main = await this.main.id(workspaceId);
     if (main && (await this.chats.list(scope, main)).items.length === 0) {
       await this.intro.start(scope);
       await this.tips.begin(scope);
     }
     return chosen.id;
+  }
+
+  /** Gives the user the skills to start with, once. NetroBot works without them. */
+  async starterSkills(scope: Scope, timeZone?: string): Promise<void> {
+    this.scopes.check(scope);
+    try {
+      if (await this.needsSetup(scope)) return;
+      const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+      await this.starters.add(scope, zone);
+    } catch (error) {
+      this.log('warn', 'core', 'Could not add the starter skills', { reason: String(error) });
+    }
   }
 
   status(): PluginStatus[] {

@@ -55,6 +55,9 @@ afterEach(async () => {
 
 const zone = 'Europe/Paris';
 const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+/** Without the one that comes with NetroBot. */
+const schedules = async () =>
+  (await netrobot.scheduler.list(person())).filter(({ rule }) => rule.name !== 'Daily news');
 const agents = () => netrobot.plugins.use('agents');
 const answer = (step: number, text: string | null) =>
   netrobot.intro.answer(person(), step, text, zone);
@@ -86,7 +89,7 @@ test('the first chat fills in the profile, which the main assistant then follows
     rules: 'Never do this without asking me first: write to customers',
     checkIn: '07:00',
   });
-  const [schedule] = await netrobot.scheduler.list(person());
+  const [schedule] = await schedules();
   expect(schedule!.rule).toMatchObject({
     on: { cron: '0 7 * * *', timeZone: zone },
     start: { agentId },
@@ -138,7 +141,7 @@ test('questions can be skipped, one or all, and nothing is saved', async () => {
     rules: '',
     checkIn: null,
   });
-  expect(await netrobot.scheduler.list(person())).toEqual([]);
+  expect(await schedules()).toEqual([]);
 });
 
 test('a first chat that was deleted can be started again', async () => {
@@ -153,9 +156,9 @@ test('a first chat that was deleted can be started again', async () => {
 test('the morning summary is one schedule, turned on, moved and off', async () => {
   const set = (checkIn: string | null) => netrobot.profile.save(person(), { checkIn }, zone);
   await set(null);
-  expect(await netrobot.scheduler.list(person())).toEqual([]);
+  expect(await schedules()).toEqual([]);
   await set('08:30');
-  const [{ rule }] = (await netrobot.scheduler.list(person())) as [{ rule: { id: string } }];
+  const [{ rule }] = (await schedules()) as [{ rule: { id: string } }];
   // Only on weekdays, as chosen on the Schedules screen.
   await netrobot.scheduler.save(person(), {
     ...(rule as Parameters<typeof netrobot.scheduler.save>[1]),
@@ -163,7 +166,7 @@ test('the morning summary is one schedule, turned on, moved and off', async () =
   });
   await set('09:00');
   await set(null);
-  const all = await netrobot.scheduler.list(person());
+  const all = await schedules();
   expect(all).toHaveLength(1);
   expect(all[0]!.rule).toMatchObject({ paused: true, on: { cron: '0 9 * * 1-5' } });
   expect((await netrobot.profile.get(person())).checkIn).toBeNull();
@@ -182,7 +185,8 @@ test('tips come now and then, once each, and only for what is not used', async (
   try {
     const at = (days: number) => vi.setSystemTime(Date.now() + days * 24 * 60 * 60_000);
     const tip = async () => (await netrobot.tips.get(person()))?.id;
-    await netrobot.tips.begin(person());
+    // With the starter skills and the schedule that is switched off, which are not used yet.
+    await netrobot.finishSetup(person(), 'ollama');
     expect(await tip()).toBeUndefined();
     at(1.1);
     expect(await tip()).toBe('gmail');

@@ -31,7 +31,7 @@ export async function readPage(
   { allowed, characters = 20_000 }: { allowed?: (ip: string) => boolean; characters?: number } = {},
 ): Promise<{ url: string; text: string }> {
   const { url, type, body } = await fetchPublic(address, allowed && { allowed });
-  if (!/^(text\/|application\/(json|xhtml|xml))/.test(type)) {
+  if (!/^(text\/|application\/(json|xhtml|xml|rss\+xml|atom\+xml))/.test(type)) {
     throw new Error('That is not a page of text.');
   }
   const read = body.toString('utf8');

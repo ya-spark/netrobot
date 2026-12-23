@@ -9,6 +9,7 @@ import type { Costs } from './costs.js';
 import type { ProfileService } from './profile.js';
 import type { Rules } from './rules.js';
 import type { Scopes } from './scopes.js';
+import { starters } from './starters.js';
 
 const option = 'tips';
 const day = 24 * 60 * 60_000;
@@ -52,13 +53,14 @@ export class Tips {
     },
     {
       id: 'schedules',
-      text: 'Work can start by itself, such as a job search every Monday morning.',
-      label: 'Make a schedule',
+      text: 'Work can start by itself, such as the news every morning or a job search every Monday.',
+      label: 'See schedules',
       to: 'schedules',
       used: async (scope) => {
         const own = await this.options.profile.checkIn(scope);
         const rules = await (await this.options.plugins().use('automation')).list(scope);
-        return rules.some(({ id }) => id !== own?.id);
+        // One that comes switched off is not used yet.
+        return rules.some(({ id, paused }) => !paused && id !== own?.id);
       },
     },
     {
@@ -79,11 +81,13 @@ export class Tips {
     },
     {
       id: 'skills',
-      text: 'A skill teaches your agents how you want a job done, in plain words.',
-      label: 'Add a skill',
+      text: 'A skill tells an agent how to do a job, in plain words. You have some to start with, such as a resume writer, and can write your own.',
+      label: 'See skills',
       to: 'skills',
       used: async (scope) =>
-        (await (await this.options.plugins().use('agents')).skills(scope)).length > 0,
+        (await (await this.options.plugins().use('agents')).skills(scope)).some(
+          ({ name }) => !starters.some((starter) => starter.name === name),
+        ),
     },
     {
       id: 'backups',
