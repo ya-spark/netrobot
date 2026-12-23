@@ -1,6 +1,30 @@
 # Install NetroBot
 
-Ready-made downloads appear on the [releases page](https://github.com/ya-spark/netrobot/releases) once the first version is released. Until then, run it from the code, as the [README](../README.md) says.
+There are no ready-made downloads yet, because the first version is not released. Until then, run NetroBot from the code, with or without Docker.
+
+## Run without Docker
+
+This works on Windows, Mac and Linux.
+
+1. Install [Node.js](https://nodejs.org) 24 or later, and [Git](https://git-scm.com).
+2. In a terminal (on Windows, PowerShell), run:
+
+   ```
+   git clone https://github.com/ya-spark/netrobot.git
+   cd netrobot
+   npm start
+   ```
+
+   The first start installs what it needs and builds NetroBot.
+
+3. Open the address it shows, normally http://127.0.0.1:4310.
+4. Sign in with the password `netrobot`, and choose your own.
+
+Leave the terminal open while you use NetroBot, and press Ctrl+C to stop it. To start it again, run `npm start` in the `netrobot` folder. To get newer code, stop NetroBot and run `git pull`, `npm ci` and `npm start`.
+
+To use another port, run `npm start -- --port 5000`.
+
+The next two sections work only once the first version is released.
 
 ## Windows and Mac
 
