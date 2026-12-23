@@ -2,6 +2,7 @@ import type { Agent, Skill } from './agents.js';
 import type { Rule } from './automation.js';
 import type { Id, Json, Page, Scope, Time } from './basics.js';
 import type { EventName, PluginType } from './manifest.js';
+import type { MemoryPlace } from './memory.js';
 import type { Interfaces, PluginState } from './plugin.js';
 import type { JobStatus, Step } from './runtime.js';
 import type { Action, Permission } from './safety.js';
@@ -24,6 +25,8 @@ export interface Core {
    * made this way are counted by the core, which stops them at the monthly cap.
    */
   use<T extends PluginType>(type: T, pluginId?: string, signInId?: Id): Promise<Interfaces[T]>;
+  /** The memories of the agent that a scope is for. */
+  memories(scope: Scope): Promise<MemoryPlace[]>;
   readonly events: EventBus;
   /**
    * Asks the safety plugin, then runs the action or refuses it. The core already does this

@@ -1,8 +1,9 @@
-import type { Memories, MemoryItem } from '@netrobot/contracts';
+import type { Agent, Memories, MemoryItem, MemoryPlace } from '@netrobot/contracts';
 import { type ChangeEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
 import { Icon } from './Icon.js';
+import { Tabs } from './Tabs.js';
 import { words } from './words.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
@@ -13,9 +14,13 @@ function grouped(items: MemoryItem[]): [string, MemoryItem[]][] {
   return [...groups].sort(([a], [b]) => (a && b ? a.localeCompare(b) : a ? -1 : 1));
 }
 
-function Item({ item, act }: { item: MemoryItem; act: Act }) {
+/** The same as in the core: what is shared has no owner of its own. */
+const memoryOf = ({ layer, ownerId }: MemoryItem) => (layer === 'user' ? 'shared' : ownerId);
+
+function Item({ item, places, act }: { item: MemoryItem; places: MemoryPlace[]; act: Act }) {
   const [text, setText] = useState<string>();
   const [group, setGroup] = useState('');
+  const [memoryId, setMemoryId] = useState('');
   const chat = item.source.type === 'chat' ? item.source.id : undefined;
   return (
     <article className="item">
@@ -33,6 +38,16 @@ function Item({ item, act }: { item: MemoryItem; act: Act }) {
                 value={group}
                 onChange={(event) => setGroup(event.target.value)}
               />
+            </label>
+            <label>
+              {words.inMemory}
+              <select value={memoryId} onChange={(event) => setMemoryId(event.target.value)}>
+                {places.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
             </label>
           </>
         )}
@@ -52,6 +67,7 @@ function Item({ item, act }: { item: MemoryItem; act: Act }) {
             onClick={() => {
               setText(item.text);
               setGroup(item.group ?? '');
+              setMemoryId(memoryOf(item));
             }}
           >
             {words.edit}
@@ -64,7 +80,7 @@ function Item({ item, act }: { item: MemoryItem; act: Act }) {
               disabled={text.trim() === ''}
               onClick={() =>
                 void act(async () => {
-                  await call(`/api/memories/${item.id}`, 'PATCH', { text, group });
+                  await call(`/api/memories/${item.id}`, 'PATCH', { text, group, memoryId });
                   setText(undefined);
                 })
               }
@@ -88,7 +104,95 @@ function Item({ item, act }: { item: MemoryItem; act: Act }) {
   );
 }
 
-export function MemoryScreen() {
+function AddMemory({ act }: { act: Act }) {
+  const [name, setName] = useState('');
+  return (
+    <form
+      className="card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void act(async () => {
+          const { id } = await call<{ id: string }>('/api/memories/places', 'POST', { name });
+          location.hash = `#/memory/${id}`;
+        });
+      }}
+    >
+      <p className="quiet">{words.addMemoryNote}</p>
+      <label>
+        {words.memoryName}
+        <input
+          required
+          maxLength={60}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </label>
+      <button type="submit">{words.addMemory}</button>
+    </form>
+  );
+}
+
+/** Who uses a memory, and for one the person added, its name and a way to delete it. */
+function About(props: { place: MemoryPlace; agents: Agent[]; count: number; act: Act }) {
+  const { place, agents, count, act } = props;
+  const [name, setName] = useState<string>();
+  const path = `/api/memories/places/${place.id}`;
+  const users = agents.filter(({ id }) => place.agentIds.includes(id));
+  return (
+    <div className="about-memory">
+      <p className="quiet">
+        {users.length > 0 ? words.usedBy(users.map((agent) => agent.name)) : words.usedByNone}
+      </p>
+      {place.kind === 'named' && name === undefined && (
+        <>
+          <button type="button" onClick={() => setName(place.name)}>
+            {words.rename}
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (!confirm(words.confirmDeleteMemory(place.name, count))) return;
+              void act(async () => {
+                await call(path, 'DELETE');
+                location.hash = '#/memory';
+              });
+            }}
+          >
+            {words.deleteMemory}
+          </button>
+        </>
+      )}
+      {name !== undefined && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act(async () => {
+              await call(path, 'PATCH', { name });
+              setName(undefined);
+            });
+          }}
+        >
+          <input
+            required
+            maxLength={60}
+            aria-label={words.memoryName}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <button type="submit" className="primary">
+            {words.save}
+          </button>
+          <button type="button" onClick={() => setName(undefined)}>
+            {words.cancel}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function MemoryScreen({ agents, tab }: { agents: Agent[]; tab?: string | undefined }) {
   const { value, problem, reload } = useLoaded<Memories>('/api/memories', 5000);
   const [failed, setFailed] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -114,6 +218,11 @@ export function MemoryScreen() {
       setDone(words.imported(moved));
     });
   }
+
+  const places = value?.places ?? [];
+  const adding = tab === 'add';
+  const place = places.find(({ id }) => id === tab) ?? places[0];
+  const items = (value?.items ?? []).filter((item) => memoryOf(item) === place?.id);
 
   return (
     <section>
@@ -154,17 +263,29 @@ export function MemoryScreen() {
             </article>
           ))}
           <h2>{words.remembered}</h2>
-          {value.items.length === 0 && (
+          <Tabs
+            screen="memory"
+            tabs={[
+              ...places.map(({ id, name }): [string, string] => [id, name]),
+              ['add', words.addMemory],
+            ]}
+            now={adding ? 'add' : (place?.id ?? '')}
+          />
+          {adding && <AddMemory act={act} />}
+          {!adding && place && (
+            <About key={place.id} place={place} agents={agents} count={items.length} act={act} />
+          )}
+          {!adding && items.length === 0 && (
             <p className="empty">
               <Icon name="memory" /> {words.nothingRemembered}
             </p>
           )}
-          {value.items.length > 0 && (
+          {!adding && items.length > 0 && (
             <>
               <datalist id="memory-groups">
                 {grouped(value.items).map(([name]) => name && <option key={name} value={name} />)}
               </datalist>
-              {grouped(value.items).map(([name, items]) => (
+              {grouped(items).map(([name, items]) => (
                 <Fold
                   key={name}
                   open
@@ -173,7 +294,7 @@ export function MemoryScreen() {
                 >
                   <div className="items">
                     {items.map((item) => (
-                      <Item key={item.id} item={item} act={act} />
+                      <Item key={item.id} item={item} places={places} act={act} />
                     ))}
                   </div>
                 </Fold>

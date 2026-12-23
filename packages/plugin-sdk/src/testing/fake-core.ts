@@ -179,6 +179,15 @@ export function fakeCore(options: FakeCoreOptions = {}): FakeCore {
       return crossing(type as PluginType, plugin) as never;
     },
 
+    async memories(scope) {
+      const { agentId } = check(scope);
+      if (agentId === undefined) return [];
+      return [
+        { id: agentId, name: 'Own', kind: 'agent', agentIds: [agentId] },
+        { id: 'shared', name: 'Shared', kind: 'shared', agentIds: [agentId] },
+      ];
+    },
+
     events: {
       async emit(scope, name, data) {
         check(scope);

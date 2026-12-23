@@ -2,7 +2,7 @@
 import type { Agent } from './agents.js';
 import type { Rule } from './automation.js';
 import type { Id, Json } from './basics.js';
-import type { MemoryItem, MemorySuggestion } from './memory.js';
+import type { MemoryItem, MemoryPlace, MemorySuggestion } from './memory.js';
 import type { Message } from './core.js';
 import type { PluginType } from './manifest.js';
 import type { ModelInfo, Price } from './models.js';
@@ -83,6 +83,7 @@ export interface SignInState {
 }
 
 export interface Memories {
+  places: MemoryPlace[];
   items: MemoryItem[];
   waiting: MemorySuggestion[];
   /** Whether useful things are saved without being asked. */

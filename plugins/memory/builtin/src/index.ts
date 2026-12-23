@@ -6,6 +6,7 @@ import {
   type Json,
   type Memory,
   type MemoryItem,
+  memoryOf,
   PluginFailure,
   type Scope,
 } from '@netrobot/plugin-sdk';
@@ -45,14 +46,16 @@ function memory(core: Core): Memory {
      * Those that share words with the question come first. While there is room, the others
      * follow, newest first, because "my usual drink" shares no word with "likes green tea".
      */
-    async recall(scope, about, limit) {
+    async recall(scope, about, limit, from) {
       const all = await Array.fromAsync(each(scope));
       const corrected = new Set(all.map(({ corrects }) => corrects));
       const wanted = words(about);
       return all
         .filter(({ id }) => !corrected.has(id))
-        .filter(
-          (item) => item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
+        .filter((item) =>
+          from
+            ? from.includes(memoryOf(item))
+            : item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
         )
         .map((item) => ({ item, score: words(item.text).intersection(wanted).size }))
         .sort((a, b) => b.score - a.score || b.item.savedAt.localeCompare(a.item.savedAt))

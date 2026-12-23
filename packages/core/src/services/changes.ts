@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   type Change,
   type Id,
+  ownMemory,
   type PendingChange,
   PluginFailure,
   type Scope,
@@ -12,11 +13,13 @@ import type { Database } from '../data/database.js';
 import type { Plugins } from '../plugins.js';
 import type { Jobs } from './jobs.js';
 import type { Library } from './library.js';
+import type { Memories } from './memories.js';
 import type { Rules } from './rules.js';
 import type { Scheduler } from './scheduler.js';
 import type { Scopes } from './scopes.js';
 
 export interface ChangesOptions {
+  memories: Memories;
   db: Database;
   scopes: Scopes;
   activity: ActivityLog;
@@ -175,6 +178,7 @@ export class Changes {
         return;
       }
       case 'agent.delete':
+        await this.options.memories.keepOf(owner, change.agentId);
         return (await agents()).delete(owner, change.agentId);
       case 'plugin.add': {
         const library = this.options.library();
@@ -226,7 +230,16 @@ export class Changes {
         return `Delete the rule: ${rule.text}`;
       }
       case 'agent.save': {
-        const { id, name, role, instructions, gatewayIds = [], skillIds = [] } = change.agent;
+        const {
+          id,
+          name,
+          role,
+          instructions,
+          gatewayIds = [],
+          skillIds = [],
+          memoryIds,
+        } = change.agent;
+        const memories = await this.options.memories.list(owner);
         const gateways = await (await this.options.plugins().use('gateways')).list(owner);
         const skills = await (await this.options.plugins().use('agents')).skills(owner);
         const names = (ids: Id[], all: { id: Id; name: string }[]) =>
@@ -236,6 +249,9 @@ export class Changes {
           `${id === undefined ? 'Create' : 'Change'} the agent "${name}"${role ? ` (${role})` : ''}.`,
           `It can reach: ${names(gatewayIds, gateways)}.`,
           ...(skillIds.length > 0 ? [`Skills: ${names(skillIds, skills)}.`] : []),
+          ...(memoryIds
+            ? [`Memories: ${names(memoryIds, [...memories, { id: ownMemory, name: 'its own' }])}.`]
+            : []),
           `Its instructions:\n${instructions}`,
         ].join('\n');
       }
