@@ -24,6 +24,7 @@ import {
   type Sharing as Sharing_,
   toFailure,
 } from '@netrobot/contracts';
+import rateLimit from '@fastify/rate-limit';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { libraryRoutes } from './libraries.js';
@@ -85,6 +86,8 @@ export function api(
   const me = (): Scope => core().scopes.make(owner);
 
   server.register(async (routes) => {
+    // Only for the routes that ask for it.
+    await routes.register(rateLimit, { global: false });
     routes.addHook('onRequest', async (request, reply) => {
       if (!isLocal(request) && !isShared(request)) {
         return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
@@ -329,7 +332,7 @@ export function api(
     }));
 
     const gateways = () => core().plugins.use('gateways');
-    routes.get('/api/gateways', async () => (await gateways()).list(me()));
+    routes.get('/api/gateways', () => core().gateways.list(me()));
     type Entry = { pluginId: string; signInId?: string; keys?: Record<string, string> };
     routes.put<{ Body: { id?: string; name: string; tools: Entry[] } }>(
       '/api/gateways',
@@ -362,11 +365,14 @@ export function api(
               : signInId;
           kept.push({ pluginId, ...(account !== undefined && { signInId: account }) });
         }
-        return (await gateways()).save(me(), { ...(id && { id }), name, tools: kept });
+        const saved = await (await gateways()).save(me(), { ...(id && { id }), name, tools: kept });
+        await core().connections.tidy(me());
+        return saved;
       },
     );
     routes.delete<Params>('/api/gateways/:id', async (request) => {
-      await (await gateways()).delete(me(), request.params.id);
+      await core().gateways.delete(me(), request.params.id);
+      await core().connections.tidy(me());
       return {};
     });
 
@@ -406,14 +412,19 @@ export function api(
         return {};
       },
     );
-    routes.post<Params>('/api/servers/:id/sign-in', async (request) => {
+    type InGateway = Params & { Querystring: { gatewayId?: string } };
+    // Each one waits in memory for the provider's answer.
+    const fewSignIns = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+    routes.post<InGateway>('/api/servers/:id/sign-in', fewSignIns, async (request) => {
       // Providers send people back to this computer only, not to an address on the home network.
       onThisComputer(request);
       const back = `http://${request.headers.host}/api/oauth/callback`;
-      return { url: await core().connections.authorize(me(), request.params.id, back) };
+      const { id } = request.params;
+      const { gatewayId } = request.query;
+      return { url: await core().connections.authorize(me(), id, back, gatewayId) };
     });
-    routes.post<Params>('/api/servers/:id/disconnect', async (request) => {
-      await core().connections.disconnect(me(), request.params.id);
+    routes.post<InGateway>('/api/servers/:id/disconnect', async (request) => {
+      await core().connections.disconnect(me(), request.params.id, request.query.gatewayId);
       return {};
     });
     /**
@@ -425,7 +436,7 @@ export function api(
       async (request, reply) => {
         const { state = '', code } = request.query;
         // Without a code, the person said no.
-        if (!code) return reply.redirect('/#/plugins/sign-in-refused');
+        if (!code) return reply.redirect('/#/gateways/sign-in-refused');
         try {
           await core().connections.finish(state, code);
         } catch (error) {
@@ -433,9 +444,9 @@ export function api(
           core().log('warn', 'server', 'A sign-in did not finish', { reason: message });
           // The app has the words, so that a link cannot put its own on the screen.
           const outcome = why === 'unavailable' ? 'unreachable' : 'failed';
-          return reply.redirect(`/#/plugins/sign-in-${outcome}`);
+          return reply.redirect(`/#/gateways/sign-in-${outcome}`);
         }
-        return reply.redirect('/#/plugins');
+        return reply.redirect('/#/gateways');
       },
     );
 

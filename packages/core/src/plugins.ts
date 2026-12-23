@@ -283,6 +283,10 @@ export class Plugins {
   private async reach<T extends PluginType>(loaded: Loaded, signInId?: Id): Promise<Interfaces[T]> {
     const { type } = loaded.package.manifest;
     if (type !== 'tools') return this.slot(loaded.slot).calls(type) as unknown as Interfaces[T];
+    const { name, signIn } = loaded.package.manifest;
+    if (signInId === undefined && loaded.package.bundled && signIn && 'oauth' in signIn) {
+      throw new PluginFailure('unavailable', `${name} is not connected.`, { retry: false });
+    }
     const copy = this.copy(loaded, signInId);
     if (!this.stopping && copy.state === 'installed') await copy.start();
     return copy.calls as unknown as Interfaces[T];
