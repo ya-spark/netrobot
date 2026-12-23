@@ -67,7 +67,17 @@ export function claude(request: typeof fetch = (...args) => fetch(...args)) {
             fetch: request,
           });
           // The API wants a limit. Every current model allows this one.
-          return { model: provider(model), maxTokens: 32_000 };
+          return {
+            model: provider(model),
+            maxTokens: 32_000,
+            // These think anyway, and keep it to themselves unless asked. Older ones would only
+            // begin to think, and cost more.
+            ...(/^claude-[a-z]+-[5-9]/.test(model) && {
+              showThinking: {
+                anthropic: { thinking: { type: 'adaptive', display: 'summarized' } },
+              },
+            }),
+          };
         },
       });
     },

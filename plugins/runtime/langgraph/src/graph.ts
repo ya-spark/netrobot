@@ -57,7 +57,7 @@ export function graph(run: Run, checkpointer: BaseCheckpointSaver) {
       if (answer !== 'deny') throw error;
       result = denied;
     }
-    tell({ type: 'tool', action: request.name, reason: '', result });
+    tell({ type: 'tool', id: request.id, action: request.name, reason: '', result });
     const message: ModelMessage = {
       role: 'tool',
       text: JSON.stringify(result),

@@ -32,6 +32,7 @@ import type { PluginPackage } from './packages.js';
 import { Recovery } from './recovery.js';
 import { Replacer } from './replacer.js';
 import { Plugins, type PluginStatus, type Services } from './plugins.js';
+import { ChatFiles } from './services/chat-files.js';
 import { CoreChats, PluginChats } from './services/chats.js';
 import { Connections } from './services/connections.js';
 import { Intro } from './services/intro.js';
@@ -63,6 +64,7 @@ import { Starters } from './services/starters.js';
 import { Settings } from './services/settings.js';
 import { type Session, Sessions } from './services/sessions.js';
 import { PluginStore } from './services/store.js';
+import { Trails } from './services/trails.js';
 import type { Limits } from './supervisor.js';
 
 const day = 24 * 60 * 60_000;
@@ -112,6 +114,10 @@ export class NetroBot {
   readonly jobs: Jobs;
   /** The files the user adds. */
   readonly files: PluginFiles;
+  /** The files that agents write in chats. */
+  readonly chatFiles: ChatFiles;
+  /** What each job did on the way to its answer. */
+  readonly trails: Trails;
   /** Libraries of documents, and the tools for them. */
   readonly documents: Documents;
   readonly events: EventHub;
@@ -132,7 +138,16 @@ export class NetroBot {
   ) {
     this.scopes = new Scopes();
     const { scopes } = this;
-    this.chats = new CoreChats(db, scopes);
+    this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
+    this.chatFiles = new ChatFiles({ db, scopes, files: this.files, activity });
+    this.trails = new Trails({
+      db,
+      log,
+      runtime: () => this.plugins.use('runtime'),
+      clean: (text) => secrets.redactor.clean(text),
+      fileOf: (workspaceId, callId) => this.chatFiles.byCall(workspaceId, callId),
+    });
+    this.chats = new CoreChats(db, scopes, (scope, chatId) => this.chatFiles.forget(scope, chatId));
     this.events = new EventHub(scopes, log);
     this.settings = new Settings(db, scopes, secrets);
     this.gate = new Gate({
@@ -147,7 +162,6 @@ export class NetroBot {
     });
     this.costs = new Costs(db, scopes);
     this.sessions = new Sessions(db);
-    this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
     this.jobs = new Jobs({
       db,
       scopes,
@@ -155,6 +169,7 @@ export class NetroBot {
       events: this.events,
       pause,
       log,
+      trails: this.trails,
       goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
       runtime: () => this.plugins.use('runtime'),
     });
@@ -424,6 +439,7 @@ export class NetroBot {
     await this.scheduler.stop();
     await this.replacer.stop();
     await this.learner.stop();
+    this.trails.stop();
     await this.documents.stop();
     await this.plugins.stop();
     await this.channels.ended();
@@ -815,7 +831,8 @@ export class NetroBot {
       return guarded as Interfaces[T];
     }
     if (used.type === 'gateways') {
-      return this.documents.beside(calls as Gateways) as Interfaces[T];
+      const libraries = this.documents.beside(calls as Gateways);
+      return this.chatFiles.beside(libraries) as Interfaces[T];
     }
     if (used.type === 'agents') {
       // A plugin may look. Only a person says what an agent is and what it may reach.

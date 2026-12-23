@@ -35,7 +35,8 @@ const size = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1000))} KB`
     : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
-async function upload(libraryId: string, file: File) {
+/** Puts a file in a library. */
+export async function upload(libraryId: string, file: File) {
   const response = await fetch(
     `/api/libraries/${libraryId}/files?${new URLSearchParams({ name: file.name })}`,
     { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file },

@@ -1,0 +1,405 @@
+import type {
+  Agent,
+  ChatFile,
+  Gateway,
+  LibraryView,
+  Memories,
+  PluginForm,
+  Skill,
+} from '@netrobot/contracts';
+import { type ReactNode, useEffect, useState } from 'react';
+import { call, useLoaded } from './api.js';
+import { Copy } from './Copy.js';
+import { Drop } from './Drop.js';
+import { Icon } from './Icon.js';
+import { upload } from './Libraries.js';
+import { Reply } from './Reply.js';
+import { words } from './words.js';
+
+/** What stays beside the chat. On a phone it lies over it. */
+function Pane(props: { title: ReactNode; tools?: ReactNode; close(): void; children: ReactNode }) {
+  const { close } = props;
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) close();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [close]);
+  return (
+    <aside className="pane">
+      <header>
+        <h2>{props.title}</h2>
+        {props.tools}
+        <button
+          type="button"
+          className="plain"
+          aria-label={words.close}
+          title={words.close}
+          onClick={close}
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="content">{props.children}</div>
+    </aside>
+  );
+}
+
+const endingOf = (name: string) => name.split('.').at(-1)!.toLowerCase();
+const largestShown = 1_000_000;
+
+/** Whether the pane can show it. Anything else can only be downloaded. */
+export const canShow = ({ name, type, bytes }: ChatFile) =>
+  bytes <= largestShown &&
+  (/^text\/|^application\/(json|xml)\b/.test(type) ||
+    /^(md|markdown|txt|csv|tsv|json|ya?ml|log)$/.test(endingOf(name)));
+
+/** The rows of a CSV or TSV file. A field in quotes can hold commas, line ends and quotes. */
+export function rowsOf(text: string, between = ','): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  const endRow = () => {
+    row.push(field);
+    if (row.length > 1 || field !== '') rows.push(row);
+    row = [];
+    field = '';
+  };
+  for (let at = 0; at < text.length; at++) {
+    const letter = text[at]!;
+    if (quoted) {
+      if (letter !== '"') field += letter;
+      else if (text[at + 1] === '"') field += text[at++]!;
+      else quoted = false;
+    } else if (letter === '"' && field === '') quoted = true;
+    else if (letter === between) {
+      row.push(field);
+      field = '';
+    } else if (letter === '\n') endRow();
+    else if (letter !== '\r') field += letter;
+  }
+  endRow();
+  return rows;
+}
+
+/** As code, whatever is in it. */
+function asCode(text: string, language: string): string {
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map(({ length }) => length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}${language}\n${text}\n${fence}`;
+}
+
+const mostRows = 500;
+
+function Shown({ name, text, source }: { name: string; text: string; source: boolean }) {
+  const ending = endingOf(name);
+  if (!source && /^(md|markdown)$/.test(ending)) return <Reply text={text} />;
+  if (!source && /^[ct]sv$/.test(ending)) {
+    const [head = [], ...rows] = rowsOf(text, ending === 'tsv' ? '\t' : ',');
+    return (
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              {head.map((field, at) => (
+                <th key={at}>{field}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, mostRows).map((row, at) => (
+              <tr key={at}>
+                {row.map((field, place) => (
+                  <td key={place}>{field}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows.length > mostRows && <p className="quiet">{words.moreRows(rows.length)}</p>}
+      </div>
+    );
+  }
+  if (ending === 'txt' || ending === 'log') return <p className="as-is">{text}</p>;
+  return <Reply text={asCode(text, ending)} />;
+}
+
+/** Puts a copy of a file in one of the libraries. */
+function SaveToLibrary({ file, text }: { file: ChatFile; text: string | undefined }) {
+  const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  const [said, setSaid] = useState<string>();
+  const save = async ({ id, name }: LibraryView) => {
+    setSaid(words.working);
+    try {
+      await upload(id, new File([text!], file.name, { type: file.type }));
+      setSaid(words.savedTo(name));
+    } catch (error) {
+      setSaid((error as Error).message);
+    }
+  };
+  return (
+    <Drop icon="libraries" label={words.saveToLibrary} compact onOpen={() => setSaid(undefined)}>
+      {said ? (
+        <p role="status">{said}</p>
+      ) : (
+        <>
+          <p className="quiet">{words.saveToLibrary}</p>
+          {libraries.value?.length === 0 && <a href="#/libraries">{words.newLibrary}</a>}
+          {libraries.value?.map((library) => (
+            <button
+              key={library.id}
+              type="button"
+              className="plain"
+              disabled={text === undefined}
+              onClick={() => void save(library)}
+            >
+              {library.name}
+            </button>
+          ))}
+        </>
+      )}
+    </Drop>
+  );
+}
+
+/** One file of the chat, in any of its versions. */
+export function FilePane(props: { files: ChatFile[]; id: string; close(): void }) {
+  const { files, close } = props;
+  const opened = files.find(({ id }) => id === props.id);
+  const versions = files.filter(
+    ({ name, version }) => version !== undefined && name === opened?.name,
+  );
+  const [chosen, setChosen] = useState<string>();
+  const [source, setSource] = useState(false);
+  const file = versions.find(({ id }) => id === chosen) ?? opened;
+  const fileId = file?.id;
+  const [read, setRead] = useState<{ id: string; text?: string; problem?: string }>();
+  // Another one was opened.
+  useEffect(() => setChosen(undefined), [props.id]);
+  useEffect(() => {
+    if (!fileId) return;
+    let left = false;
+    const load = async () => {
+      const response = await fetch(`/api/files/${fileId}`);
+      if (!response.ok) throw new Error(words.failed);
+      return response.text();
+    };
+    load().then(
+      (text) => !left && setRead({ id: fileId, text }),
+      () => !left && setRead({ id: fileId, problem: words.unreachable }),
+    );
+    return () => {
+      left = true;
+    };
+  }, [fileId]);
+  if (!file) return null;
+  const text = read?.id === file.id ? read.text : undefined;
+  const twoWays = /^(md|markdown|csv|tsv)$/.test(endingOf(file.name));
+  return (
+    <Pane
+      title={file.name}
+      close={close}
+      tools={
+        <>
+          {versions.length > 1 && (
+            <select
+              aria-label={words.version}
+              value={file.id}
+              onChange={(event) => setChosen(event.target.value)}
+            >
+              {versions.toReversed().map(({ id, version }) => (
+                <option key={id} value={id}>
+                  {words.versionNumber(version!)}
+                </option>
+              ))}
+            </select>
+          )}
+          {twoWays && (
+            <button
+              type="button"
+              className="plain"
+              aria-pressed={source}
+              aria-label={words.showSource}
+              title={words.showSource}
+              onClick={() => setSource(!source)}
+            >
+              <Icon name="source" />
+            </button>
+          )}
+          <Copy text={() => text ?? ''} />
+          <a
+            className="button plain"
+            href={`/api/files/${file.id}`}
+            download={file.name}
+            aria-label={words.downloadFile}
+            title={words.downloadFile}
+          >
+            <Icon name="download" />
+          </a>
+          <SaveToLibrary file={file} text={text} />
+        </>
+      }
+    >
+      {read?.id === file.id && read.problem && (
+        <p className="notice" role="alert">
+          {read.problem}
+        </p>
+      )}
+      {text !== undefined && <Shown name={file.name} text={text} source={source} />}
+    </Pane>
+  );
+}
+
+interface Choice {
+  id: string;
+  name: string;
+  about?: string | undefined;
+}
+
+/** One kind of thing an agent can be given, with a tick for each that it has. */
+function Choices(props: {
+  title: string;
+  about: string;
+  /** Where these are made and changed. */
+  link: string;
+  all: Choice[] | undefined;
+  chosen: string[];
+  none: string;
+  disabled: boolean;
+  choose(ids: string[]): void;
+}) {
+  const { title, about, link, all, chosen, none, disabled, choose } = props;
+  return (
+    <fieldset disabled={disabled}>
+      <legend>
+        {title} {all && <span className="badge">{chosen.length}</span>}
+        <a href={link}>{words.manage}</a>
+      </legend>
+      <p className="quiet">{about}</p>
+      {all?.length === 0 && <p className="quiet">{none}</p>}
+      {all?.map(({ id, name, about }) => (
+        <label key={id} className="check">
+          <input
+            type="checkbox"
+            checked={chosen.includes(id)}
+            onChange={(event) =>
+              choose(event.target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))
+            }
+          />
+          <span>
+            {name}
+            {about && <span className="about">{about}</span>}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** What an agent is connected to. Each tick counts at once. */
+export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(): void }) {
+  const { agent, reload, close } = props;
+  const gateways = useLoaded<Gateway[]>('/api/gateways');
+  const plugins = useLoaded<PluginForm[]>('/api/plugins');
+  const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  const memories = useLoaded<Memories>('/api/memories');
+  const skills = useLoaded<Skill[]>('/api/skills');
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const save = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await work();
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+    await Promise.all([reload(), libraries.reload()]);
+    setBusy(false);
+  };
+  const change = (part: Partial<Agent>) =>
+    void save(() => call(`/api/agents/${agent.id}`, 'PATCH', part));
+  /** Leaves out what was deleted since, which the agent may still name. */
+  const having = (ids: string[], all: { id: string }[] | undefined) =>
+    all ? ids.filter((id) => all.some((one) => one.id === id)) : ids;
+
+  /** Its own memory first, which has the same id for every agent. */
+  const places = memories.value && [
+    { id: 'own', name: words.ownMemory },
+    ...memories.value.places.filter(({ id }) => id !== agent.id),
+  ];
+
+  const pluginName = (id: string) => plugins.value?.find((plugin) => plugin.id === id)?.name ?? id;
+  const failed =
+    problem ?? gateways.problem ?? libraries.problem ?? memories.problem ?? skills.problem;
+  return (
+    <Pane title={words.connectedTo(agent.name)} close={close}>
+      {failed && (
+        <p className="notice" role="alert">
+          {failed}
+        </p>
+      )}
+      <Choices
+        title={words.gateways}
+        about={words.gatewaysAbout}
+        link="#/gateways"
+        none={words.noGateway}
+        all={gateways.value?.map(({ id, name, tools }) => ({
+          id,
+          name,
+          about: tools
+            .map(({ pluginId }) => pluginName(pluginId))
+            .filter((tool) => tool !== name)
+            .join(', '),
+        }))}
+        chosen={having(agent.gatewayIds, gateways.value)}
+        disabled={busy}
+        choose={(gatewayIds) => change({ gatewayIds })}
+      />
+      <Choices
+        title={words.libraries}
+        about={words.librariesAbout}
+        link="#/libraries"
+        none={words.noLibraries}
+        all={libraries.value?.map(({ id, name, files, folders }) => ({
+          id,
+          name,
+          about: words.files(files.length + folders.reduce((sum, folder) => sum + folder.files, 0)),
+        }))}
+        chosen={(libraries.value ?? [])
+          .filter(({ agentIds }) => agentIds.includes(agent.id))
+          .map(({ id }) => id)}
+        disabled={busy}
+        choose={(libraryIds) =>
+          void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds }))
+        }
+      />
+      <Choices
+        title={words.memories}
+        about={words.memoriesNote}
+        link="#/memory"
+        none=""
+        all={places}
+        chosen={having(agent.memoryIds ?? ['own', 'shared'], places)}
+        disabled={busy}
+        choose={(memoryIds) => change({ memoryIds })}
+      />
+      <Choices
+        title={words.skills}
+        about={words.skillsAbout}
+        link="#/skills"
+        none={words.noSkills}
+        all={skills.value?.map(({ id, name, description }) => ({ id, name, about: description }))}
+        chosen={having(agent.skillIds, skills.value)}
+        disabled={busy}
+        choose={(skillIds) => change({ skillIds })}
+      />
+      <a className="button" href={`#/agent/${agent.id}`}>
+        <Icon name="edit" /> {words.editAgent}
+      </a>
+    </Pane>
+  );
+}

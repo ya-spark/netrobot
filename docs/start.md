@@ -17,6 +17,9 @@ Netro comes with six skills: **Daily news**, **Resume writer**, **Cover letter**
 - **Agents finish the job:** they plan, work step by step, check the result and go on until it is done or they need you. They stop to ask after 25 steps or about $1 of AI for one task. Press **Stop** at any time, and change the limits under **AI costs** in **Settings** and in the settings of LangGraph or Strands under **Plugins**.
 - **Approvals:** sending and deleting wait for you. You can set rules on the **Permissions** screen.
 - **Libraries:** documents your agents can search and read. Netro can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
+- **Files:** ask for a plan, a letter or a table as a file. It opens beside the chat, where you can copy it, download it or save it to a library. Each change is a new version.
+- **What an agent can use:** press the button next to its name in the chat, and tick its gateways, libraries, memories and skills.
+- **Thinking:** press the line above an answer to see what the agent did and what its model shares of its thinking. For Ollama, turn this on under **Plugins**.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
 - **Gateways:** the tools your agents can use, such as web search, Gmail or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.

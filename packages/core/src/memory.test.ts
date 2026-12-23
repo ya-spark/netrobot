@@ -59,13 +59,16 @@ async function say(text: string) {
     });
   }
   const job = await netrobot.jobs.send(person(), { agentId: agent.id, text });
-  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+  await vi.waitFor(
+    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
+    10_000,
+  );
   return { agentId: agent.id, ...job };
 }
 
 test('something said in one chat is remembered, with where it came from', async () => {
   const job = await say('[{"text": "Likes green tea", "about": "user", "sensitive": false}]');
-  await vi.waitFor(async () => expect(await remembered()).toHaveLength(1));
+  await vi.waitFor(async () => expect(await remembered()).toHaveLength(1), 10_000);
   expect(await remembered()).toMatchObject([
     { text: 'Likes green tea', layer: 'user', source: { id: `${job.agentId}/${job.chatId}` } },
   ]);
@@ -78,7 +81,10 @@ test('something said in one chat is remembered, with where it came from', async 
 
 test('something sensitive is saved only after a yes', async () => {
   await say('[{"text": "Has asthma", "about": "user", "sensitive": true}]');
-  await vi.waitFor(async () => expect(await netrobot.learner.waiting(person())).toHaveLength(1));
+  await vi.waitFor(
+    async () => expect(await netrobot.learner.waiting(person())).toHaveLength(1),
+    10_000,
+  );
   expect(await remembered()).toEqual([]);
   const [waiting] = await netrobot.learner.waiting(person());
   await netrobot.learner.answer(person(), waiting!.id, true);

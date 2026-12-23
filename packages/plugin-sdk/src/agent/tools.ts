@@ -89,6 +89,7 @@ export function actions(run: Run) {
 
   /** The result of one tool call. Throws "needs_approval" when a person has to say yes first. */
   return async function act(request: ModelToolCall): Promise<Json> {
+    run.tell({ type: 'using', id: request.id, action: request.name, input: request.input });
     const result = await call(request);
     const failed = typeof result === 'object' && result !== null && 'error' in result;
     return !failed && (await untrusted(request.name)) ? read(result) : result;
@@ -113,13 +114,19 @@ export async function ask(run: Run, messages: ModelMessage[]): Promise<ModelMess
 
   let text = '';
   const toolCalls: ModelToolCall[] = [];
-  for await (const part of models.run(scope, { model: agent.model.model, messages, tools })) {
+  for await (const part of models.run(scope, {
+    model: agent.model.model,
+    messages,
+    tools,
+    think: true,
+  })) {
     stop.throwIfAborted();
     if (part.type === 'tool') toolCalls.push(part.call);
     if (part.type === 'text') {
       text += part.text;
       tell(part);
     }
+    if (part.type === 'thinking') tell(part);
     if (part.type === 'end' && part.reason === 'refused') {
       throw new PluginFailure('failed', 'The AI model would not answer this.');
     }

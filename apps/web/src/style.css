@@ -16,6 +16,10 @@
   --good-back: light-dark(#dcf3e4, #173323);
   --bad: light-dark(#b3261e, #ff9b92);
   --bad-back: light-dark(#fde5e2, #43201d);
+  --code-word: light-dark(#a1268c, #f29be0);
+  --code-text: light-dark(#17693a, #7ed9a0);
+  --code-number: light-dark(#a04400, #ffb486);
+  --code-name: light-dark(#2453d6, #8aaaff);
   --lift: 0 1px 2px light-dark(#17181c0f, #0000);
   --float: 0 12px 32px light-dark(#17181c2e, #000a), 0 2px 6px light-dark(#17181c14, #0006);
   --round: 12px;
@@ -1117,9 +1121,101 @@ summary {
 main > section.chat {
   --wide: 48rem;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
   padding: 0;
+}
+
+.talk {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* What stays beside the chat: a file, or what the agent is connected to. */
+.pane {
+  flex: 0 0 45%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--card);
+  border-left: 1px solid var(--line);
+}
+
+.pane .content {
+  flex: 1;
+  overflow: auto;
+  padding: 1.25rem 1.5rem 3rem;
+}
+
+.chat .pane > header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane .as-is {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pane .past .list {
+  width: 16rem;
+}
+
+.past .list button {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+.pane [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.pane fieldset {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.pane legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0;
+  font-weight: 620;
+}
+
+.pane legend a {
+  margin-left: auto;
+  font-size: 0.88rem;
+  font-weight: 550;
+}
+
+.pane fieldset p {
+  margin: 0 0 0.6rem;
+  font-size: 0.92rem;
+}
+
+.pane .check {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+}
+
+.about {
+  display: block;
+  color: var(--quiet);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
 }
 
 .chat header {
@@ -1141,8 +1237,12 @@ main > section.chat {
 }
 
 .chat .who {
-  flex: 1;
   min-width: 0;
+}
+
+/* The settings of the agent stay next to its name, and the rest goes to the other side. */
+.chat .gap {
+  flex: 1;
 }
 
 .chat .who > * {
@@ -1233,7 +1333,7 @@ main > section.chat {
 .messages article {
   display: flex;
   gap: 0.8rem;
-  margin: 0 0 1.5rem;
+  margin: 0 0 1.75rem;
 }
 
 .messages article > div {
@@ -1304,10 +1404,6 @@ main > section.chat {
   color: var(--text);
 }
 
-.reply pre {
-  background: var(--press);
-}
-
 .reply :not(pre) > code {
   padding: 0.1rem 0.3rem;
   border-radius: 4px;
@@ -1321,13 +1417,228 @@ main > section.chat {
   color: var(--quiet);
 }
 
-.messages .step {
+.messages article > div > button:not(.file-card) {
+  margin-top: 0.6rem;
+}
+
+button.small {
+  min-height: 0;
+  padding: 0.25rem;
+}
+
+.small .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.under {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 1.6rem;
+  margin: 0.35rem 0 0 -0.25rem;
   color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.under time {
+  margin-left: 0.3rem;
+}
+
+.messages article.user .under {
+  /* Under the bubble, and not in it. */
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin: 0;
+  flex-direction: row-reverse;
+  white-space: nowrap;
+}
+
+.messages article.user > div {
+  position: relative;
+}
+
+/* The buttons stay out of the way until the message is pointed at. The newest shows its own. */
+@media (hover: hover) {
+  .messages article:not(:last-of-type, :hover, :focus-within) .under {
+    opacity: 0;
+  }
+}
+
+.trail {
+  margin-bottom: 0.6rem;
   font-size: 0.92rem;
 }
 
-.messages article button {
+.trail .line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 0;
+  margin: 0 0 0 -0.4rem;
+  padding: 0.15rem 0.4rem;
+  color: var(--quiet);
+  font-weight: 500;
+}
+
+.trail .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.trail .count-of::before {
+  content: '· ';
+}
+
+.trail > ol {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.9rem 0.3rem;
+  padding: 0.1rem 0 0.1rem 0.9rem;
+  border-left: 2px solid var(--line);
+  color: var(--quiet);
+  list-style: none;
+}
+
+.trail > ol > li {
+  min-width: 0;
+}
+
+.trail .tool {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.trail .tool .icon {
+  margin-top: 0.2rem;
+}
+
+.trail .tool > span {
+  min-width: 0;
+  color: var(--text);
+}
+
+.trail .done .icon {
+  color: var(--good);
+}
+
+.trail .failed .icon {
+  color: var(--bad);
+}
+
+.trail .doing .icon {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.code-block {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.code-block .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2rem;
+  padding: 0.15rem 0.5rem 0.15rem 1rem;
+  background: var(--press);
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.reply .code-block pre {
+  max-height: 32rem;
+  margin: 0;
+  border-radius: 0;
+  background: light-dark(#fbfbfd, #16181b);
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.pane .reply .code-block pre {
+  max-height: none;
+}
+
+.hljs-keyword,
+.hljs-literal,
+.hljs-type,
+.hljs-tag .hljs-name,
+.hljs-selector-tag {
+  color: var(--code-word);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--code-text);
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--code-number);
+}
+
+.hljs-title,
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-section,
+.hljs-built_in {
+  color: var(--code-name);
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--quiet);
+}
+
+.hljs-deletion {
+  color: var(--bad);
+}
+
+/* A document has room for headings that a message does not need. */
+.pane .reply h1 {
+  margin-top: 0;
+  font-size: 1.5rem;
+}
+
+.pane .reply h2 {
+  margin-top: 1.5rem;
+  font-size: 1.2rem;
+}
+
+.file-card {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  width: min(22rem, 100%);
   margin-top: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  text-align: left;
+  box-shadow: var(--lift);
+}
+
+.file-card .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--accent);
+}
+
+.file-card span {
+  display: grid;
+  min-width: 0;
+  font-size: 0.92rem;
+}
+
+.file-card b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 
 .working {
@@ -1361,7 +1672,7 @@ main > section.chat {
   gap: 0.3rem;
 }
 
-.chat > .notice {
+.talk > .notice {
   width: min(var(--wide), 100% - 2.5rem);
   margin: 0.5rem auto;
 }
@@ -1578,7 +1889,29 @@ main > section.chat {
   }
 
   .chat .who {
-    flex-basis: 60%;
+    max-width: 55%;
+  }
+
+  /* Over the chat, because there is no room beside it. */
+  .chat .pane {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    border: 0;
+  }
+
+  /* The name and the way back come first, and the rest goes under them. */
+  .pane > header > * {
+    order: 2;
+  }
+
+  .chat .pane > header h2 {
+    flex-basis: 70%;
+    order: 0;
+  }
+
+  .pane > header > :last-child {
+    order: 1;
   }
 
   .chat .model {
@@ -1587,7 +1920,7 @@ main > section.chat {
     max-width: none;
   }
 
-  .chat .past {
+  .talk .past {
     order: 2;
   }
 

@@ -4,7 +4,7 @@ import type { Rule } from './automation.js';
 import type { Id, Json } from './basics.js';
 import type { Gateway } from './gateways.js';
 import type { MemoryItem, MemoryPlace, MemorySuggestion } from './memory.js';
-import type { Message } from './core.js';
+import type { FileInfo, Message } from './core.js';
 import type { PluginType } from './manifest.js';
 import type { ModelInfo, Price } from './models.js';
 import type { PluginState } from './plugin.js';
@@ -69,6 +69,10 @@ export interface ChatView {
   messages: Message[];
   /** Jobs of this chat that are not finished. */
   jobs: { job: Job; status: JobStatus }[];
+  /** How each answer came about, by the id of its job. */
+  trails: { [jobId: Id]: Trail };
+  /** Attached files, and those that agents wrote here, oldest first. */
+  files: ChatFile[];
   /** Set while the main assistant is getting to know the person here. */
   intro?: IntroStep;
 }
@@ -106,8 +110,41 @@ export interface Tip {
   to: string;
 }
 
-/** One line of a job's live events. "ended" is always the last. */
-export type JobEvent = Step | { type: 'ended'; status: JobStatus };
+/** One thing an agent did on the way to its answer. */
+export type TrailStep =
+  | { type: 'thinking'; text: string }
+  /** Something it said before it went on. */
+  | { type: 'text'; text: string }
+  | {
+      type: 'tool';
+      id: Id;
+      action: string;
+      /** What it was used on, in short, such as the words searched for. */
+      about?: string;
+      state: 'doing' | 'done' | 'failed';
+      problem?: string;
+      /** The file it wrote. */
+      fileId?: Id;
+    };
+
+export interface Trail {
+  steps: TrailStep[];
+  /** Milliseconds of work before the answer began, without the time it waited for a person. */
+  ms: number;
+}
+
+/** A file in a chat. One with a version was written by an agent. */
+export type ChatFile = FileInfo & { version?: number; jobId?: Id };
+
+/**
+ * One line of a job's live events. "trail" comes first, with what was done before, and the answer
+ * so far. "ended" is always the last.
+ */
+export type JobEvent =
+  | Step
+  | { type: 'trail'; trail: Trail; text: string }
+  | { type: 'file'; file: ChatFile }
+  | { type: 'ended'; status: JobStatus };
 
 export interface SentMessage {
   jobId: Id;

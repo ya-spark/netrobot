@@ -3,11 +3,11 @@ import {
   type Id,
   isPluginError,
   type Job,
+  type JobEvent,
   type JobStatus,
   PluginFailure,
   type Runtime,
   type Scope,
-  type Step,
   toFailure,
 } from '@netrobot/contracts';
 import type { Database } from '../data/database.js';
@@ -17,6 +17,7 @@ import type { CoreChats } from './chats.js';
 import type { EventHub } from './events.js';
 import type { Pause } from './pause.js';
 import type { Scopes } from './scopes.js';
+import type { Trails } from './trails.js';
 
 export interface JobsOptions {
   db: Database;
@@ -25,6 +26,7 @@ export interface JobsOptions {
   events: EventHub;
   pause: Pause;
   log: Log;
+  trails: Trails;
   /** Told that a person let a job go on, so that it may spend as much again. */
   goOn: (workspaceId: Id, jobId: Id) => Promise<void>;
   runtime: () => Promise<Runtime>;
@@ -52,6 +54,7 @@ export class Jobs {
     options.events.on('core', 'job.finished', async (scope, { jobId, status }) => {
       // A failed job can still be tried again.
       if (status !== 'failed') await this.mark(scope.workspaceId, jobId, 'ended');
+      if (status === 'done') await this.replaceAnswers(scope, jobId);
     });
   }
 
@@ -70,7 +73,37 @@ export class Jobs {
       `job:${id}`,
     );
     const from = request.from ?? { type: 'person', id: userId };
-    const job: Job = { id, agentId, chatId, messageId, from };
+    return this.begin(workspaceId, { id, agentId, chatId, messageId, from });
+  }
+
+  /**
+   * Answers the last message of a chat again. The answer there was stays until the new one is
+   * complete, so that nothing is lost if it fails.
+   */
+  async again(scope: Scope, jobId: Id): Promise<Job> {
+    const { userId } = this.person(scope);
+    const { workspaceId, job: before } = await this.find(scope, jobId);
+    this.refuseIfPaused(workspaceId);
+    const last = await this.options.db
+      .selectFrom('messages')
+      .select('jobId')
+      .where((is) => is.and({ workspaceId, chatId: before.chatId }))
+      .orderBy('seq', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const busy = await this.inChat(scope, before.chatId);
+    if (last?.jobId !== jobId || busy.length > 0) {
+      throw new PluginFailure('invalid', 'Only the last answer can be given again.');
+    }
+    return this.begin(workspaceId, {
+      ...before,
+      id: randomUUID(),
+      from: { type: 'person', id: userId },
+    });
+  }
+
+  private async begin(workspaceId: Id, job: Job): Promise<Job> {
+    const { id, agentId, chatId, messageId, from } = job;
     await this.options.db
       .insertInto('jobs')
       .values({
@@ -85,8 +118,36 @@ export class Jobs {
         at: new Date().toISOString(),
       })
       .execute();
-    await (await this.options.runtime()).start(this.scopeOf(workspaceId, job), job);
+    await this.work(workspaceId, job);
     return job;
+  }
+
+  /** Has the runtime work on a job, and keeps what it does. */
+  private async work(workspaceId: Id, job: Job): Promise<void> {
+    const own = this.scopeOf(workspaceId, job);
+    await (await this.options.runtime()).start(own, job);
+    this.options.trails.follow(own, job);
+  }
+
+  /** Once a message has a new answer, the ones before it go. */
+  private async replaceAnswers(scope: Scope, jobId: Id): Promise<void> {
+    const { workspaceId } = scope;
+    const jobs = this.options.db.selectFrom('jobs').where('workspaceId', '=', workspaceId);
+    const job = await jobs
+      .select(['chatId', 'messageId'])
+      .where('id', '=', jobId)
+      .executeTakeFirst();
+    if (!job) return;
+    const others = await jobs
+      .select('id')
+      .where((is) => is.and({ chatId: job.chatId, messageId: job.messageId }))
+      .where('id', '!=', jobId)
+      .execute();
+    await this.options.chats.dropAnswers(
+      scope,
+      job.chatId,
+      others.map(({ id }) => id),
+    );
   }
 
   /** Changes what a running job is to do. */
@@ -104,11 +165,14 @@ export class Jobs {
       .where((is) => is.and({ workspaceId, id: jobId }))
       .execute();
     await (await this.options.runtime()).redirect(own, jobId, message.id);
+    this.options.trails.turned(jobId);
+    this.options.trails.follow(own, job);
   }
 
-  async watch(scope: Scope, jobId: Id): Promise<AsyncIterable<Step>> {
-    const { own } = await this.find(scope, jobId);
-    return (await this.options.runtime()).watch(own, jobId);
+  /** What was done so far, and then each step as it is taken. */
+  async watch(scope: Scope, jobId: Id): Promise<AsyncIterable<JobEvent>> {
+    const { job, own } = await this.find(scope, jobId);
+    return this.options.trails.watch(own, job);
   }
 
   async status(scope: Scope, jobId: Id): Promise<JobStatus> {
@@ -134,10 +198,10 @@ export class Jobs {
 
   /** "Try again", for a job that failed. It carries on from where it got to. */
   async retry(scope: Scope, jobId: Id, by: 'person' | 'schedule' = 'person'): Promise<void> {
-    const { workspaceId, job, own } = await this.find(scope, jobId);
+    const { workspaceId, job } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
     if (by === 'person') await this.options.goOn(workspaceId, jobId);
-    await (await this.options.runtime()).start(own, job);
+    await this.work(workspaceId, job);
   }
 
   async pause(scope: Scope, jobId: Id): Promise<void> {
@@ -146,10 +210,11 @@ export class Jobs {
   }
 
   async resume(scope: Scope, jobId: Id): Promise<void> {
-    const { workspaceId, own } = await this.find(scope, jobId);
+    const { workspaceId, job, own } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
     await this.options.goOn(workspaceId, jobId);
     await (await this.options.runtime()).resume(own, jobId);
+    this.options.trails.follow(own, job);
   }
 
   async stop(scope: Scope, jobId: Id): Promise<void> {
@@ -169,6 +234,7 @@ export class Jobs {
         } else if (!held) {
           await this.mark(workspaceId, row.id, 'open');
           await runtime.resume(own, row.id);
+          this.options.trails.follow(own, job(row));
         }
       });
     }
@@ -184,8 +250,10 @@ export class Jobs {
           if (isPluginError(error) && error.code === 'not_found') return 'queued' as const;
           throw error;
         });
-        if (status === 'queued' || status === 'running') await runtime.start(own, job(row));
-        else if (status === 'done' || status === 'stopped') {
+        if (status === 'queued' || status === 'running') {
+          await runtime.start(own, job(row));
+          this.options.trails.follow(own, job(row));
+        } else if (status === 'done' || status === 'stopped') {
           await this.mark(row.workspaceId, row.id, 'ended');
         } else if (status === 'waiting') {
           await this.answered(own, await this.answers(row));
@@ -214,7 +282,9 @@ export class Jobs {
         .executeTakeFirst();
       if (!row) continue;
       const runtime = await this.options.runtime();
-      await runtime.continue(this.scopeOf(workspaceId, job(row)), row.id, [answer]);
+      const own = this.scopeOf(workspaceId, job(row));
+      await runtime.continue(own, row.id, [answer]);
+      this.options.trails.follow(own, job(row));
     }
   }
 

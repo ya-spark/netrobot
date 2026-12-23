@@ -19,3 +19,12 @@ it('never runs or loads anything an agent wrote', () => {
   expect(page).toContain('>go</a>');
   expect(page).not.toContain('javascript:');
 });
+
+it('names the language of code, colours it, and offers to copy it', () => {
+  const page = show('```js\nconst a = 1;\n```\n\nUse `a`.');
+  expect(page).toContain('<span>js</span>');
+  expect(page).toContain('hljs-keyword');
+  expect(page.match(/aria-label="Copy"/g)).toHaveLength(1);
+  // Not a guess, which is often wrong.
+  expect(show('```\nconst a = 1;\n```')).not.toContain('hljs-keyword');
+});

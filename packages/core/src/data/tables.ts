@@ -80,6 +80,19 @@ export interface Tables {
     jobId: Id | null;
     at: Time;
   };
+  /** What each job did on the way to its answer. */
+  trails: { workspaceId: Id; jobId: Id; chatId: Id; steps: string; ms: number };
+  /** The files that agents wrote in chats. Each version is a file of its own. */
+  chatFiles: {
+    workspaceId: Id;
+    fileId: Id;
+    chatId: Id;
+    jobId: Id;
+    /** The tool call that wrote it, so that trying again does not write it twice. */
+    callId: Id;
+    name: string;
+    version: number;
+  };
   /** What agents have been asked to do, so that it is carried on after a restart. */
   jobs: {
     workspaceId: Id;

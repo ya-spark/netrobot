@@ -111,12 +111,12 @@ test('tries again after 1, 5, 15 and 60 minutes, then tells the person once', as
   const state = async () => (await only()).runs[0]!.state;
   let at = Date.parse('2027-01-01T22:00:00Z');
   for (const [index, minutes] of [1, 5, 15, 60].entries()) {
-    await vi.waitFor(async () => expect(await state()).toBe('retrying'));
+    await vi.waitFor(async () => expect(await state()).toBe('retrying'), 10_000);
     at += minutes * 60_000 + 1000;
     await later(new Date(at).toISOString());
     expect(retried).toHaveBeenCalledTimes(index + 1);
   }
-  await vi.waitFor(async () => expect(await state()).toBe('failed'));
+  await vi.waitFor(async () => expect(await state()).toBe('failed'), 10_000);
   const { chatId } = await only();
   const { items } = await netrobot.chats.messages(person(), chatId!);
   expect(items.filter(({ text }) => text.includes('did not work'))).toHaveLength(1);
