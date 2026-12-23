@@ -16,5 +16,6 @@ export { type Level, type Log, openLog } from './data/log.js';
 export { Redactor } from './data/redact.js';
 export { type SecretPlace, Secrets } from './data/secrets.js';
 export { NetroBot, type NetroBotOptions } from './netrobot.js';
+export { type Jobs, type Request } from './services/jobs.js';
 export { Recovery, withRecovery } from './recovery.js';
 export { type Plan, Replacer } from './replacer.js';

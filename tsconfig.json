@@ -9,6 +9,7 @@
     { "path": "plugins/models/claude" },
     { "path": "plugins/models/openai" },
     { "path": "plugins/models/gemini" },
-    { "path": "plugins/models/ollama" }
+    { "path": "plugins/models/ollama" },
+    { "path": "plugins/runtime/langgraph" }
   ]
 }

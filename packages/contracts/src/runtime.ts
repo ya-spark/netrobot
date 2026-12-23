@@ -37,7 +37,8 @@ export interface Job {
 export interface Runtime extends Base {
   /**
    * Returns at once. Starting a job that was cut off, such as by a crash, carries on from where
-   * it was. Starting one that is running or finished changes nothing.
+   * it was, and so does starting one that failed, which is how it is tried again. Starting one
+   * that is running, done or stopped changes nothing.
    */
   start(scope: Scope, job: Job): Promise<void>;
   /** Live steps from now on. Ends when the job ends or waits for a person. */
