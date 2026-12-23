@@ -14,6 +14,7 @@ import {
   PluginFailure,
   type PluginForm,
   type PluginType,
+  type Safety,
   type Scope,
   type Tools,
 } from '@netrobot/contracts';
@@ -34,6 +35,7 @@ import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
+import { Rules } from './services/rules.js';
 import { Jobs } from './services/jobs.js';
 import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
@@ -61,6 +63,7 @@ export class NetroBot {
   readonly gate: Gate;
   readonly costs: Costs;
   readonly connections: Connections;
+  readonly rules: Rules;
   readonly learner: Learner;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
@@ -95,6 +98,7 @@ export class NetroBot {
       events: this.events,
       pause,
       safety: () => this.plugins.use('safety'),
+      describe: (scope, rule) => this.rules.describe(scope, rule),
     });
     this.costs = new Costs(db, scopes);
     this.sessions = new Sessions(db);
@@ -117,6 +121,12 @@ export class NetroBot {
       costs: this.costs,
       clean: (text) => secrets.redactor.clean(text),
       log,
+    });
+    this.rules = new Rules({
+      scopes,
+      packages: options.packages,
+      plugins: () => this.plugins,
+      gate: () => this.gate,
     });
     this.connections = new Connections({
       db,
@@ -384,8 +394,12 @@ export class NetroBot {
         emit: async (scope, name, data) => this.events.emitFrom(manifest, scope, name, data),
         on: async (name, handler) => this.events.on(dataSet, name, handler),
       },
-      act: <T extends Json>(scope: Scope, callId: Id, action: Action, run: () => Promise<T>) =>
-        this.gate.act(id, scope, callId, action, run) as Promise<T>,
+      act: <T extends Json>(
+        scope: Scope,
+        callId: Id,
+        action: Action,
+        run: (details: Json) => Promise<T>,
+      ) => this.gate.act(id, scope, callId, action, run) as Promise<T>,
       manage: {
         plugins: async (scope) => {
           scopes.check(scope);
@@ -420,22 +434,30 @@ export class NetroBot {
     calls: Interfaces[T],
     signInId?: Id,
   ): Interfaces[T] {
-    const act = (scope: Scope, callId: Id, action: Action, run: () => Promise<Json>) =>
+    const act = (scope: Scope, callId: Id, action: Action, run: (details: Json) => Promise<Json>) =>
       this.gate.act(user.id, scope, callId, action, run);
     if (used.type === 'tools') {
       const tools = calls as Tools;
+      const effectOf = (tool: string) => this.connections.effect(used.id, tool);
       const guarded: Tools = {
         ...tools,
-        call: (scope, call) => {
+        // Plugins see what the core takes each tool to do, not what the tool claims.
+        list: async () =>
+          Promise.all(
+            (await tools.list()).map(async (info) => ({
+              ...info,
+              effect: await effectOf(info.name),
+            })),
+          ),
+        call: async (scope, call) => {
           const action: Action = {
             name: `${used.id}.${call.tool}`,
-            // What a tool says about itself is only a claim, so it counts as the unknown it is.
-            effect: 'run',
+            effect: await effectOf(call.tool),
             summary: `Use "${call.tool}" from ${used.name}`,
             details: call.input ?? null,
             targets: signInId === undefined ? {} : { account: [signInId] },
           };
-          return act(scope, call.id, action, () => tools.call(scope, call));
+          return act(scope, call.id, action, (input) => tools.call(scope, { ...call, input }));
         },
       };
       return guarded as Interfaces[T];
@@ -452,11 +474,29 @@ export class NetroBot {
             details: { chatId, ...message },
             targets: { chat: [chatId] },
           };
-          await act(scope, `${used.id}/${key}`, action, async () => {
-            await channel.send(scope, chatId, message, key);
+          await act(scope, `${used.id}/${key}`, action, async (details) => {
+            // Where it goes stays as it was, whatever else was changed.
+            const changed = { ...(details as object), chatId: undefined } as unknown;
+            await channel.send(scope, chatId, changed as typeof message, key);
             return null;
           });
         },
+      };
+      return guarded as Interfaces[T];
+    }
+    if (used.type === 'safety') {
+      // A plugin may look, but only a person changes what agents may do.
+      const safety = calls as Safety;
+      const no = async (): Promise<never> => {
+        throw new PluginFailure('not_allowed', 'Only you can change what agents may do.');
+      };
+      const guarded: Safety = {
+        ...safety,
+        decide: no,
+        answer: no,
+        saveRule: no,
+        deleteRule: no,
+        import: no,
       };
       return guarded as Interfaces[T];
     }

@@ -1,19 +1,13 @@
-import type { AppState } from '@netrobot/contracts';
+import type { AppState, Waiting } from '@netrobot/contracts';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
+import { Approvals } from './Approvals.js';
+import { Permissions } from './Permissions.js';
 import { Chat } from './Chat.js';
 import { money } from './Costs.js';
 import { Logo } from './Logo.js';
 import { MemoryScreen } from './Memory.js';
-import {
-  ActivityScreen,
-  AgentForm,
-  Approvals,
-  notifying,
-  Plugins,
-  Settings,
-  type Waiting,
-} from './Screens.js';
+import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Screens.js';
 import { Setup } from './SignIn.js';
 import { words } from './words.js';
 
@@ -89,6 +83,7 @@ export function App() {
         <a href="#/approvals" aria-current={screen === 'approvals' ? 'page' : undefined}>
           {words.approvals} {count > 0 && <b>{count}</b>}
         </a>
+        {link('permissions', words.permissions)}
         {link('memory', words.memory)}
         {link('activity', words.activity)}
         <hr />
@@ -128,6 +123,9 @@ export function App() {
           />
         )}
         {screen === 'approvals' && <Approvals waiting={waiting.value ?? []} agents={agents} />}
+        {screen === 'permissions' && (
+          <Permissions agents={agents} {...(first && { ruleId: first })} />
+        )}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'memory' && <MemoryScreen />}
         {screen === 'plugins' && <Plugins />}

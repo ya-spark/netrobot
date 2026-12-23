@@ -30,6 +30,8 @@ export interface GateOptions {
   events: EventHub;
   pause: Pause;
   safety: () => Promise<Safety>;
+  /** A rule in plain words, with names in place of ids. */
+  describe: (scope: Scope, rule: Permission) => Promise<string>;
   /** Milliseconds for the safety plugin to answer. */
   limit?: number;
 }
@@ -83,7 +85,7 @@ export class Gate {
     scope: Scope,
     callId: Id,
     given: Action,
-    run: () => Promise<Json>,
+    run: (details: Json) => Promise<Json>,
   ): Promise<Json> {
     const { workspaceId } = this.options.scopes.check(scope);
     const parsed = actionShape.safeParse(given);
@@ -128,6 +130,7 @@ export class Gate {
     approvalId: Id,
     answer: 'allow' | 'deny',
     keep?: Pick<Permission, 'agentId' | 'action' | 'only' | 'until'>,
+    edited?: Json,
   ): Promise<void> {
     const { db, scopes, activity, events, safety, limit = 5000 } = this.options;
     const { workspaceId, userId } = scopes.check(scope);
@@ -144,6 +147,12 @@ export class Gate {
     }
     const plugin = await safety();
     await limited(limit, 'Saving the answer', plugin.answer(scope, approvalId, answer, keep));
+    if (edited !== undefined && answer === 'allow') {
+      await db
+        .insertInto('edits')
+        .values({ workspaceId, approvalId, details: JSON.stringify(edited) })
+        .execute();
+    }
     const { numUpdatedRows } = await db
       .updateTable('calls')
       .set({ state: answer === 'allow' ? 'allowed' : 'denied', answeredBy: userId })
@@ -190,7 +199,7 @@ class Work {
     this.entry = entry({ pluginId, agentId, jobId }, action, scope.userId);
   }
 
-  async perform(run: () => Promise<Json>): Promise<Json> {
+  async perform(run: (details: Json) => Promise<Json>): Promise<Json> {
     const before = await this.find();
     if (before && !this.isSame(before)) return this.refuse(changed(), 'default');
     if (before?.state === 'done') return JSON.parse(before.result!) as Json;
@@ -211,18 +220,34 @@ class Work {
     const decidedBy = await this.decide(before);
     // A pause can come while the safety plugin is thinking.
     this.refuseIfPaused();
+    const edited = await this.edited(before);
+    const entry =
+      edited === undefined
+        ? this.entry
+        : { ...this.entry, summary: `${this.entry.summary} (changed by you first)` };
     await this.save({ state: 'running' });
     let result: Json;
     try {
-      result = (await run()) ?? null;
+      result = (await run(edited === undefined ? this.action.details : edited)) ?? null;
     } catch (error) {
       // The same call cannot be tried again, because it may have done something before it failed.
       return this.fail(toFailure(error), decidedBy, again);
     }
     result = this.core.redactor.cleanAll(result);
     await this.save({ state: 'done', result: JSON.stringify(result) });
-    await this.core.activity.add(this.scope, { ...this.entry, result: 'done', decidedBy });
+    await this.core.activity.add(this.scope, { ...entry, result: 'done', decidedBy });
     return result;
+  }
+
+  private async edited(before: Call | undefined): Promise<Json | undefined> {
+    if (before?.state !== 'allowed' || before.approvalId === null) return undefined;
+    const row = await this.core.db
+      .selectFrom('edits')
+      .select('details')
+      .where('workspaceId', '=', this.place.workspaceId)
+      .where('approvalId', '=', before.approvalId)
+      .executeTakeFirst();
+    return row && (JSON.parse(row.details) as Json);
   }
 
   /** Who or what allows it. Throws if nothing does. */
@@ -278,7 +303,10 @@ class Work {
   private async rule(id: Id): Promise<DecidedBy> {
     const rules = await this.ask((safety) => safety.rules(this.scope));
     const rule = Array.isArray(rules) ? rules.find((item) => item?.id === id) : undefined;
-    return { ruleId: id, ruleText: rule ? ruleText(rule) : 'This rule could not be found.' };
+    const text = rule
+      ? await this.core.describe(this.scope, rule)
+      : 'This rule could not be found.';
+    return { ruleId: id, ruleText: text };
   }
 
   private refuseIfPaused() {
@@ -375,14 +403,4 @@ function sorted(value: Json): Json {
       .sort()
       .map((key) => [key, sorted(value[key]!)]),
   );
-}
-
-function ruleText({ agentId, action, only, answer }: Permission): string {
-  const who = agentId === 'every' ? 'Every agent' : `Agent ${agentId}`;
-  const may = { allow: 'may', ask: 'must ask before', deny: 'may not' }[answer];
-  const what =
-    typeof action === 'string' ? `do "${action}"` : `do anything that can ${action.effect}`;
-  const where = Object.entries(only).map(([name, values]) => `${name}: ${values.join(', ')}`);
-  const words = `${who} ${answer === 'ask' ? `${may} it can` : may} ${what}`;
-  return where.length > 0 ? `${words}, only for ${where.join('; ')}` : words;
 }

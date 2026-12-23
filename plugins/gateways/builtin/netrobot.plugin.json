@@ -11,7 +11,7 @@
   "interface": 1,
   "entry": "./dist/index.js",
   "permissions": {
-    "use": ["agents", "tools"]
+    "use": ["agents", "tools", "safety"]
   },
   "dataVersion": 1
 }

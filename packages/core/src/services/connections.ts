@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  type Effect,
   type Id,
   type Manifest,
   manifestFile,
@@ -9,6 +10,7 @@ import {
   type Scope,
   type ToolServer,
   toFailure,
+  type ToolEffect,
   type Tools,
 } from '@netrobot/contracts';
 import type { Database } from '../data/database.js';
@@ -31,6 +33,8 @@ export interface ConnectionsOptions {
 }
 
 const signInName = (signInId: Id) => `signin:${signInId}`;
+const effectsFile = 'effects.json';
+const addedBy = 'Added by you';
 
 /** The MCP servers the owner adds, and the accounts they are signed in to. */
 export class Connections {
@@ -54,7 +58,7 @@ export class Connections {
       type: 'tools',
       name,
       description: web ? server.url : [server.command, ...server.args].join(' '),
-      author: { name: 'Added by you' },
+      author: { name: addedBy },
       version: '1.0.0',
       netrobot: '>=0.0.0',
       interface: 1,
@@ -104,13 +108,45 @@ export class Connections {
       const server: ToolServer = { id, name, description, added: !bundled, tools: [] };
       try {
         const tools: Tools = await this.options.plugins().use('tools', id);
-        server.tools = (await tools.list()).map(({ name, description }) => ({ name, description }));
+        const said = bundled ? {} : await this.said(id);
+        server.tools = (await tools.list()).map(({ name, description }) => ({
+          name,
+          description,
+          ...(said[name] && { effect: said[name] }),
+        }));
       } catch (error) {
         server.problem = toFailure(error).message;
       }
       found.push(server);
     }
     return found;
+  }
+
+  /**
+   * What the core takes a tool to do. A tool's own word is only a claim. One that came with
+   * NetroBot asks a person unless a rule covers it. For one the owner added, the owner says.
+   */
+  async effect(pluginId: string, tool: string): Promise<Effect> {
+    const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
+    // Claiming to be added by the owner can only make a package's tools stricter.
+    if (found?.manifest.author.name !== addedBy) return 'run';
+    return (await this.said(pluginId))[tool] ?? 'erase';
+  }
+
+  async setEffect(scope: Scope, id: string, tool: string, effect: ToolEffect): Promise<void> {
+    this.person(scope);
+    const { packages, folder } = this.options;
+    if (!packages.some(({ manifest, bundled }) => !bundled && manifest.id === id)) {
+      throw new PluginFailure('not_found', 'That server was not added by you.');
+    }
+    const said = { ...(await this.said(id)), [tool]: effect };
+    await writeFile(join(folder, 'tools', id, effectsFile), JSON.stringify(said, null, 2));
+  }
+
+  private async said(id: string): Promise<Record<string, ToolEffect>> {
+    const file = join(this.options.folder, 'tools', id, effectsFile);
+    const text = await readFile(file, 'utf8').catch(() => '{}');
+    return JSON.parse(text) as Record<string, ToolEffect>;
   }
 
   /** Keeps an account's keys, encrypted. A gateway refers to them by the id given back. */

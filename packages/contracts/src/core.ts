@@ -34,7 +34,13 @@ export interface Core {
    * the middle of it, it fails, because nobody can know whether it happened. Only an action that
    * reads or drafts is then done again.
    */
-  act<T extends Json>(scope: Scope, callId: Id, action: Action, run: () => Promise<T>): Promise<T>;
+  act<T extends Json>(
+    scope: Scope,
+    callId: Id,
+    action: Action,
+    /** Gets the action's details, which the person may have changed before allowing it. */
+    run: (details: Json) => Promise<T>,
+  ): Promise<T>;
   /** Refused unless listed in `permissions.manage`. */
   readonly manage: Manage;
   /** Technical log. The activity history is written by the core alone. */

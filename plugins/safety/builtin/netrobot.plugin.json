@@ -1,0 +1,15 @@
+{
+  "id": "safety",
+  "type": "safety",
+  "name": "Permissions",
+  "description": "Decides what each agent may do, and asks you about the rest.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {},
+  "dataVersion": 1
+}

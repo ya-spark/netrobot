@@ -38,10 +38,22 @@ const safety = {
   answer: vi.fn<Safety['answer']>(),
 };
 
+const words = 'Agent inbox may not send mail to sam@example.com';
+
 /** A new one on the same database, as after a restart. */
 function newGate(find: () => Promise<Safety> = async () => safety as unknown as Safety) {
   const events = new EventHub(scopes, () => {});
-  const options = { db, scopes, activity, redactor, events, pause, safety: find, limit: 100 };
+  const options = {
+    db,
+    scopes,
+    activity,
+    redactor,
+    events,
+    pause,
+    safety: find,
+    describe: async () => words,
+    limit: 100,
+  };
   return new Gate(options);
 }
 
@@ -118,8 +130,7 @@ test('keeps the wording of the rule that decided', async () => {
     },
   ]);
   await expect(act()).rejects.toThrow('Not Sam.');
-  const ruleText = 'Agent inbox may not do "mail.send", only for recipient: sam@example.com';
-  expect(await history()).toEqual([['refused', { ruleId: 'r1', ruleText }]]);
+  expect(await history()).toEqual([['refused', { ruleId: 'r1', ruleText: words }]]);
 });
 
 const asked = async (action = send, callId = 'call-1', approvalId = 'approval-1') => {

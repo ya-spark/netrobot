@@ -168,7 +168,34 @@ export function Connections() {
           <h3>{server.name}</h3>
           <p className="quiet">{server.description}</p>
           {server.problem && <p className="notice">{server.problem}</p>}
-          {server.tools.length > 0 && <p>{server.tools.map((tool) => tool.name).join(', ')}</p>}
+          {!server.added && server.tools.length > 0 && (
+            <p>{server.tools.map((tool) => tool.name).join(', ')}</p>
+          )}
+          {server.added &&
+            server.tools.map((tool) => (
+              <label key={tool.name}>
+                {tool.name}
+                <select
+                  value={tool.effect ?? ''}
+                  onChange={(event) =>
+                    void work(async () => {
+                      await call(`/api/servers/${server.id}/effect`, 'PUT', {
+                        tool: tool.name,
+                        effect: event.target.value,
+                      });
+                      await servers.reload();
+                    })
+                  }
+                >
+                  {!tool.effect && <option value="">{words.notSaid}</option>}
+                  {Object.entries(words.toolEffects).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
           {server.added && (
             <button
               type="button"

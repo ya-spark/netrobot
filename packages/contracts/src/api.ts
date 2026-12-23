@@ -6,6 +6,7 @@ import type { Message } from './core.js';
 import type { PluginType } from './manifest.js';
 import type { ModelInfo, Price } from './models.js';
 import type { PluginState } from './plugin.js';
+import type { Action, Permission } from './safety.js';
 import type { Job, JobStatus, Step } from './runtime.js';
 
 export interface PluginForm {
@@ -92,6 +93,23 @@ export interface ToolServer {
   description: string;
   /** True for one the owner added, which can be removed. */
   added: boolean;
-  tools: { name: string; description: string }[];
+  tools: { name: string; description: string; effect?: ToolEffect }[];
   problem?: string;
+}
+
+/**
+ * What the owner says a tool of an added server does: only reads, makes small changes, sends or
+ * runs things, or can delete for good or pay. Until they say, it counts as the last.
+ */
+export type ToolEffect = 'read' | 'change' | 'run' | 'erase';
+
+/** A rule on the Permissions screen, with its plain words. */
+export type RuleView = Permission & { text: string };
+
+/** An action that waits for the person, and the rules they can keep, narrowest first. */
+export interface Waiting {
+  approvalId: Id;
+  agentId?: Id;
+  action: Action;
+  suggested: (Pick<Permission, 'agentId' | 'action' | 'only'> & { text: string })[];
 }

@@ -14,9 +14,13 @@ function matches(rule: Permission, action: Asked, agentId: string | undefined): 
   const limits = Object.entries(rule.only);
   if (limits.length === 0) return true;
   if (rule.answer === 'allow') {
-    // Every target must be covered, including ones the rule does not mention.
-    return Object.entries(action.targets).every(([name, values]) =>
-      values.every((value) => rule.only[name]?.includes(value)),
+    // Every target must be covered, including ones the rule does not mention. And what the
+    // rule is limited to must be there: an action through no account is not through this one.
+    return (
+      limits.every(([name]) => (action.targets[name]?.length ?? 0) > 0) &&
+      Object.entries(action.targets).every(([name, values]) =>
+        values.every((value) => rule.only[name]?.includes(value)),
+      )
     );
   }
   return limits.some(([name, values]) =>

@@ -196,9 +196,9 @@ export function fakeCore(options: FakeCoreOptions = {}): FakeCore {
     },
 
     /** Allows everything, but never does the same call twice. */
-    async act(scope, callId, _action, run) {
+    async act(scope, callId, action, run) {
       const key = `${check(scope).workspaceId}/${callId}`;
-      if (!done.has(key)) done.set(key, await run());
+      if (!done.has(key)) done.set(key, await run(action.details));
       return done.get(key) as never;
     },
 

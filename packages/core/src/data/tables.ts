@@ -109,6 +109,9 @@ export interface Tables {
     at: Time;
   };
 
+  /** What a person changed an action to before allowing it. */
+  edits: { workspaceId: Id; approvalId: Id; details: string };
+
   /** Which plugin does each job, and those that did it before. */
   activations: {
     seq: Generated<number>;

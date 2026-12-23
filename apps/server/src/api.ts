@@ -3,6 +3,8 @@ import {
   type Agent,
   type AppState,
   type Gateway,
+  type Permission,
+  type ToolEffect,
   type ChatView,
   type Json,
   type Memories,
@@ -452,12 +454,85 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       },
     );
 
-    routes.get('/api/approvals', () => core().gate.waiting(me()));
-    routes.post<Params & { Body: { answer: 'allow' | 'deny' } }>(
+    const choice = {
+      type: 'object',
+      required: ['agentId', 'action', 'only'],
+      additionalProperties: false,
+      properties: {
+        agentId: text,
+        action: {
+          anyOf: [
+            text,
+            {
+              type: 'object',
+              required: ['effect'],
+              additionalProperties: false,
+              properties: {
+                effect: {
+                  enum: [
+                    'read',
+                    'draft',
+                    'change',
+                    'send',
+                    'post',
+                    'spend',
+                    'delete',
+                    'erase',
+                    'run',
+                  ],
+                },
+              },
+            },
+          ],
+        },
+        only: {
+          type: 'object',
+          additionalProperties: { type: 'array', items: { type: 'string' } },
+        },
+        until: { type: 'string', format: 'date-time' },
+      },
+    };
+    type Choice = Pick<Permission, 'agentId' | 'action' | 'only' | 'until'>;
+
+    routes.get('/api/approvals', () => core().rules.waiting(me()));
+    routes.post<Params & { Body: { answer: 'allow' | 'deny'; keep?: Choice; edited?: unknown } }>(
       '/api/approvals/:id',
-      body(['answer'], { answer: { enum: ['allow', 'deny'] } }),
+      body(['answer'], { answer: { enum: ['allow', 'deny'] }, keep: choice, edited: {} }),
       async (request) => {
-        await core().gate.answer(me(), request.params.id, request.body.answer);
+        const { answer, keep, edited } = request.body;
+        await core().rules.answer(me(), request.params.id, answer, keep, edited as Json);
+        return {};
+      },
+    );
+
+    routes.get('/api/rules', () => core().rules.list(me()));
+    routes.put<{ Body: { id?: string; answer: Permission['answer']; rule: Choice } }>(
+      '/api/rules',
+      body(['answer', 'rule'], {
+        id: text,
+        answer: { enum: ['allow', 'ask', 'deny'] },
+        rule: choice,
+      }),
+      async (request) => {
+        const { id, answer, rule } = request.body;
+        await core().rules.save(me(), { ...rule, ...(id && { id }), answer });
+        return {};
+      },
+    );
+    routes.delete<Params>('/api/rules/:id', async (request) => {
+      await core().rules.delete(me(), request.params.id);
+      return {};
+    });
+
+    routes.put<Params & { Body: { tool: string; effect: ToolEffect } }>(
+      '/api/servers/:id/effect',
+      body(['tool', 'effect'], {
+        tool: text,
+        effect: { enum: ['read', 'change', 'run', 'erase'] },
+      }),
+      async (request) => {
+        const { tool, effect } = request.body;
+        await core().connections.setEffect(me(), request.params.id, tool, effect);
         return {};
       },
     );
