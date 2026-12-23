@@ -22,7 +22,13 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
   const chat = await history(core, scope, job);
   const asked = chat.findLast(({ role }) => role === 'user')?.text ?? '';
 
-  const parts = [`You are ${agent.name}. Your role: ${agent.role}.`, agent.instructions, rules];
+  const today = new Date().toLocaleDateString('en-GB', { dateStyle: 'full' });
+  const parts = [
+    `You are ${agent.name}. Your role: ${agent.role}.`,
+    agent.instructions,
+    rules,
+    `Today is ${today}.`,
+  ];
 
   const memory = await core.use('memory').catch(() => undefined);
   if (memory && (await memoryTools({ core, job })).length > 0) {
