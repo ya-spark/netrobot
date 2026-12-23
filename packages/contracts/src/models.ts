@@ -18,6 +18,8 @@ export interface ModelToolCall {
   id: string;
   name: string;
   input: Json;
+  /** The provider's own notes on this call. Hand it back unchanged with the same call. */
+  extra?: Json;
 }
 
 export interface ModelMessage {
@@ -41,7 +43,8 @@ export type ModelPart =
     };
 
 export interface Models extends Base {
-  list(): Promise<ModelInfo[]>;
+  /** What this workspace can use, with its own keys and settings. */
+  list(scope: Scope): Promise<ModelInfo[]>;
   /** Always finishes with an "end" part. A caller that stops reading ends the request. */
   run(
     scope: Scope,

@@ -13,7 +13,7 @@ import { healthy, PluginFailure } from '../index.js';
 export function exampleModels(): Models {
   return {
     ...healthy,
-    list: async () => [
+    list: async (_scope) => [
       { id: 'echo', name: 'Echo', local: true, tools: true, contextTokens: 100_000 },
     ],
     async *run(_scope, { model, messages }): AsyncIterable<ModelPart> {

@@ -50,7 +50,9 @@ export function modelsKit(kit: Kit<'models'>) {
     return model.id;
   };
   kit.with('answers, and says how many tokens it used', async ({ core, plugin }) => {
-    const parts: ModelPart[] = await all(plugin.run(core.scope(), ask(await first(plugin.list()))));
+    const parts: ModelPart[] = await all(
+      plugin.run(core.scope(), ask(await first(plugin.list(core.scope())))),
+    );
     const last = parts.at(-1);
     assert(last?.type === 'end', 'The last part must be "end"');
     same(parts.filter(({ type }) => type === 'end').length, 1, 'Number of "end" parts');
@@ -61,7 +63,7 @@ export function modelsKit(kit: Kit<'models'>) {
     );
   });
   kit.with('ends when the reader stops early', async ({ core, plugin }) => {
-    const model = await first(plugin.list());
+    const model = await first(plugin.list(core.scope()));
     await within(
       2000,
       (async () => {

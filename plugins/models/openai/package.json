@@ -1,0 +1,14 @@
+{
+  "name": "@netrobot/plugin-models-openai",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "dependencies": {
+    "@netrobot/contracts": "0.0.0",
+    "@netrobot/plugin-sdk": "0.0.0",
+    "ai": "^7.1.18",
+    "@ai-sdk/openai": "^4.0.143"
+  }
+}

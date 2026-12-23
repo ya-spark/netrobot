@@ -1,0 +1,33 @@
+{
+  "id": "ollama",
+  "type": "models",
+  "name": "Ollama",
+  "description": "Models that run on your own computer, through Ollama.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "network": ["localhost:11434", "127.0.0.1:11434"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "address": {
+        "type": "string",
+        "title": "Ollama address",
+        "default": "http://127.0.0.1:11434"
+      },
+      "contextTokens": {
+        "type": "integer",
+        "title": "Memory for a conversation, in tokens",
+        "minimum": 2048,
+        "default": 32768
+      }
+    }
+  },
+  "dataVersion": 1
+}

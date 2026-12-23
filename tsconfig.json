@@ -5,6 +5,10 @@
     { "path": "packages/plugin-sdk" },
     { "path": "packages/core" },
     { "path": "apps/server" },
-    { "path": "apps/cli" }
+    { "path": "apps/cli" },
+    { "path": "plugins/models/claude" },
+    { "path": "plugins/models/openai" },
+    { "path": "plugins/models/gemini" },
+    { "path": "plugins/models/ollama" }
   ]
 }

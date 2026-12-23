@@ -1,0 +1,28 @@
+{
+  "id": "gemini",
+  "type": "models",
+  "name": "Gemini",
+  "description": "Gemini models from Google, with your own API key.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "network": ["generativelanguage.googleapis.com"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "title": "API key",
+        "writeOnly": true
+      }
+    },
+    "required": ["apiKey"]
+  },
+  "dataVersion": 1
+}

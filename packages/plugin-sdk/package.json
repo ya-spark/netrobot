@@ -7,9 +7,21 @@
   "exports": {
     ".": "./dist/index.js",
     "./testing": "./dist/testing/index.js",
-    "./examples": "./dist/examples/index.js"
+    "./examples": "./dist/examples/index.js",
+    "./ai-sdk": "./dist/ai-sdk.js"
   },
   "dependencies": {
     "@netrobot/contracts": "0.0.0"
+  },
+  "peerDependencies": {
+    "ai": "^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "ai": "^7.1.18"
   }
 }
