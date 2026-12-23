@@ -2,6 +2,8 @@
 export const words = {
   name: 'NetroBot',
   menu: 'Menu',
+  smallerMenu: 'Make the menu smaller',
+  widerMenu: 'Make the menu wider',
   sections: 'Sections',
   newChat: 'New chat',
   agents: 'Agents',

@@ -174,6 +174,11 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
       location.reload();
     });
 
+  const listed = models.value?.some(
+    ({ pluginId, models }) =>
+      pluginId === agent.model?.pluginId && models.some(({ id }) => id === agent.model?.model),
+  );
+
   return (
     <section className="chat">
       <header>
@@ -192,6 +197,12 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
           <option value="" disabled>
             {words.chooseModel}
           </option>
+          {/* Its provider may be out of reach just now, and the choice still stands. */}
+          {agent.model && !listed && (
+            <option value={`${agent.model.pluginId}/${agent.model.model}`}>
+              {agent.model.model}
+            </option>
+          )}
           {models.value?.map((provider) => (
             <optgroup key={provider.pluginId} label={provider.name}>
               {provider.models.map((model) => (
