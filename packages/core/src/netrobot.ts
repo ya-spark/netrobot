@@ -37,6 +37,8 @@ import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
+import { Changes } from './services/changes.js';
+import { MainAgent } from './services/main-agent.js';
 import { Channels } from './services/channels.js';
 import { Packs } from './services/packs.js';
 import { Rules } from './services/rules.js';
@@ -77,6 +79,8 @@ export class NetroBot {
   readonly library: Library;
   readonly scheduler: Scheduler;
   readonly channels: Channels;
+  readonly changes: Changes;
+  readonly main: MainAgent;
   private clock: NodeJS.Timeout | undefined;
   private listening: NodeJS.Timeout | undefined;
   readonly skills: Skills;
@@ -151,6 +155,23 @@ export class NetroBot {
       plugins: () => this.plugins,
       owner: () => this.ownerScope(),
     });
+    this.main = new MainAgent({ db, packages: options.packages, plugins: () => this.plugins });
+    this.changes = new Changes({
+      db,
+      scopes,
+      activity,
+      plugins: () => this.plugins,
+      library: () => this.library,
+      rules: () => this.rules,
+      scheduler: () => this.scheduler,
+      jobs: this.jobs,
+      owner: () => this.ownerScope(),
+      main: (workspaceId) => this.main.id(workspaceId),
+      pause: (scope, paused) => this.pauseEverything(scope, paused),
+    });
+    this.events.on('core', 'job.finished', (scope, { jobId, status }) =>
+      this.report(scope, jobId, status),
+    );
     this.skills = new Skills({ scopes, plugins: () => this.plugins });
     this.packs = new Packs({
       scopes,
@@ -384,6 +405,12 @@ export class NetroBot {
       }
     }
     await setOption(this.db, workspaceId, 'setup', true);
+    const main = await this.main.id(workspaceId);
+    if (main && (await this.chats.list(scope, main)).items.length === 0) {
+      const chat = await this.chats.create(scope, { agentId: main, title: 'Hello' });
+      const text = 'Hello, I am Netro. What would you like help with first?';
+      await this.chats.add(scope, { chatId: chat.id, from: 'agent', text }, `hello/${main}`);
+    }
     return chosen.id;
   }
 
@@ -407,11 +434,82 @@ export class NetroBot {
     const { workspaceId } = this.scopes.check(scope);
     if ((await getOption(this.db, workspaceId, 'firstAgent')) !== undefined) return undefined;
     const agents = await this.plugins.use('agents');
+    if (this.main.possible() && (await agents.list(scope)).length === 0) {
+      const netro = await this.main.make(scope);
+      await setOption(this.db, workspaceId, 'firstAgent', netro.id);
+      return netro;
+    }
     const [template] = await agents.templates(scope);
     if (!template || (await agents.list(scope)).length > 0) return undefined;
     const agent = await agents.create(scope, { templateId: template.templateId });
     await setOption(this.db, workspaceId, 'firstAgent', agent.id);
     return agent;
+  }
+
+  /** The main assistant gives a task to another agent, and waits for what it says. */
+  private async pass(scope: Scope, agentId: Id, task: string) {
+    const { workspaceId, agentId: asker } = this.scopes.check(scope);
+    const main = await this.main.id(workspaceId);
+    // Only one step: the one the task goes to is never the main assistant, so it cannot pass it on.
+    if (asker === undefined || asker !== main || agentId === main) {
+      throw new PluginFailure('not_allowed', 'Only the main assistant can pass on a task.');
+    }
+    const owner = this.ownerScope();
+    const agent = await (await this.plugins.use('agents')).get(owner, agentId);
+    if (!agent) throw new PluginFailure('not_found', 'That agent does not exist.');
+    const job = await this.jobs.send(owner, {
+      agentId,
+      text: task,
+      from: { type: 'agent', id: asker },
+    });
+    for (const end = Date.now() + 8 * 60_000; Date.now() < end;) {
+      const status = await this.jobs.status(owner, job.id);
+      if (status === 'waiting') {
+        return { status, reply: `${agent.name} is waiting for your approval.` };
+      }
+      if (status === 'done' || status === 'failed' || status === 'stopped') {
+        const reply = await this.said(owner, job.chatId, job.id);
+        return { status: status === 'done' ? ('done' as const) : ('failed' as const), reply };
+      }
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    return { status: 'waiting' as const, reply: `${agent.name} is still working on it.` };
+  }
+
+  private async said(scope: Scope, chatId: Id, jobId: Id): Promise<string> {
+    const texts: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await this.chats.messages(scope, chatId, after);
+      texts.push(...page.items.filter((m) => m.jobId === jobId).map((m) => m.text));
+      after = page.next;
+    } while (after !== undefined);
+    return texts.join('\n');
+  }
+
+  /** When scheduled work ends, the main assistant says so in its newest chat. */
+  private async report(scope: Scope, jobId: Id, status: string): Promise<void> {
+    const { workspaceId } = this.scopes.check(scope);
+    const owner = this.ownerScope();
+    const main = await this.main.id(workspaceId);
+    const job = await this.db
+      .selectFrom('jobs')
+      .select(['agentId', 'chatId', 'fromType'])
+      .where((is) => is.and({ workspaceId, id: jobId }))
+      .executeTakeFirst();
+    if (!main || !job || job.fromType !== 'schedule' || job.agentId === main) return;
+    const agents = await this.plugins.use('agents');
+    const agent = await agents.get(owner, job.agentId);
+    if (!agent || !(await agents.get(owner, main))) return;
+    const [newest] = (await this.chats.list(owner, main)).items;
+    const chatId =
+      newest?.id ?? (await this.chats.create(owner, { agentId: main, title: 'News' })).id;
+    const reply = (await this.said(owner, job.chatId, jobId)).slice(0, 1000);
+    const text =
+      status === 'done'
+        ? `${agent.name} finished its scheduled work:\n\n${reply}`
+        : `${agent.name} could not finish its scheduled work. Its chat says why.`;
+    await this.chats.add(owner, { chatId, from: 'agent', text }, `report/${jobId}`);
   }
 
   isPaused(scope: Scope): boolean {
@@ -487,11 +585,8 @@ export class NetroBot {
           });
         },
         activity: async (scope, filter) => this.activity.list(scopes.check(scope), filter),
-        change: async () => {
-          throw new PluginFailure('unavailable', 'NetroBot cannot be changed this way yet.', {
-            retry: false,
-          });
-        },
+        change: async (scope, change) => this.changes.ask(scope, change),
+        pass: async (scope, agentId, task) => this.pass(scope, agentId, task),
       },
       log: (level, message, data) => this.log(level, `${id}@${version}`, message, data),
     };

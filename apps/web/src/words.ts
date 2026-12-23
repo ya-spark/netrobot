@@ -286,6 +286,10 @@ export const words = {
   thisIsMe: 'This is me',
   letIn: 'Let in',
   block: 'Block',
+  changeAsked: 'Netro wants to make this change:',
+  confirmChange: 'Make this change',
+  refuseChange: 'No',
+  bringNetroBack: 'Bring back Netro',
   addPlugin: 'Add a plugin',
   pluginWarning:
     'Adding a plugin is like installing any program. It can do harm. Add only plugins from people you trust.',

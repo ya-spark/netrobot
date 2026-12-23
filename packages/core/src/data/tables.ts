@@ -123,6 +123,14 @@ export interface Tables {
     agentId: string | null;
     chatId: string | null;
   };
+  changes: {
+    workspaceId: string;
+    id: string;
+    agentId: string;
+    change: string;
+    shown: string;
+    at: string;
+  };
   schedules: {
     workspaceId: Id;
     ruleId: Id;

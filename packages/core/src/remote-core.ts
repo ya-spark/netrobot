@@ -16,7 +16,7 @@ const parts = {
   store: { get: 'call', put: 'call', delete: 'call', find: 'call' },
   files: { save: 'call', info: 'call', read: 'stream', delete: 'call' },
   chats: { list: 'call', messages: 'call', add: 'call', search: 'call' },
-  manage: { plugins: 'call', activity: 'call', change: 'call' },
+  manage: { plugins: 'call', activity: 'call', change: 'call', pass: 'call' },
 } as const satisfies {
   [P in 'store' | 'files' | 'chats' | 'manage']: Record<keyof Core[P], 'call' | 'stream'>;
 };

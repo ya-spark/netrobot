@@ -1,10 +1,11 @@
-import type { AppState, Waiting } from '@netrobot/contracts';
+import type { AppState, Chat as ChatEntry, Page, Waiting } from '@netrobot/contracts';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
 import { Approvals } from './Approvals.js';
 import { Permissions } from './Permissions.js';
 import { Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
+import { Changes } from './Changes.js';
 import { Chat } from './Chat.js';
 import { money } from './Costs.js';
 import { Logo } from './Logo.js';
@@ -47,8 +48,19 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused, nearCap, setup } = state.value;
-  if (setup) return <Setup done={state.reload} />;
+  const { agents, paused, nearCap, setup, mainMissing } = state.value;
+  if (setup) {
+    // After setup the chat opens on the hello that was just written.
+    const done = async () => {
+      const [first] = agents;
+      if (first) {
+        const { items } = await call<Page<ChatEntry>>(`/api/chats?agentId=${first.id}`);
+        if (items[0]) location.hash = `/chat/${first.id}/${items[0].id}`;
+      }
+      await state.reload();
+    };
+    return <Setup done={done} />;
+  }
   const chatting = !screen || screen === 'chat';
   const current = agents.find(({ id }) => id === first) ?? agents[0];
   const link = (to: string, label: string) => (
@@ -81,6 +93,11 @@ export function App() {
           </a>
         ))}
         <a href="#/agent">+ {words.newAgent}</a>
+        {mainMissing && (
+          <button type="button" onClick={() => void call('/api/netro', 'POST').then(state.reload)}>
+            {words.bringNetroBack}
+          </button>
+        )}
         <hr />
         <a href="#/approvals" aria-current={screen === 'approvals' ? 'page' : undefined}>
           {words.approvals} {count > 0 && <b>{count}</b>}
@@ -118,6 +135,7 @@ export function App() {
             <a href="#/settings">{words.settings}</a>
           </p>
         )}
+        {(chatting || screen === 'approvals') && <Changes />}
         {chatting && current && (
           <Chat
             key={`${current.id}/${second ?? ''}`}

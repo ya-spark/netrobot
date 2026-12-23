@@ -1,0 +1,80 @@
+{
+  "id": "netrobot-manage",
+  "type": "tools",
+  "name": "NetroBot itself",
+  "description": "Lets your main assistant look at and set up NetroBot. Changes wait for your click.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "use": ["agents", "automation", "gateways", "safety"],
+    "manage": true
+  },
+  "tools": {
+    "list_agents": {
+      "effect": "read"
+    },
+    "list_starter_agents": {
+      "effect": "read"
+    },
+    "list_tool_groups": {
+      "effect": "read"
+    },
+    "list_schedules": {
+      "effect": "read"
+    },
+    "list_plugins": {
+      "effect": "read"
+    },
+    "list_rules": {
+      "effect": "read"
+    },
+    "recent_activity": {
+      "effect": "read"
+    },
+    "ask_agent": {
+      "effect": "read"
+    },
+    "create_agent": {
+      "effect": "read"
+    },
+    "change_agent": {
+      "effect": "read"
+    },
+    "delete_agent": {
+      "effect": "read"
+    },
+    "create_schedule": {
+      "effect": "read"
+    },
+    "pause_schedule": {
+      "effect": "read"
+    },
+    "delete_schedule": {
+      "effect": "read"
+    },
+    "limit_agents": {
+      "effect": "read"
+    },
+    "delete_rule": {
+      "effect": "read"
+    },
+    "add_plugin": {
+      "effect": "read"
+    },
+    "delete_plugin": {
+      "effect": "read"
+    },
+    "stop_everything": {
+      "effect": "read"
+    },
+    "resume_everything": {
+      "effect": "read"
+    }
+  },
+  "dataVersion": 1
+}

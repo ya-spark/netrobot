@@ -155,6 +155,12 @@ export interface Manage {
     scope: Scope,
     change: Change,
   ): Promise<{ status: 'done' } | { status: 'waiting'; confirmationId: Id }>;
+  /** Gives a simple task to another agent, and brings back what it said. */
+  pass(
+    scope: Scope,
+    agentId: Id,
+    task: string,
+  ): Promise<{ status: 'done' | 'waiting' | 'failed'; reply: string }>;
 }
 
 /** Without an id, something new is made. */
