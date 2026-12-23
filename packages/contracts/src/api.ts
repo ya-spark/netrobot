@@ -2,6 +2,7 @@
 import type { Agent } from './agents.js';
 import type { Rule } from './automation.js';
 import type { Id, Json } from './basics.js';
+import type { Gateway } from './gateways.js';
 import type { MemoryItem, MemoryPlace, MemorySuggestion } from './memory.js';
 import type { Message } from './core.js';
 import type { PluginType } from './manifest.js';
@@ -127,12 +128,18 @@ export interface Memories {
   learning: boolean;
 }
 
-/** An MCP server, and the tools it offers. */
+/** A gateway on the Gateways screen. */
+export type GatewayView = Gateway & {
+  /** The one NetroBot comes with, which cannot be deleted. */
+  isDefault: boolean;
+};
+
+/** An MCP server or a tool pack, and the tools it offers. */
 export interface ToolServer {
   id: string;
   name: string;
   description: string;
-  /** True for one the owner added, which can be removed. */
+  /** True for an MCP server the owner added. Any other is a tool pack, added as a plugin. */
   added: boolean;
   tools: { name: string; description: string; effect?: ToolEffect }[];
   problem?: string;

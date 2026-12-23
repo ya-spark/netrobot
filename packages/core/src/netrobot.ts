@@ -53,6 +53,7 @@ import { Rules } from './services/rules.js';
 import { Scheduler } from './services/scheduler.js';
 import { Skills } from './services/skills.js';
 import { Jobs } from './services/jobs.js';
+import { GatewayService } from './services/gateways.js';
 import { Library } from './services/library.js';
 import { Memories } from './services/memories.js';
 import { Learner } from './services/learner.js';
@@ -94,6 +95,7 @@ export class NetroBot {
   readonly changes: Changes;
   readonly backups: BackupService;
   readonly updates: Updates;
+  readonly gateways: GatewayService;
   readonly main: MainAgent;
   /** About the person, and how the main assistant should be. */
   readonly profile: ProfileService;
@@ -178,7 +180,17 @@ export class NetroBot {
       plugins: () => this.plugins,
       owner: () => this.ownerScope(),
     });
-    this.main = new MainAgent({ db, packages: options.packages, plugins: () => this.plugins });
+    this.gateways = new GatewayService({
+      db,
+      plugins: () => this.plugins,
+      main: (workspaceId) => this.main.id(workspaceId),
+    });
+    this.main = new MainAgent({
+      db,
+      packages: options.packages,
+      plugins: () => this.plugins,
+      defaultGateway: (scope) => this.gateways.default(scope),
+    });
     this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
     this.documents = new Documents({
       db,

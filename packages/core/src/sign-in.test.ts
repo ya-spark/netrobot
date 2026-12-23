@@ -71,7 +71,7 @@ const keyFile = JSON.stringify({ installed: { client_id: 'me', client_secret: 'm
 const server = async () =>
   (await netrobot.connections.list(person())).find(({ id }) => id === 'gmail')!;
 
-test('a key file and a sign-in make a Gmail gateway, and disconnecting removes it', async () => {
+test('a key file and a sign-in make a Gmail gateway, and disconnecting signs out of it', async () => {
   expect((await server()).signIn).toMatchObject({ hasKey: false, connected: false });
   expect((await server()).tools.map(({ name }) => name)).toContain('search_threads');
   await expect(netrobot.connections.setClient(person(), 'gmail', '{}')).rejects.toMatchObject({
@@ -111,10 +111,46 @@ test('a key file and a sign-in make a Gmail gateway, and disconnecting removes i
 
   await netrobot.connections.disconnect(person(), 'gmail');
   expect(asked.at(-1)!.get('token')).toBe('long');
-  expect(await gateways.list(person())).toEqual([]);
+  // The tools stay in the gateway, to connect again.
+  expect((await gateways.list(person()))[0]!.tools).toEqual([{ pluginId: 'gmail' }]);
+  expect((await server()).signIn).toMatchObject({ connected: false });
   await expect(netrobot.connections.keys('gmail', signInId!)).rejects.toMatchObject({
     code: 'not_found',
   });
+});
+
+test('two gateways can have a Gmail account each', async () => {
+  const { connections } = netrobot;
+  await connections.setClient(person(), 'gmail', keyFile);
+  const gateways = await netrobot.plugins.use('gateways');
+  const tools = [{ pluginId: 'gmail' }];
+  const home = await gateways.save(person(), { name: 'Home', tools });
+  const work = await gateways.save(person(), { name: 'Work', tools });
+  const connect = async (gatewayId: string) => {
+    const url = new URL(await connections.authorize(person(), 'gmail', back, gatewayId));
+    await connections.finish(url.searchParams.get('state')!, 'the-code');
+  };
+  const account = async (id: string) =>
+    (await gateways.list(person())).find((one) => one.id === id)!.tools[0]!.signInId;
+  const revoked = () => asked.filter((fields) => fields.has('token')).length;
+
+  await connect(home.id);
+  expect(await account(work.id)).toBeUndefined();
+  await connect(work.id);
+  const first = await account(home.id);
+  expect(await account(work.id)).not.toBe(first);
+
+  // Signing in again forgets the account before, and leaves the other gateway alone.
+  await connect(home.id);
+  await expect(connections.keys('gmail', first!)).rejects.toMatchObject({ code: 'not_found' });
+  await connections.disconnect(person(), 'gmail', home.id);
+  await expect(connections.keys('gmail', (await account(work.id))!)).resolves.toBeDefined();
+  expect(revoked()).toBe(0);
+
+  // Taking the tools out of the last one signs out for good.
+  await gateways.save(person(), { ...work, tools: [] });
+  await connections.tidy(person());
+  expect(revoked()).toBe(1);
 });
 
 test('mail that is sent can be allowed only for the people it names', async () => {

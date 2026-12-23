@@ -429,6 +429,11 @@ main > section > form > h2 {
   margin: 2.25rem 0 0.75rem;
 }
 
+main > section > h2 + .quiet {
+  max-width: 65ch;
+  margin: 0 0 1rem;
+}
+
 .titled {
   display: flex;
   flex-wrap: wrap;
@@ -602,6 +607,16 @@ main > section > form > h2 {
 
 .fold > .inside {
   padding: 0.75rem 1.25rem 1.25rem;
+}
+
+.account {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.account h3 {
+  margin: 0 0 0.35rem;
 }
 
 .badge {
