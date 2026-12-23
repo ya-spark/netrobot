@@ -1,0 +1,12 @@
+{
+  "name": "@netrobot/plugin-memory-builtin",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "dependencies": {
+    "@netrobot/contracts": "0.0.0",
+    "@netrobot/plugin-sdk": "0.0.0"
+  }
+}

@@ -2,7 +2,7 @@
 
 An open source AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email. Sending and deleting wait for your approval. You can set rules that allow more, but deleting something for good and paying always ask.
 
-The project has just started. You can chat with agents using your own AI key or a model on your computer through [Ollama](https://ollama.com). Tools, email, memory and schedules come next.
+The project has just started. You can chat with agents using your own AI key or a model on your computer through [Ollama](https://ollama.com). It remembers useful things, which you can see and delete. Tools, email and schedules come next.
 
 ## Try it
 

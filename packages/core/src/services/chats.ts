@@ -144,6 +144,18 @@ export class CoreChats extends PluginChats {
   }
 
   /** Days to keep a chat that nobody writes in, or `null` to keep it until it is deleted. */
+  /** One message of a chat. */
+  async find(scope: Scope, chatId: Id, messageId: Id): Promise<Message | undefined> {
+    let after: string | undefined;
+    do {
+      const page = await this.messages(scope, chatId, after);
+      const found = page.items.find(({ id }) => id === messageId);
+      if (found) return found;
+      after = page.next;
+    } while (after !== undefined);
+    return undefined;
+  }
+
   async clearAfter(scope: Scope): Promise<number | null> {
     const { workspaceId } = this.scopes.check(scope);
     return (await getOption<number>(this.db, workspaceId, clearing)) ?? null;

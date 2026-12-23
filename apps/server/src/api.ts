@@ -4,6 +4,8 @@ import {
   type AppState,
   type ChatView,
   type Json,
+  type Memories,
+  type MemoryItem,
   type Message,
   isPluginError,
   type Price,
@@ -284,6 +286,100 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       async (request) => {
         await core().jobs.redirect(me(), request.params.id, request.body.text);
         return {};
+      },
+    );
+
+    const memory = () => core().plugins.use('memory');
+    async function remembered(): Promise<MemoryItem[]> {
+      const items: MemoryItem[] = [];
+      let after: string | undefined;
+      do {
+        const page = await (await memory()).list(me(), { ...(after !== undefined && { after }) });
+        items.push(...page.items);
+        after = page.next;
+      } while (after !== undefined);
+      return items.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    }
+    routes.get('/api/memories', async (): Promise<Memories> => {
+      const { learner } = core();
+      return {
+        items: await remembered(),
+        waiting: await learner.waiting(me()),
+        learning: await learner.learning(owner.workspaceId),
+      };
+    });
+    routes.patch<Params & { Body: { text: string } }>(
+      '/api/memories/:id',
+      body(['text'], { text }),
+      async (request) => (await memory()).update(me(), request.params.id, request.body.text),
+    );
+    routes.delete<Params>('/api/memories/:id', async (request) => {
+      await (await memory()).delete(me(), request.params.id);
+      return {};
+    });
+    routes.post<Params & { Body: { save: boolean } }>(
+      '/api/memories/waiting/:id',
+      body(['save'], { save: { type: 'boolean' } }),
+      async (request) => {
+        await core().learner.answer(me(), request.params.id, request.body.save);
+        return {};
+      },
+    );
+    routes.put<{ Body: { learning: boolean } }>(
+      '/api/memories/learning',
+      body(['learning'], { learning: { type: 'boolean' } }),
+      async (request) => {
+        await core().learner.setLearning(me(), request.body.learning);
+        return {};
+      },
+    );
+    /** As a text anyone can read, or as data another copy of NetroBot can take in. */
+    routes.get<{ Querystring: { as?: string } }>('/api/memories/export', async (request, reply) => {
+      const items = await remembered();
+      const plain = request.query.as === 'text';
+      reply.header(
+        'content-disposition',
+        `attachment; filename="memories.${plain ? 'txt' : 'json'}"`,
+      );
+      if (!plain) return reply.send(items);
+      const lines = items.map(({ text, savedAt }) => `- ${text} (saved ${savedAt.slice(0, 10)})`);
+      return reply.type('text/plain; charset=utf-8').send(lines.join('\n') + '\n');
+    });
+    const short = { type: 'string', minLength: 1, maxLength: 200 };
+    routes.post<{ Body: MemoryItem[] }>(
+      '/api/memories/import',
+      {
+        schema: {
+          body: {
+            type: 'array',
+            maxItems: 10_000,
+            items: {
+              type: 'object',
+              required: ['id', 'text', 'layer', 'ownerId', 'source', 'sensitive', 'savedAt'],
+              additionalProperties: false,
+              properties: {
+                id: short,
+                text,
+                layer: { enum: ['user', 'agent', 'team', 'project'] },
+                ownerId: short,
+                source: {
+                  type: 'object',
+                  required: ['type', 'id'],
+                  properties: { type: short, id: short },
+                },
+                corrects: short,
+                sensitive: { type: 'boolean' },
+                savedAt: short,
+              },
+            },
+          },
+        },
+      },
+      async (request) => {
+        async function* each() {
+          yield* request.body;
+        }
+        return (await memory()).import(me(), each());
       },
     );
 

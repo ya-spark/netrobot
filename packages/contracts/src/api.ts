@@ -1,6 +1,7 @@
 /** What the server sends to the web app, where it is not one of the plugins' own types. */
 import type { Agent } from './agents.js';
 import type { Id, Json } from './basics.js';
+import type { MemoryItem, MemorySuggestion } from './memory.js';
 import type { Message } from './core.js';
 import type { PluginType } from './manifest.js';
 import type { ModelInfo, Price } from './models.js';
@@ -75,4 +76,11 @@ export interface SignInState {
   mustChange: boolean;
   /** What to say above the sign-in form. */
   hint?: string;
+}
+
+export interface Memories {
+  items: MemoryItem[];
+  waiting: MemorySuggestion[];
+  /** Whether useful things are saved without being asked. */
+  learning: boolean;
 }

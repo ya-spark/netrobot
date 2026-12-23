@@ -4,6 +4,7 @@ import { call, useLoaded } from './api.js';
 import { Chat } from './Chat.js';
 import { money } from './Costs.js';
 import { Logo } from './Logo.js';
+import { MemoryScreen } from './Memory.js';
 import {
   ActivityScreen,
   AgentForm,
@@ -88,6 +89,7 @@ export function App() {
         <a href="#/approvals" aria-current={screen === 'approvals' ? 'page' : undefined}>
           {words.approvals} {count > 0 && <b>{count}</b>}
         </a>
+        {link('memory', words.memory)}
         {link('activity', words.activity)}
         <hr />
         {link('plugins', words.plugins)}
@@ -127,6 +129,7 @@ export function App() {
         )}
         {screen === 'approvals' && <Approvals waiting={waiting.value ?? []} agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
+        {screen === 'memory' && <MemoryScreen />}
         {screen === 'plugins' && <Plugins />}
         {screen === 'settings' && <Settings agents={agents} />}
         {screen === 'agent' && (

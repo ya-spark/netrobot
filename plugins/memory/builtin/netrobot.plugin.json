@@ -1,0 +1,15 @@
+{
+  "id": "memory",
+  "type": "memory",
+  "name": "Memory",
+  "description": "Remembers what matters, and brings back what fits.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {},
+  "dataVersion": 1
+}
