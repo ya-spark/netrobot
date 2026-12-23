@@ -32,10 +32,10 @@ export async function exampleMemory(core: Core): Promise<Memory> {
       const all = await memories.all(scope);
       return { items: all.filter((item) => layer === undefined || item.layer === layer) };
     },
-    async update(scope, id, text) {
+    async update(scope, id, text, group) {
       const item = await memories.get(scope, id);
       if (!item) throw new PluginFailure('not_found', 'That memory does not exist.');
-      return memories.put(scope, { ...item, text });
+      return memories.put(scope, { ...item, text, ...(group !== undefined && { group }) });
     },
     async delete(scope, id) {
       for (let next: string | undefined = id; next !== undefined;) {

@@ -70,6 +70,7 @@ const agents = {
 const memory = {
   ...healthy,
   recall: async () => [],
+  list: async () => ({ items: [] }),
   save: async () => {
     throw new PluginFailure('unavailable', 'Not in this test.');
   },
