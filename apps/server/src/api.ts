@@ -14,6 +14,7 @@ import {
   type Price,
   type ProviderModels,
   type Scope,
+  type Skill,
   type SentMessage,
   type SignInState,
   toFailure,
@@ -178,6 +179,7 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       avatar: { type: 'string', maxLength: 8 },
       instructions: { type: 'string', maxLength: 20_000 },
       gatewayIds: { type: 'array', maxItems: 50, items: text },
+      skillIds: { type: 'array', maxItems: 50, items: text },
       model: {
         type: 'object',
         required: ['pluginId', 'model'],
@@ -541,6 +543,66 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
         return {};
       },
     );
+
+    routes.get('/api/skills', async () => await agents().then((a) => a.skills(me())));
+    routes.post<{ Body: { link?: string; name?: string; file?: string } }>(
+      '/api/skills/read',
+      {
+        bodyLimit: 8 * 1024 * 1024,
+        ...body([], {
+          link: { type: 'string', maxLength: 2000 },
+          name: { type: 'string', maxLength: 300 },
+          file: { type: 'string' },
+        }),
+      },
+      async (request) => {
+        const { link, name = '', file } = request.body;
+        if (link !== undefined) return core().skills.fromLink(me(), link);
+        return core().skills.fromFile(me(), name, Buffer.from(file ?? '', 'base64'));
+      },
+    );
+    type NewSkill = Pick<Skill, 'name' | 'description' | 'text' | 'files'> & { id?: string };
+    routes.put<{
+      Body: { skill: NewSkill; agentIds: string[]; from?: 'person' | 'community' };
+    }>(
+      '/api/skills',
+      {
+        bodyLimit: 2 * 1024 * 1024,
+        ...body(['skill', 'agentIds'], {
+          skill: {
+            type: 'object',
+            required: ['name', 'description', 'text', 'files'],
+            additionalProperties: false,
+            properties: {
+              id: text,
+              name: { type: 'string', minLength: 1, maxLength: 100 },
+              description: { type: 'string', maxLength: 500 },
+              text: { type: 'string', minLength: 1, maxLength: 200_000 },
+              files: {
+                type: 'array',
+                maxItems: 100,
+                items: {
+                  type: 'object',
+                  required: ['path'],
+                  additionalProperties: false,
+                  properties: { path: text, text: { type: 'string' } },
+                },
+              },
+            },
+          },
+          agentIds: { type: 'array', maxItems: 100, items: text },
+          from: { enum: ['person', 'community'] },
+        }),
+      },
+      async (request) => {
+        const { skill, agentIds, from } = request.body;
+        return { id: await core().skills.add(me(), skill, agentIds, from) };
+      },
+    );
+    routes.delete<Params>('/api/skills/:id', async (request) => {
+      await core().skills.delete(me(), request.params.id);
+      return {};
+    });
 
     routes.get('/api/rules', () => core().rules.list(me()));
     routes.put<{ Body: { id?: string; answer: Permission['answer']; rule: Choice } }>(

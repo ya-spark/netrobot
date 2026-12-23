@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type Action,
+  type Agents,
   type Agent,
   type Channel,
   type Core,
@@ -36,6 +37,7 @@ import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
 import { Rules } from './services/rules.js';
+import { Skills } from './services/skills.js';
 import { Jobs } from './services/jobs.js';
 import { Learner } from './services/learner.js';
 import { Pause } from './services/pause.js';
@@ -64,6 +66,7 @@ export class NetroBot {
   readonly costs: Costs;
   readonly connections: Connections;
   readonly rules: Rules;
+  readonly skills: Skills;
   readonly learner: Learner;
   readonly chats: CoreChats;
   readonly jobs: Jobs;
@@ -128,6 +131,7 @@ export class NetroBot {
       plugins: () => this.plugins,
       gate: () => this.gate,
     });
+    this.skills = new Skills({ scopes, plugins: () => this.plugins });
     this.connections = new Connections({
       db,
       scopes,
@@ -485,6 +489,23 @@ export class NetroBot {
             return null;
           });
         },
+      };
+      return guarded as Interfaces[T];
+    }
+    if (used.type === 'agents') {
+      // A plugin may look. Only a person says what an agent is and what it may reach.
+      const agents = calls as Agents;
+      const no = async (): Promise<never> => {
+        throw new PluginFailure('not_allowed', 'Only you can change your agents and skills.');
+      };
+      const guarded: Agents = {
+        ...agents,
+        create: no,
+        update: no,
+        delete: no,
+        saveSkill: no,
+        deleteSkill: no,
+        import: no,
       };
       return guarded as Interfaces[T];
     }

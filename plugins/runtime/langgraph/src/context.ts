@@ -30,7 +30,12 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
   }
   if (agent.skillIds.length > 0) {
     for (const skill of await agents.skills(scope)) {
-      if (agent.skillIds.includes(skill.id)) parts.push(`Skill "${skill.name}":\n${skill.text}`);
+      if (!agent.skillIds.includes(skill.id)) continue;
+      // Its text files come with it. Nothing in a skill is ever run.
+      const files = skill.files.flatMap(({ path, text }) =>
+        text !== undefined && /\.(md|markdown|txt)$/i.test(path) ? [`File ${path}:\n${text}`] : [],
+      );
+      parts.push([`Skill "${skill.name}":\n${skill.text}`, ...files].join('\n\n'));
     }
   }
 

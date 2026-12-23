@@ -23,7 +23,8 @@ export interface Skill {
   description: string;
   /** The whole SKILL.md. */
   text: string;
-  files: { path: string; fileId: Id }[];
+  /** What else is in its folder. A file that is not text has only its name. */
+  files: { path: string; fileId?: Id; text?: string }[];
   madeBy: 'person' | 'agent' | 'community';
 }
 
