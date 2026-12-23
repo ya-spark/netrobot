@@ -88,6 +88,8 @@ const signIn = z.strictObject({
 const names = z.array(text);
 const toolFacts = z.strictObject({
   effect: z.enum(['read', 'draft', 'change', 'send', 'post', 'spend', 'delete', 'erase', 'run']),
+  /** Gives back what others wrote, which is read with no tools before the agent sees it. */
+  untrusted: z.boolean().optional(),
   /** Which arguments say who something goes to, so that a rule can be kept to them. */
   recipients: z
     .strictObject({

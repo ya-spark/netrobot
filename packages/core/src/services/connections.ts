@@ -173,6 +173,11 @@ export class Connections {
     return (await this.said(pluginId))[tool] ?? 'erase';
   }
 
+  untrusted(pluginId: string, tool: string): boolean {
+    const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
+    return found?.bundled === true && found.manifest.tools?.[tool]?.untrusted === true;
+  }
+
   /** Who a call goes to, as far as its arguments say. A rule can be kept to these. */
   targets(pluginId: string, tool: string, input: unknown): Record<string, string[]> {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);

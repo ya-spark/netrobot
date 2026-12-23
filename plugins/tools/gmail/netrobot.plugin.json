@@ -36,16 +36,20 @@
   },
   "tools": {
     "get_draft": {
-      "effect": "read"
+      "effect": "read",
+      "untrusted": true
     },
     "get_message": {
-      "effect": "read"
+      "effect": "read",
+      "untrusted": true
     },
     "get_thread": {
-      "effect": "read"
+      "effect": "read",
+      "untrusted": true
     },
     "list_drafts": {
-      "effect": "read"
+      "effect": "read",
+      "untrusted": true
     },
     "list_filters": {
       "effect": "read"
@@ -54,7 +58,8 @@
       "effect": "read"
     },
     "search_threads": {
-      "effect": "read"
+      "effect": "read",
+      "untrusted": true
     },
     "create_draft": {
       "effect": "draft"
