@@ -12,7 +12,7 @@ export function SharingCard() {
   return (
     <div className="card">
       <h2>{words.otherDevices}</h2>
-      <label>
+      <label className="check">
         <input
           type="checkbox"
           checked={on}
@@ -22,7 +22,7 @@ export function SharingCard() {
               .catch((error: Error) => setProblem(error.message))
               .then(sharing.reload);
           }}
-        />{' '}
+        />
         {words.shareHome}
       </label>
       {on && (

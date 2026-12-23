@@ -31,7 +31,7 @@
         "access_type": "offline",
         "prompt": "consent"
       },
-      "setupUrl": "https://support.google.com/cloud/answer/15544987"
+      "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
     }
   },
   "tools": {

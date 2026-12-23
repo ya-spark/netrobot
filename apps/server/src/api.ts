@@ -390,6 +390,8 @@ export function api(
       },
     );
     routes.post<Params>('/api/servers/:id/sign-in', async (request) => {
+      // Providers send people back to this computer only, not to an address on the home network.
+      onThisComputer(request);
       const back = `http://${request.headers.host}/api/oauth/callback`;
       return { url: await core().connections.authorize(me(), request.params.id, back) };
     });
@@ -405,7 +407,17 @@ export function api(
       '/api/oauth/callback',
       async (request, reply) => {
         const { state = '', code } = request.query;
-        if (code) await core().connections.finish(state, code);
+        // Without a code, the person said no.
+        if (!code) return reply.redirect('/#/plugins/sign-in-refused');
+        try {
+          await core().connections.finish(state, code);
+        } catch (error) {
+          const { code: why, message } = toFailure(error);
+          core().log('warn', 'server', 'A sign-in did not finish', { reason: message });
+          // The app has the words, so that a link cannot put its own on the screen.
+          const outcome = why === 'unavailable' ? 'unreachable' : 'failed';
+          return reply.redirect(`/#/plugins/sign-in-${outcome}`);
+        }
         return reply.redirect('/#/plugins');
       },
     );

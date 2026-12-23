@@ -62,6 +62,7 @@ function BackupForm({ saved, reload }: { saved: Backups; reload(): Promise<void>
       <p>
         <button
           type="button"
+          className="primary"
           onClick={() => void work(() => call('/api/backups', 'PUT', settings), words.saved)}
         >
           {words.save}
@@ -72,7 +73,7 @@ function BackupForm({ saved, reload }: { saved: Backups; reload(): Promise<void>
       </p>
       {saved.last?.problem && <p className="notice">{saved.last.problem}</p>}
       {saved.found.slice(0, 5).map((file) => (
-        <p key={file}>
+        <p key={file} className="row">
           <code>{file}</code>{' '}
           <button
             type="button"
@@ -92,7 +93,7 @@ function BackupForm({ saved, reload }: { saved: Backups; reload(): Promise<void>
   );
 }
 
-function UpdateCard() {
+export function UpdateCard() {
   const state = useLoaded<UpdateState>('/api/updates');
   const { note, work } = useWork(state.reload);
   if (!state.value) return null;
@@ -104,12 +105,12 @@ function UpdateCard() {
     <div className="card">
       <h2>{words.updates}</h2>
       <p>{words.thisVersion(version)}</p>
-      <label>
+      <label className="check">
         <input
           type="checkbox"
           checked={check}
           onChange={(e) => choose({ check: e.target.checked })}
-        />{' '}
+        />
         {words.lookForUpdates}
       </label>
       <label>
@@ -126,6 +127,7 @@ function UpdateCard() {
           {canInstall ? (
             <button
               type="button"
+              className="primary"
               onClick={() =>
                 void work(() =>
                   call('/api/updates/install', 'POST', {
@@ -160,12 +162,7 @@ function UpdateCard() {
   );
 }
 
-export function DataCards() {
-  const backups = useLoaded<Backups>('/api/backups');
-  return (
-    <>
-      {backups.value && <BackupForm saved={backups.value} reload={backups.reload} />}
-      <UpdateCard />
-    </>
-  );
+export function BackupCard() {
+  const { value, reload } = useLoaded<Backups>('/api/backups');
+  return value ? <BackupForm saved={value} reload={reload} /> : null;
 }

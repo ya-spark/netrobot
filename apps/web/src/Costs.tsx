@@ -104,7 +104,9 @@ export function CostsCard({ agents }: { agents: Agent[] }) {
       {problem && <p className="notice">{problem}</p>}
       {value && (
         <>
-          <p>{words.thisMonth(money(value.total))}</p>
+          <p className="figure">
+            {money(value.total)} <span className="quiet">{words.thisMonth}</span>
+          </p>
           {value.agents.length > 0 && (
             <table>
               <tbody>

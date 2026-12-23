@@ -23,8 +23,11 @@ export function Senders() {
       <h3>{words.senders}</h3>
       <p className="quiet">{words.sendersHelp}</p>
       {senders.value.map((sender) => (
-        <p key={`${sender.channelId}/${sender.senderId}`}>
-          {sender.name} ({sender.senderId}): {words.senderState[sender.state]}{' '}
+        <p key={`${sender.channelId}/${sender.senderId}`} className="row">
+          <span className="name">
+            {sender.name} ({sender.senderId}){' '}
+            <span className="badge">{words.senderState[sender.state]}</span>
+          </span>
           {sender.state !== 'owner' && (
             <button type="button" onClick={() => set(sender, 'owner')}>
               {words.thisIsMe}
@@ -40,7 +43,7 @@ export function Senders() {
               {words.block}
             </button>
           )}{' '}
-          <button type="button" onClick={() => set(sender)}>
+          <button type="button" className="danger" onClick={() => set(sender)}>
             {words.forget}
           </button>
         </p>

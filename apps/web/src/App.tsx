@@ -5,9 +5,11 @@ import { Approvals } from './Approvals.js';
 import { Permissions } from './Permissions.js';
 import { Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
+import { Avatar } from './Avatar.js';
 import { Changes } from './Changes.js';
 import { Chat } from './Chat.js';
 import { money } from './Costs.js';
+import { Icon } from './Icon.js';
 import { Logo } from './Logo.js';
 import { MemoryScreen } from './Memory.js';
 import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Screens.js';
@@ -61,70 +63,98 @@ export function App() {
     };
     return <Setup done={done} />;
   }
+  // The address may already be the one that is pressed, and then nothing else closes the menu.
+  const close = () => setOpen(false);
   const chatting = !screen || screen === 'chat';
   const current = agents.find(({ id }) => id === first) ?? agents[0];
-  const link = (to: string, label: string) => (
+  const link = (to: Parameters<typeof Icon>[0]['name'], label: string, waits = 0) => (
     <a href={`#/${to}`} aria-current={screen === to ? 'page' : undefined}>
+      <Icon name={to} />
       {label}
+      {waits > 0 && <b className="count">{waits}</b>}
     </a>
   );
 
   return (
     <div className="app">
-      <button type="button" className="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {words.menu}
-      </button>
+      <div className="bar">
+        <button
+          type="button"
+          className="plain"
+          aria-label={words.menu}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? 'close' : 'menu'} />
+        </button>
+        <span className="brand">
+          <Logo /> {words.name}
+        </span>
+        {count > 0 && (
+          <a href="#/approvals">
+            {words.approvals} <b className="count">{count}</b>
+          </a>
+        )}
+      </div>
       <nav className={open ? 'open' : ''}>
         <p className="brand">
           <Logo /> {words.name}
         </p>
-        <a href={current ? `#/chat/${current.id}` : '#/'}>+ {words.newChat}</a>
+        <a className="new" href={current ? `#/chat/${current.id}` : '#/'} onClick={close}>
+          <Icon name="plus" /> {words.newChat}
+        </a>
         <h2>{words.agents}</h2>
         {agents.map((agent) => (
           <a
             key={agent.id}
             href={`#/chat/${agent.id}`}
             aria-current={chatting && agent.id === current?.id ? 'page' : undefined}
+            onClick={close}
           >
-            <span className={`avatar ${speaking && agent.id === current?.id ? 'speaking' : ''}`}>
-              {agent.avatar || agent.name.slice(0, 1)}
-            </span>
-            {agent.name}
+            <Avatar agent={agent} speaking={speaking && agent.id === current?.id} />
+            <span className="name">{agent.name}</span>
           </a>
         ))}
-        <a href="#/agent">+ {words.newAgent}</a>
+        <a
+          className="quiet"
+          href="#/agent"
+          aria-current={screen === 'agent' && !first ? 'page' : undefined}
+        >
+          <Icon name="plus" /> {words.newAgent}
+        </a>
         {mainMissing && (
           <button type="button" onClick={() => void call('/api/netro', 'POST').then(state.reload)}>
             {words.bringNetroBack}
           </button>
         )}
-        <hr />
-        <a href="#/approvals" aria-current={screen === 'approvals' ? 'page' : undefined}>
-          {words.approvals} {count > 0 && <b>{count}</b>}
-        </a>
-        {link('permissions', words.permissions)}
+        <h2>{words.work}</h2>
+        {link('approvals', words.approvals, count)}
         {link('schedules', words.schedules)}
+        {link('activity', words.activity)}
+        <h2>{words.setUp}</h2>
+        {link('permissions', words.permissions)}
         {link('skills', words.skills)}
         {link('memory', words.memory)}
-        {link('activity', words.activity)}
-        <hr />
         {link('plugins', words.plugins)}
         {link('settings', words.settings)}
-        <button
-          type="button"
-          className="pause"
-          onClick={() =>
-            void call('/api/pause', 'POST', { paused: !paused }).then(() => state.reload())
-          }
-        >
-          {paused ? words.resume : words.pause}
-        </button>
-        <button
-          type="button"
-          onClick={() => void call('/api/auth/sign-out', 'POST').then(() => location.reload())}
-        >
-          {words.signOut}
-        </button>
+        <div className="foot">
+          <button
+            type="button"
+            className="plain"
+            onClick={() =>
+              void call('/api/pause', 'POST', { paused: !paused }).then(() => state.reload())
+            }
+          >
+            <Icon name={paused ? 'play' : 'pause'} /> {paused ? words.resume : words.pause}
+          </button>
+          <button
+            type="button"
+            className="plain"
+            onClick={() => void call('/api/auth/sign-out', 'POST').then(() => location.reload())}
+          >
+            <Icon name="signOut" /> {words.signOut}
+          </button>
+        </div>
       </nav>
       <main>
         {paused && <p className="notice">{words.paused}</p>}
@@ -132,7 +162,7 @@ export function App() {
         {nearCap && (
           <p className="notice">
             {words.nearCap(money(nearCap.spent), money(nearCap.cap))}{' '}
-            <a href="#/settings">{words.settings}</a>
+            <a href="#/settings/costs">{words.settings}</a>
           </p>
         )}
         {(chatting || screen === 'approvals') && <Changes />}
@@ -152,8 +182,8 @@ export function App() {
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'memory' && <MemoryScreen />}
-        {screen === 'plugins' && <Plugins />}
-        {screen === 'settings' && <Settings agents={agents} />}
+        {screen === 'plugins' && <Plugins tab={first} />}
+        {screen === 'settings' && <Settings agents={agents} tab={first} />}
         {screen === 'agent' && (
           <AgentForm
             key={first ?? 'new'}
