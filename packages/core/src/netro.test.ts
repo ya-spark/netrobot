@@ -68,7 +68,8 @@ test('setup makes Netro, who says hello', async () => {
   const { id } = await netro();
   const [chat] = (await netrobot.chats.list(person(), id)).items;
   const { items } = await netrobot.chats.messages(person(), chat!.id);
-  expect(items[0]!.text).toContain('What would you like help with');
+  expect(items[0]!.text).toContain('Hello, I am Netro');
+  expect(await netrobot.intro.step(person(), chat!.id)).toMatchObject({ step: 0, of: 5 });
 });
 
 test('an agent is created only by a click on what was shown', async () => {

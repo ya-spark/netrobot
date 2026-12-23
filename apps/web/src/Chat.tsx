@@ -10,6 +10,7 @@ import type {
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
+import { Answer, Offer, TipCard } from './FirstChat.js';
 import { Icon } from './Icon.js';
 import { Reply } from './Reply.js';
 import { words } from './words.js';
@@ -27,6 +28,11 @@ interface Props {
   chatId: string | undefined;
   /** Told while the agent is answering, so that its avatar lights up. */
   onSpeaking(speaking: boolean): void;
+  /** Whether this is the main assistant, which asks who the person is and gives tips. */
+  main: boolean;
+  /** Whether the first chat is still to be had. */
+  intro: boolean;
+  reloadState(): Promise<void>;
 }
 
 /** The agent's earlier chats, in a list that opens over the page and moves nothing. */
@@ -77,7 +83,7 @@ function PastChats(props: { agentId: string; chatId: string | undefined; chats: 
   );
 }
 
-export function Chat({ agent, chatId, onSpeaking }: Props) {
+export function Chat({ agent, chatId, onSpeaking, main, intro, reloadState }: Props) {
   const chat = useLoaded<ChatView>(chatId && `/api/chats/${chatId}`);
   const chats = useLoaded<Page<ChatInfo>>(`/api/chats?agentId=${agent.id}`);
   const models = useLoaded<ProviderModels[]>('/api/models');
@@ -157,6 +163,12 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
       void chats.reload();
     });
   }
+
+  const asking = chat.value?.intro;
+  const answered = async () => {
+    await reload();
+    await reloadState();
+  };
 
   const redirect = () =>
     act(async () => {
@@ -301,7 +313,10 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
           {problem ?? chat.problem}
         </p>
       )}
-      <form onSubmit={(event) => void send(event)}>
+      {main && intro && !chatId && <Offer done={reloadState} />}
+      {main && !intro && !live && <TipCard name={agent.name} />}
+      {asking && <Answer key={asking.step} intro={asking} done={answered} />}
+      <form hidden={asking !== undefined} onSubmit={(event) => void send(event)}>
         {files.length > 0 && (
           <div className="files">
             {files.map((file) => (

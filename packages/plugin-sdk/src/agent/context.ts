@@ -22,6 +22,7 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
   const asked = chat.findLast(({ role }) => role === 'user')?.text ?? '';
 
   const parts = [`You are ${agent.name}. Your role: ${agent.role}.`, agent.instructions, rules];
+  parts.push(await core.profile(scope));
 
   const memory = await core.use('memory').catch(() => undefined);
   const remembered = memory ? await memory.recall(scope, asked, 10) : [];
