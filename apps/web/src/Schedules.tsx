@@ -1,6 +1,7 @@
 import type { Agent, Schedule } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Fold } from './Fold.js';
 import { words } from './words.js';
 
 type Repeat = keyof typeof words.repeats;
@@ -87,103 +88,114 @@ function ScheduleForm(props: { saved?: Schedule; agents: Agent[]; reload(): Prom
   }
 
   return (
-    <form className="card" onSubmit={save}>
-      {saved && (
-        <p>
-          {rule!.paused ? words.heldBack : words.nextRun(saved.next)}{' '}
-          {saved.chatId && <a href={`#/chat/${agentId}/${saved.chatId}`}>{words.seeChat}</a>}
-        </p>
-      )}
-      <label>
-        {words.scheduleName}
-        <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        {words.who}
-        <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-          {agents.map((agent) => (
-            <option key={agent.id} value={agent.id}>
-              {agent.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {words.task}
-        <textarea required rows={3} value={task} onChange={(e) => setTask(e.target.value)} />
-      </label>
-      <label>
-        {words.how}
-        <select value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)}>
-          {Object.entries(words.repeats).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {repeat === 'once' && (
+    <Fold
+      title={rule?.name ?? words.newSchedule}
+      about={saved && (rule!.paused ? words.heldBack : words.nextRun(saved.next))}
+    >
+      <form onSubmit={save}>
+        {saved?.chatId && (
+          <p>
+            <a href={`#/chat/${agentId}/${saved.chatId}`}>{words.seeChat}</a>
+          </p>
+        )}
+        <div className="fields">
+          <label>
+            {words.scheduleName}
+            <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            {words.who}
+            <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {words.how}
+            <select value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat)}>
+              {Object.entries(words.repeats).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {repeat === 'once' && (
+            <label>
+              {words.date}
+              <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+          )}
+          {repeat === 'weekly' && (
+            <label>
+              {words.day}
+              <select value={day} onChange={(e) => setDay(e.target.value)}>
+                {words.days.map((label, index) => (
+                  <option key={label} value={String(index)}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {repeat === 'own' ? (
+            <label>
+              {words.cron}
+              <input required value={own} onChange={(e) => setOwn(e.target.value)} />
+            </label>
+          ) : (
+            <label>
+              {repeat === 'hourly' ? words.minutePast : words.time}
+              <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
+            </label>
+          )}
+        </div>
+        <p className="quiet">{words.zone(zone)}</p>
         <label>
-          {words.date}
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          {words.task}
+          <textarea required rows={3} value={task} onChange={(e) => setTask(e.target.value)} />
         </label>
-      )}
-      {repeat === 'weekly' && (
-        <label>
-          {words.day}
-          <select value={day} onChange={(e) => setDay(e.target.value)}>
-            {words.days.map((label, index) => (
-              <option key={label} value={String(index)}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {repeat === 'own' ? (
-        <label>
-          {words.cron}
-          <input required value={own} onChange={(e) => setOwn(e.target.value)} />
-        </label>
-      ) : (
-        <label>
-          {repeat === 'hourly' ? words.minutePast : words.time}
-          <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-        </label>
-      )}
-      <p className="quiet">{words.zone(zone)}</p>
-      <button type="submit">{saved ? words.save : words.create}</button>
-      {rule && (
-        <>
-          <button type="button" onClick={() => void work(() => put(!rule.paused))}>
-            {rule.paused ? words.resumeOne : words.pauseOne}
-          </button>
-          <button
-            type="button"
-            onClick={() => void work(() => call(`/api/schedules/${rule.id}/run`, 'POST'))}
-          >
-            {words.runNow}
-          </button>
-          <button
-            type="button"
-            onClick={() => void work(() => call(`/api/schedules/${rule.id}`, 'DELETE'))}
-          >
-            {words.forget}
-          </button>
-        </>
-      )}
-      {saved && saved.runs.length > 0 && (
-        <ul>
-          {saved.runs.map((run) => (
-            <li key={run.id}>
-              {new Date(run.at).toLocaleString()}: {words.runs[run.state]}
-              {run.note && ` ${run.note}`}
-            </li>
-          ))}
-        </ul>
-      )}
-      {problem && <p className="notice">{problem}</p>}
-    </form>
+
+        <button type="submit">{saved ? words.save : words.create}</button>
+        {rule && (
+          <>
+            <button type="button" onClick={() => void work(() => put(!rule.paused))}>
+              {rule.paused ? words.resumeOne : words.pauseOne}
+            </button>
+            <button
+              type="button"
+              onClick={() => void work(() => call(`/api/schedules/${rule.id}/run`, 'POST'))}
+            >
+              {words.runNow}
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => void work(() => call(`/api/schedules/${rule.id}`, 'DELETE'))}
+            >
+              {words.forget}
+            </button>
+          </>
+        )}
+        {saved && saved.runs.length > 0 && (
+          <>
+            <h3>{words.lastRuns}</h3>
+            <ul className="runs">
+              {saved.runs.map((run) => (
+                <li key={run.id}>
+                  {new Date(run.at).toLocaleString()}: {words.runs[run.state]}
+                  {run.note && ` ${run.note}`}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {problem && <p className="notice">{problem}</p>}
+      </form>
+    </Fold>
   );
 }
 
@@ -194,10 +206,11 @@ export function Schedules({ agents }: { agents: Agent[] }) {
       <h1>{words.schedules}</h1>
       <p className="quiet">{words.schedulesNote}</p>
       {problem && <p className="notice">{problem}</p>}
+      <ScheduleForm agents={agents} reload={reload} />
+      {value && value.length > 0 && <h2>{words.yourSchedules}</h2>}
       {value?.map((saved) => (
         <ScheduleForm key={saved.rule.id} saved={saved} agents={agents} reload={reload} />
       ))}
-      <ScheduleForm agents={agents} reload={reload} />
     </section>
   );
 }

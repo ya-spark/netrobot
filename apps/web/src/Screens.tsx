@@ -1,13 +1,17 @@
 import type { Activity, Agent, Gateway, Page, PluginForm, Template } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
-import { Connections } from './Connections.js';
+import { Avatar } from './Avatar.js';
+import { Gateways, ToolServers } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
+import { Fold } from './Fold.js';
+import { Icon } from './Icon.js';
 import { Library, RemovePlugin } from './Library.js';
 import { ImportAgent, ShareAgent } from './Packs.js';
 import { Senders } from './Senders.js';
 import { SharingCard } from './SharingCard.js';
-import { DataCards } from './DataCard.js';
+import { BackupCard, UpdateCard } from './DataCard.js';
+import { Tabs } from './Tabs.js';
 import { words } from './words.js';
 
 const Problem = ({ text }: { text: string | undefined }) =>
@@ -33,6 +37,8 @@ function useAct() {
   };
   return { act, problem, done };
 }
+
+const looks: Record<Activity['result'], string> = { done: 'good', failed: 'bad', refused: '' };
 
 export function ActivityScreen({ agents }: { agents: Agent[] }) {
   const [filter, setFilter] = useState({
@@ -74,8 +80,9 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
   };
 
   return (
-    <section>
+    <section className="wide">
       <h1>{words.activity}</h1>
+      <p className="quiet">{words.activityNote}</p>
       <div className="filters">
         <input
           type="search"
@@ -138,36 +145,46 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
         </label>
       </div>
       <Problem text={problem} />
-      {value?.items.length === 0 && <p className="quiet">{words.nothingYet}</p>}
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>{words.when}</th>
-              <th>{words.who}</th>
-              <th>{words.what}</th>
-              <th>{words.result}</th>
-              <th>{words.decidedBy}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {value?.items.map((entry) => (
-              <tr key={entry.id}>
-                <td>{new Date(entry.at).toLocaleString()}</td>
-                <td>{who(entry)}</td>
-                <td>
-                  <details>
-                    <summary>{entry.summary}</summary>
-                    <code>{entry.action}</code>
-                  </details>
-                </td>
-                <td>{words.results[entry.result]}</td>
-                <td>{decided(entry)}</td>
+      {value?.items.length === 0 && (
+        <p className="empty">
+          <Icon name="activity" /> {words.nothingYet}
+        </p>
+      )}
+      {value && value.items.length > 0 && (
+        <div className="scroll card">
+          <table>
+            <thead>
+              <tr>
+                <th>{words.when}</th>
+                <th>{words.who}</th>
+                <th>{words.what}</th>
+                <th>{words.result}</th>
+                <th>{words.decidedBy}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {value?.items.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{new Date(entry.at).toLocaleString()}</td>
+                  <td>{who(entry)}</td>
+                  <td>
+                    <details>
+                      <summary>{entry.summary}</summary>
+                      <code>{entry.action}</code>
+                    </details>
+                  </td>
+                  <td>
+                    <span className={`badge ${looks[entry.result]}`}>
+                      {words.results[entry.result]}
+                    </span>
+                  </td>
+                  <td>{decided(entry)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {value?.next && (
         <button type="button" onClick={() => setAfter(value.next)}>
           {words.more}
@@ -210,12 +227,20 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
   }
 
   return (
-    <article className="card">
-      <h2>
-        {plugin.name}{' '}
-        <small>{words.state[plugin.state as keyof typeof words.state] ?? plugin.state}</small>
-      </h2>
-      <p>{plugin.description}</p>
+    <Fold
+      title={
+        <>
+          {plugin.name}
+          <span
+            className={`badge ${plugin.state === 'active' ? 'good' : plugin.state === 'failed' ? 'bad' : ''}`}
+          >
+            {words.state[plugin.state as keyof typeof words.state] ?? plugin.state}
+          </span>
+        </>
+      }
+      about={plugin.description}
+      open={plugin.problem !== undefined}
+    >
       {(plugin.settings?.schema as { help?: string } | undefined)?.help && (
         <p className="quiet">{(plugin.settings!.schema as { help: string }).help}</p>
       )}
@@ -251,31 +276,43 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
         </form>
       )}
       <RemovePlugin id={plugin.id} name={plugin.name} reload={reload} />
-    </article>
+    </Fold>
   );
 }
 
-export function Plugins() {
+/** Two tabs of their own, one for each type of plugin, and one to add more. */
+const tabs: [string, string][] = [
+  ['tools', words.tools],
+  ['gateways', words.types.gateways],
+  ['models', words.types.models],
+  ['channels', words.types.channels],
+  ['memory', words.types.memory],
+  ['automation', words.types.automation],
+  ['safety', words.types.safety],
+  ['agents', words.types.agents],
+  ['runtime', words.types.runtime],
+  ['accounts', words.types.accounts],
+  ['add', words.addPlugin],
+];
+
+export function Plugins({ tab }: { tab?: string | undefined }) {
   const { value, problem, reload } = useLoaded<PluginForm[]>('/api/plugins');
+  const now = tabs.some(([id]) => id === tab) ? tab! : 'tools';
   return (
     <section>
       <h1>{words.plugins}</h1>
+      <Tabs screen="plugins" tabs={tabs} now={now} />
       <Problem text={problem} />
-      <Connections />
-      <h2>{words.installed}</h2>
-      <Library reload={reload} />
-      <Senders />
-      {Object.entries(words.types).map(([type, label]) => {
-        const found = value?.filter((plugin) => plugin.type === type) ?? [];
-        return found.length === 0 ? null : (
-          <section key={type}>
-            <h3>{label}</h3>
-            {found.map((plugin) => (
-              <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
-            ))}
-          </section>
-        );
-      })}
+      {now === 'tools' && <ToolServers />}
+      {now === 'gateways' && <Gateways />}
+      {now === 'channels' && <Senders />}
+      {now === 'add' && <Library reload={reload} />}
+      {now === 'gateways' && <h2>{words.madeBy}</h2>}
+      {value
+        ?.filter(({ type }) => type === now)
+        .map((plugin) => (
+          <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
+        ))}
     </section>
   );
 }
@@ -343,16 +380,27 @@ function SettingsForm({ saved }: { saved: Choices }) {
   );
 }
 
-export function Settings({ agents }: { agents: Agent[] }) {
+const parts: [string, string][] = [
+  ['general', words.general],
+  ['costs', words.costs],
+  ['devices', words.otherDevices],
+  ['backups', words.backups],
+  ['updates', words.updates],
+];
+
+export function Settings({ agents, tab }: { agents: Agent[]; tab?: string | undefined }) {
   const { value, problem } = useLoaded<Choices>('/api/settings');
+  const now = parts.some(([id]) => id === tab) ? tab! : 'general';
   return (
     <section>
       <h1>{words.settings}</h1>
+      <Tabs screen="settings" tabs={parts} now={now} />
       <Problem text={problem} />
-      <CostsCard agents={agents} />
-      {value && <SettingsForm saved={value} />}
-      <SharingCard />
-      <DataCards />
+      {now === 'general' && value && <SettingsForm saved={value} />}
+      {now === 'costs' && <CostsCard agents={agents} />}
+      {now === 'devices' && <SharingCard />}
+      {now === 'backups' && <BackupCard />}
+      {now === 'updates' && <UpdateCard />}
     </section>
   );
 }
@@ -443,7 +491,17 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
 
   return (
     <section>
-      <h1>{agent ? words.editAgent : words.newAgent}</h1>
+      {agent ? (
+        <div className="titled">
+          <Avatar agent={agent} />
+          <h1>{agent.name}</h1>
+          <a className="button" href={`#/chat/${agent.id}`}>
+            {words.openChat}
+          </a>
+        </div>
+      ) : (
+        <h1>{words.newAgent}</h1>
+      )}
       {agent && <AgentCost agentId={agent.id} />}
       <form className="card" onSubmit={save}>
         {!agent && (
@@ -459,9 +517,11 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
             </select>
           </label>
         )}
-        {field('name', words.agentName)}
-        {field('role', words.role)}
-        {field('avatar', words.avatar)}
+        <div className="fields">
+          {field('name', words.agentName)}
+          {field('role', words.role)}
+          {field('avatar', words.avatar)}
+        </div>
         {field('instructions', words.instructions, true)}
         <fieldset>
           <legend>{words.gateways}</legend>
@@ -485,6 +545,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
         {agent && (
           <button
             type="button"
+            className="danger"
             onClick={() => {
               if (!confirm(words.confirmDelete(agent.name))) return;
               void act(async () => {

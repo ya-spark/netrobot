@@ -2,9 +2,12 @@
 export const words = {
   name: 'NetroBot',
   menu: 'Menu',
+  sections: 'Sections',
   newChat: 'New chat',
   agents: 'Agents',
   newAgent: 'New agent',
+  work: 'Work',
+  setUp: 'Set up',
   approvals: 'Approvals',
   activity: 'Activity',
   plugins: 'Plugins',
@@ -37,10 +40,12 @@ export const words = {
   chooseModel: 'Choose a model',
   model: 'AI model',
   pastChats: 'Past chats',
+  noChats: 'No chats yet.',
   editAgent: 'Edit agent',
   deleteChat: 'Delete chat',
   confirmDeleteChat: 'Delete this chat? This cannot be undone.',
 
+  approvalsNote: 'What an agent may not do by itself waits here for your answer.',
   nothingWaiting: 'Nothing is waiting for you.',
   wants: (name: string) => `${name} asks to:`,
   allow: 'Allow once',
@@ -60,6 +65,7 @@ export const words = {
   byDefault: 'The usual rule',
   noAnswer: 'No answer, so not allowed',
   byYou: 'You',
+  activityNote: 'Everything NetroBot and its agents have done, newest first.',
   nothingYet: 'Nothing has been done yet.',
   more: 'Show more',
 
@@ -77,10 +83,11 @@ export const words = {
   notifyRefused: 'The browser does not allow notifications for NetroBot.',
   notifyApproval: 'An approval is waiting.',
 
+  general: 'General',
   costs: 'AI costs',
   costsNote:
     'NetroBot is free. You pay your AI provider on your own key, and models on this computer cost nothing. These are estimates, and the provider’s bill is what counts.',
-  thisMonth: (amount: string) => `This month: ${amount}`,
+  thisMonth: 'this month',
   agentCost: (amount: string) => `Estimated AI cost this month: ${amount}`,
   underACent: 'under $0.01',
   cap: 'Monthly limit in US dollars',
@@ -122,6 +129,8 @@ export const words = {
   memory: 'Memory',
   learn: 'Remember useful things from my messages by itself',
   learnNote: 'Each time, this asks your AI model once more, which adds a little to the cost.',
+  remembered: 'What NetroBot remembers',
+  moveMemories: 'Move your memories',
   toSave: 'These are sensitive. Save them?',
   saveIt: 'Save',
   dontSave: 'Don’t save',
@@ -136,7 +145,10 @@ export const words = {
   importData: 'Import memories',
   imported: (count: number) => `Imported ${count}.`,
 
-  servers: 'Tool servers',
+  tools: 'Tools',
+  toolsNote: 'The apps and services your agents can use. Open one to connect it.',
+  isConnected: 'Connected',
+  notConnected: 'Not connected',
   addServer: 'Add an MCP server',
   serverWarning:
     'A command runs on your computer and can do anything you can. Add only servers you trust.',
@@ -146,11 +158,12 @@ export const words = {
   gateways: 'Gateways',
   gatewaysNote:
     'A gateway is a set of tools. An agent gets them only if you link the gateway on its page.',
+  newGateway: 'New gateway',
+  madeBy: 'The plugin behind them',
   gatewayName: 'Gateway name',
   keys: 'Account keys, one NAME=value on each line (optional)',
   newKeys: 'Signed in. Type new keys to change the account.',
   noGateways: 'No gateways yet. Make one under Plugins.',
-  installed: 'Plugins',
 
   permissions: 'Permissions',
   usualRule:
@@ -161,6 +174,8 @@ export const words = {
   answer: 'Answer',
   answers: { allow: 'Allow', ask: 'Ask me', deny: 'Never allow' },
   until: 'Ends on (optional)',
+  untilDay: (day: string) => `Ends on ${day}`,
+  yourRules: 'Your rules',
   effects: {
     read: 'Anything that reads',
     draft: 'Anything that writes drafts',
@@ -203,6 +218,7 @@ export const words = {
   skills: 'Skills',
   skillsNote:
     'A skill is written instructions for a job. It gives an agent no extra permissions, and nothing in it is ever run.',
+  yourSkills: 'Your skills',
   addSkill: 'Add a skill someone else wrote',
   skillFile: 'A SKILL.md file or a ZIP',
   skillLink: 'Or a link, such as a folder on GitHub',
@@ -212,7 +228,7 @@ export const words = {
   notText: 'Not a text file. It is kept by name only.',
   replaces: 'You already have a skill with this name. See what yours says now.',
   givenTo: 'Which agents use it',
-  writeSkill: 'Write your own',
+  writeSkill: 'Write a skill',
   skillName: 'Skill name',
   skillAbout: 'What it is for',
   skillText: 'Instructions',
@@ -220,6 +236,9 @@ export const words = {
   schedules: 'Schedules',
   schedulesNote:
     'Work that starts by itself, while NetroBot is running. What an agent may do is the same as when you ask it.',
+  newSchedule: 'New schedule',
+  yourSchedules: 'Your schedules',
+  lastRuns: 'Last runs',
   scheduleName: 'Name of the schedule',
   task: 'What to do',
   how: 'How often',
@@ -338,6 +357,7 @@ export const words = {
   confirmRemove: (name: string) => `Delete ${name}?`,
   alsoData: (name: string) => `Also delete ${name}'s data and saved keys? Cancel keeps them.`,
 
+  openChat: 'Open chat',
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',

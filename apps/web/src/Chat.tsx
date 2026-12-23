@@ -9,6 +9,9 @@ import type {
 } from '@netrobot/contracts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
+import { Avatar } from './Avatar.js';
+import { Icon } from './Icon.js';
+import { Reply } from './Reply.js';
 import { words } from './words.js';
 
 interface Live {
@@ -24,6 +27,54 @@ interface Props {
   chatId: string | undefined;
   /** Told while the agent is answering, so that its avatar lights up. */
   onSpeaking(speaking: boolean): void;
+}
+
+/** The agent's earlier chats, in a list that opens over the page and moves nothing. */
+function PastChats(props: { agentId: string; chatId: string | undefined; chats: ChatInfo[] }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: Event) => {
+      const list = box.current;
+      if (!list?.open) return;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+        list.querySelector('summary')?.focus();
+      } else if (list.contains(event.target as Node)) return;
+      list.open = false;
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, []);
+  return (
+    <details className="past" ref={box}>
+      <summary className="button">
+        <Icon name="history" /> {words.pastChats}
+      </summary>
+      <div className="list">
+        {props.chats.length === 0 && <p className="quiet">{words.noChats}</p>}
+        {props.chats.map(({ id, title, updatedAt }) => (
+          <a
+            key={id}
+            href={`#/chat/${props.agentId}/${id}`}
+            aria-current={id === props.chatId ? 'page' : undefined}
+            onClick={() => box.current?.removeAttribute('open')}
+          >
+            <span className="name">{title}</span>
+            <time className="quiet" dateTime={updatedAt}>
+              {new Date(updatedAt).toLocaleDateString(undefined, {
+                day: 'numeric',
+                month: 'short',
+              })}
+            </time>
+          </a>
+        ))}
+      </div>
+    </details>
+  );
 }
 
 export function Chat({ agent, chatId, onSpeaking }: Props) {
@@ -126,41 +177,46 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
   return (
     <section className="chat">
       <header>
-        <h1>{agent.name}</h1>
-        <label>
-          {words.model}
-          <select
-            value={agent.model ? `${agent.model.pluginId}/${agent.model.model}` : ''}
-            onChange={(event) => void choose(event.target.value)}
-          >
-            <option value="" disabled>
-              {words.chooseModel}
-            </option>
-            {models.value?.map((provider) => (
-              <optgroup key={provider.pluginId} label={provider.name}>
-                {provider.models.map((model) => (
-                  <option key={model.id} value={`${provider.pluginId}/${model.id}`}>
-                    {model.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <details>
-          <summary>{words.pastChats}</summary>
-          <ul>
-            {chats.value?.items.map((item) => (
-              <li key={item.id}>
-                <a href={`#/chat/${agent.id}/${item.id}`}>{item.title}</a>
-              </li>
-            ))}
-          </ul>
-        </details>
-        <a href={`#/agent/${agent.id}`}>{words.editAgent}</a>
+        <Avatar agent={agent} speaking={speaking} />
+        <div className="who">
+          <h1>{agent.name}</h1>
+          {agent.role && <p className="quiet">{agent.role}</p>}
+        </div>
+        <select
+          className="model"
+          aria-label={words.model}
+          title={words.model}
+          value={agent.model ? `${agent.model.pluginId}/${agent.model.model}` : ''}
+          onChange={(event) => void choose(event.target.value)}
+        >
+          <option value="" disabled>
+            {words.chooseModel}
+          </option>
+          {models.value?.map((provider) => (
+            <optgroup key={provider.pluginId} label={provider.name}>
+              {provider.models.map((model) => (
+                <option key={model.id} value={`${provider.pluginId}/${model.id}`}>
+                  {model.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <PastChats agentId={agent.id} chatId={chatId} chats={chats.value?.items ?? []} />
+        <a
+          className="button plain"
+          href={`#/agent/${agent.id}`}
+          aria-label={words.editAgent}
+          title={words.editAgent}
+        >
+          <Icon name="edit" />
+        </a>
         {chatId && (
           <button
             type="button"
+            className="plain"
+            aria-label={words.deleteChat}
+            title={words.deleteChat}
             onClick={() => {
               if (!confirm(words.confirmDeleteChat)) return;
               void call(`/api/chats/${chatId}`, 'DELETE').then(() => {
@@ -169,61 +225,72 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
               });
             }}
           >
-            {words.deleteChat}
+            <Icon name="trash" />
           </button>
         )}
       </header>
 
       <div className="messages" aria-live="polite">
         {!agent.model && <p className="notice">{words.noModel(agent.name)}</p>}
-        {!chatId && agent.model && <p className="quiet">{words.hello(agent.name)}</p>}
+        {!chatId && agent.model && (
+          <div className="hello">
+            <Avatar agent={agent} />
+            <p>{words.hello(agent.name)}</p>
+          </div>
+        )}
         {chat.value?.messages.map((message) => (
           <article key={message.id} className={message.from}>
-            <h2>{message.from === 'user' ? words.you : agent.name}</h2>
-            <p>{message.text}</p>
-            {message.files?.map((id) => (
-              <a key={id} href={`/api/files/${id}`}>
-                {words.attached}
-              </a>
-            ))}
+            {message.from === 'agent' && <Avatar agent={agent} />}
+            <div>
+              <h2>{message.from === 'user' ? words.you : agent.name}</h2>
+              {message.from === 'user' ? <p>{message.text}</p> : <Reply text={message.text} />}
+              {message.files?.map((id) => (
+                <a key={id} className="file" href={`/api/files/${id}`}>
+                  <Icon name="attach" /> {words.attached}
+                </a>
+              ))}
+            </div>
           </article>
         ))}
         {live && (
           <article className="agent">
-            <h2>{agent.name}</h2>
-            {live.steps.map((step, i) => (
-              <p key={i} className="quiet">
-                {step}
-              </p>
-            ))}
-            {live.text && <p>{live.text}</p>}
-            {running && !live.text && status === 'running' && (
-              <p className="quiet">{words.thinking}</p>
-            )}
-            {status === 'queued' && <p className="quiet">{words.queued}</p>}
-            {status === 'waiting' && (
-              <p className="notice">
-                <a href="#/approvals">{words.waiting}</a>
-              </p>
-            )}
-            {status === 'failed' && (
-              <p className="notice" role="alert">
-                {live.problem ?? words.failed}{' '}
-                <button type="button" onClick={() => void jobAction('retry')}>
-                  {words.retry}
+            <Avatar agent={agent} speaking={speaking} />
+            <div>
+              <h2>{agent.name}</h2>
+              {live.steps.map((step, i) => (
+                <p key={i} className="step">
+                  {step}
+                </p>
+              ))}
+              {live.text && <Reply text={live.text} />}
+              {running && !live.text && status === 'running' && (
+                <p className="quiet working">{words.thinking}</p>
+              )}
+              {status === 'queued' && <p className="quiet working">{words.queued}</p>}
+              {status === 'waiting' && (
+                <p className="notice">
+                  <a href="#/approvals">{words.waiting}</a>
+                </p>
+              )}
+              {status === 'failed' && (
+                <p className="notice" role="alert">
+                  {live.problem ?? words.failed}{' '}
+                  <button type="button" onClick={() => void jobAction('retry')}>
+                    {words.retry}
+                  </button>
+                </p>
+              )}
+              {status === 'paused' && (
+                <button type="button" onClick={() => void jobAction('resume')}>
+                  {words.carryOn}
                 </button>
-              </p>
-            )}
-            {status === 'paused' && (
-              <button type="button" onClick={() => void jobAction('resume')}>
-                {words.carryOn}
-              </button>
-            )}
-            {status !== 'failed' && (
-              <button type="button" onClick={() => void jobAction('stop')}>
-                {words.stop}
-              </button>
-            )}
+              )}
+              {status !== 'failed' && (
+                <button type="button" onClick={() => void jobAction('stop')}>
+                  {words.stop}
+                </button>
+              )}
+            </div>
           </article>
         )}
         <div ref={end} />
@@ -235,20 +302,25 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
         </p>
       )}
       <form onSubmit={(event) => void send(event)}>
-        {files.map((file) => (
-          <button
-            key={file.id}
-            type="button"
-            aria-label={words.remove(file.name)}
-            onClick={() => setFiles(files.filter(({ id }) => id !== file.id))}
-          >
-            {file.name} ✕
-          </button>
-        ))}
+        {files.length > 0 && (
+          <div className="files">
+            {files.map((file) => (
+              <button
+                key={file.id}
+                type="button"
+                className="file"
+                aria-label={words.remove(file.name)}
+                onClick={() => setFiles(files.filter(({ id }) => id !== file.id))}
+              >
+                {file.name} <Icon name="close" />
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
           aria-label={words.typeHere(agent.name)}
           placeholder={words.typeHere(agent.name)}
-          rows={3}
+          rows={1}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -258,10 +330,11 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
             }
           }}
         />
-        <label className="attach">
-          {words.attach}
+        <label className="attach" title={words.attach}>
+          <Icon name="attach" />
           <input
             type="file"
+            aria-label={words.attach}
             multiple
             onChange={(event) => {
               const chosen = [...(event.target.files ?? [])];
@@ -278,8 +351,14 @@ export function Chat({ agent, chatId, onSpeaking }: Props) {
             {words.redirect}
           </button>
         )}
-        <button type="submit" disabled={!text.trim() || !agent.model}>
-          {words.send}
+        <button
+          type="submit"
+          className="send"
+          aria-label={words.send}
+          title={words.send}
+          disabled={!text.trim() || !agent.model}
+        >
+          <Icon name="send" />
         </button>
       </form>
     </section>

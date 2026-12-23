@@ -205,7 +205,7 @@ export function Gate() {
       <Page title={words.recoveryCode}>
         <p>{words.keepCode}</p>
         <p className="code">{code}</p>
-        <button type="button" onClick={() => setCode(undefined)}>
+        <button type="button" className="primary" onClick={() => setCode(undefined)}>
           {words.codeKept}
         </button>
       </Page>

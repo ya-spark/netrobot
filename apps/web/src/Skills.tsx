@@ -1,6 +1,7 @@
 import type { Agent, Skill, SkillPreview } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Fold } from './Fold.js';
 import { words } from './words.js';
 
 type Draft = Pick<Skill, 'name' | 'description' | 'text' | 'files'> & { id?: string };
@@ -84,36 +85,39 @@ function SkillForm(props: { skill?: Skill; agents: Agent[]; done(): Promise<void
   }
 
   return (
-    <form className="card" onSubmit={save}>
-      <label>
-        {words.skillName}
-        <input required value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label>
-        {words.skillAbout}
-        <input value={description} onChange={(event) => setDescription(event.target.value)} />
-      </label>
-      <label>
-        {words.skillText}
-        <textarea
-          required
-          rows={6}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
-      <Choose agents={agents} chosen={chosen} change={setTicked} />
-      <button type="submit">{skill ? words.save : words.create}</button>
-      {skill && (
-        <button
-          type="button"
-          onClick={() => void work(() => call(`/api/skills/${skill.id}`, 'DELETE'))}
-        >
-          {words.forget}
-        </button>
-      )}
-      {problem && <p className="notice">{problem}</p>}
-    </form>
+    <Fold title={skill?.name ?? words.writeSkill} about={skill?.description}>
+      <form onSubmit={save}>
+        <label>
+          {words.skillName}
+          <input required value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label>
+          {words.skillAbout}
+          <input value={description} onChange={(event) => setDescription(event.target.value)} />
+        </label>
+        <label>
+          {words.skillText}
+          <textarea
+            required
+            rows={6}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </label>
+        <Choose agents={agents} chosen={chosen} change={setTicked} />
+        <button type="submit">{skill ? words.save : words.create}</button>
+        {skill && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => void work(() => call(`/api/skills/${skill.id}`, 'DELETE'))}
+          >
+            {words.forget}
+          </button>
+        )}
+        {problem && <p className="notice">{problem}</p>}
+      </form>
+    </Fold>
   );
 }
 
@@ -139,8 +143,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
   };
 
   return (
-    <div className="card">
-      <h3>{words.addSkill}</h3>
+    <Fold title={words.addSkill}>
       <label>
         {words.skillFile}
         <input
@@ -199,6 +202,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
           <Choose agents={agents} chosen={chosen} change={setChosen} />
           <button
             type="button"
+            className="primary"
             onClick={() =>
               void work(async () => {
                 const { name, description, text, files, replaces } = read;
@@ -221,7 +225,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
         </>
       )}
       {problem && <p className="notice">{problem}</p>}
-    </div>
+    </Fold>
   );
 }
 
@@ -235,12 +239,12 @@ export function SkillsScreen({ agents, reload }: { agents: Agent[]; reload(): Pr
       <h1>{words.skills}</h1>
       <p className="quiet">{words.skillsNote}</p>
       {skills.problem && <p className="notice">{skills.problem}</p>}
+      <SkillForm agents={agents} done={done} />
       <Import agents={agents} done={done} />
+      {skills.value && skills.value.length > 0 && <h2>{words.yourSkills}</h2>}
       {skills.value?.map((skill) => (
         <SkillForm key={skill.id} skill={skill} agents={agents} done={done} />
       ))}
-      <h2>{words.writeSkill}</h2>
-      <SkillForm agents={agents} done={done} />
     </section>
   );
 }

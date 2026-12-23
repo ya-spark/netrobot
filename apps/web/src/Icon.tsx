@@ -1,0 +1,29 @@
+/** Line drawings on a 24 by 24 grid. They sit beside words, so screen readers skip them. */
+const paths = {
+  plus: 'M12 5v14M5 12h14',
+  approvals: 'M4 12.5 9 17.5 20 6.5',
+  permissions: 'M12 3 5 6v5.5c0 4.3 2.9 7.6 7 9.5 4.1-1.9 7-5.2 7-9.5V6Z',
+  schedules: 'M12 7v5l3.5 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z',
+  skills: 'M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Zm0 0v13',
+  memory: 'M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z',
+  activity: 'M3 12h4l3-7 4 14 3-7h4',
+  plugins: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  pause: 'M8 5v14M16 5v14',
+  play: 'M8 5v14l11-7Z',
+  signOut: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+  history: 'M4 5v4h4M4.5 9A8.5 8.5 0 1 1 3.5 13M12 8v4.5l3 1.5',
+  edit: 'M4 20l1-4L16 5l3 3L8 19ZM13.5 7.5l3 3',
+  trash: 'M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5',
+  attach:
+    'M19 11.5 12 18.5a4.5 4.5 0 0 1-6.4-6.4l7.5-7.5a3 3 0 0 1 4.3 4.3l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.7-6.7',
+  send: 'M12 19V5M6 11l6-6 6 6',
+  close: 'M6 6l12 12M18 6 6 18',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+};
+
+export const Icon = ({ name }: { name: keyof typeof paths }) => (
+  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={paths[name]} />
+  </svg>
+);

@@ -1,6 +1,7 @@
 import type { Agent, Permission, RuleView, ToolServer } from '@netrobot/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Fold } from './Fold.js';
 import { words } from './words.js';
 
 type Effect = Extract<Permission['action'], { effect: unknown }>['effect'];
@@ -60,63 +61,72 @@ function RuleForm(props: {
   const known = action.startsWith('*') || tools.some(({ value }) => value === action);
 
   return (
-    <form className={props.marked ? 'card marked' : 'card'} onSubmit={save}>
-      <h3>{rule ? rule.text : words.addRule}</h3>
-      <label>
-        {words.who}
-        <select value={agentId} onChange={(event) => setAgentId(event.target.value)}>
-          <option value="every">{words.everyAgent}</option>
-          {agents.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {words.what}
-        <select value={action} onChange={(event) => setAction(event.target.value)}>
-          {Object.entries(words.effects).map(([effect, label]) => (
-            <option key={effect} value={`*${effect}`}>
-              {label}
-            </option>
-          ))}
-          {tools.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-          {!known && <option value={action}>{rule?.text}</option>}
-        </select>
-      </label>
-      <label>
-        {words.answer}
-        <select
-          value={answer}
-          onChange={(event) => setAnswer(event.target.value as Permission['answer'])}
-        >
-          {Object.entries(words.answers).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {words.until}
-        <input type="date" value={until} onChange={(event) => setUntil(event.target.value)} />
-      </label>
-      <button type="submit">{rule ? words.save : words.add}</button>
-      {rule && (
-        <button
-          type="button"
-          onClick={() => void work(() => call(`/api/rules/${rule.id}`, 'DELETE'))}
-        >
-          {words.forget}
-        </button>
-      )}
-      {problem && <p className="notice">{problem}</p>}
-    </form>
+    <Fold
+      title={rule ? rule.text : words.addRule}
+      about={rule?.until && words.untilDay(new Date(rule.until).toLocaleDateString())}
+      open={props.marked}
+      marked={props.marked}
+    >
+      <form onSubmit={save}>
+        <div className="fields">
+          <label>
+            {words.who}
+            <select value={agentId} onChange={(event) => setAgentId(event.target.value)}>
+              <option value="every">{words.everyAgent}</option>
+              {agents.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {words.what}
+            <select value={action} onChange={(event) => setAction(event.target.value)}>
+              {Object.entries(words.effects).map(([effect, label]) => (
+                <option key={effect} value={`*${effect}`}>
+                  {label}
+                </option>
+              ))}
+              {tools.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+              {!known && <option value={action}>{rule?.text}</option>}
+            </select>
+          </label>
+          <label>
+            {words.answer}
+            <select
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value as Permission['answer'])}
+            >
+              {Object.entries(words.answers).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {words.until}
+            <input type="date" value={until} onChange={(event) => setUntil(event.target.value)} />
+          </label>
+        </div>
+        <button type="submit">{rule ? words.save : words.add}</button>
+        {rule && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => void work(() => call(`/api/rules/${rule.id}`, 'DELETE'))}
+          >
+            {words.forget}
+          </button>
+        )}
+        {problem && <p className="notice">{problem}</p>}
+      </form>
+    </Fold>
   );
 }
 
@@ -131,6 +141,8 @@ export function Permissions({ agents, ruleId }: { agents: Agent[]; ruleId?: stri
       {ruleId && rules.value && !rules.value.some(({ id }) => id === ruleId) && (
         <p className="notice">{words.ruleGone}</p>
       )}
+      <RuleForm agents={agents} servers={servers.value ?? []} reload={rules.reload} />
+      {rules.value && rules.value.length > 0 && <h2>{words.yourRules}</h2>}
       {rules.value?.map((rule) => (
         <RuleForm
           key={rule.id}
@@ -141,7 +153,6 @@ export function Permissions({ agents, ruleId }: { agents: Agent[]; ruleId?: stri
           marked={rule.id === ruleId}
         />
       ))}
-      <RuleForm agents={agents} servers={servers.value ?? []} reload={rules.reload} />
     </section>
   );
 }
