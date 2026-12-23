@@ -1,4 +1,12 @@
-import type { Json, MemoryItem, ModelToolCall, ToolInfo } from '@netrobot/contracts';
+import {
+  groupName,
+  type Json,
+  type Memory,
+  type MemoryItem,
+  type ModelToolCall,
+  type Scope,
+  type ToolInfo,
+} from '@netrobot/contracts';
 import type { Run } from './tools.js';
 
 const save = 'save_memory';
@@ -23,13 +31,16 @@ const tools: ToolInfo[] = [
           enum: ['user', 'job'],
           description: '"user" for a fact about the user. "job" for how you alone should work.',
         },
+        group: text(
+          'What it is about, in one or two words, such as "About me", "Family", "Work" or "Food". Use a group there already if it fits.',
+        ),
         replaces: text('The memory this corrects, word for word. Leave out if there is none.'),
         sensitive: {
           type: 'boolean',
           description: 'True for health, money, identity numbers, religion, politics or the like.',
         },
       },
-      required: ['text', 'about'],
+      required: ['text', 'about', 'group'],
     },
     effect: 'change',
   },
@@ -45,6 +56,18 @@ const tools: ToolInfo[] = [
     effect: 'change',
   },
 ];
+
+/** The groups that memories are sorted into so far. */
+export async function memoryGroups(memory: Memory, scope: Scope): Promise<string[]> {
+  const groups = new Set<string>();
+  let after: string | undefined;
+  do {
+    const page = await memory.list(scope, after === undefined ? {} : { after });
+    for (const { group } of page.items) if (group) groups.add(group);
+    after = page.next;
+  } while (after !== undefined);
+  return [...groups];
+}
 
 /** Without these, a model guesses that it forgets everything when a chat ends. */
 export const memoryRules = `You have a memory that lasts from one chat to the next. The user can see and change it on the Memory screen.
@@ -91,12 +114,14 @@ export async function useMemory(run: Run, { name, input }: ModelToolCall): Promi
     corrects = old.found.id;
   }
   const own = given['about'] === 'job';
+  const group = groupName(given['group'], await memoryGroups(memory, scope));
   const item = await memory.save(scope, {
     text: wanted,
     layer: own ? 'agent' : 'user',
     ownerId: own ? job.agentId : 'owner',
     source: { type: 'chat', id: `${job.agentId}/${job.chatId}` },
     sensitive: given['sensitive'] === true,
+    ...(group !== undefined && { group }),
     ...(corrects !== undefined && { corrects }),
   });
   return { saved: item.text };

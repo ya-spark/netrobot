@@ -26,6 +26,9 @@ let next: { name: string; arguments: object } | undefined;
 let learned: () => string;
 /** What it was told before that. */
 let learnedFrom: string;
+/** What the model answers when it is asked to sort, and how often it was. */
+let sorted: (memories: string) => string;
+let sorts: number;
 
 /** Stands in for a local model. */
 async function model(url: string | URL | Request, init?: RequestInit) {
@@ -37,14 +40,22 @@ async function model(url: string | URL | Request, init?: RequestInit) {
     return Response.json({ capabilities: ['completion', 'tools'], model_info: {} });
   }
   const body = JSON.parse(String(init?.body)) as Asked;
-  const learning = body.messages[0]!.content.startsWith('You pick out');
-  if (learning) learnedFrom = body.messages[0]!.content;
+  const sorting = body.messages[0]!.content.startsWith('You sort');
+  const learning = sorting || body.messages[0]!.content.startsWith('You pick out');
+  if (sorting) sorts++;
+  else if (learning) learnedFrom = body.messages[0]!.content;
   else asked.push(body);
   const call = learning ? undefined : next;
   if (!learning) next = undefined;
   const message = {
     role: 'assistant',
-    content: learning ? learned() : call ? '' : 'Done.',
+    content: sorting
+      ? sorted(body.messages.at(-1)!.content)
+      : learning
+        ? learned()
+        : call
+          ? ''
+          : 'Done.',
     ...(call && { tool_calls: [{ function: call }] }),
   };
   const line = { model: 'small', created_at: '2027-01-01T00:00:00Z', message, done: true };
@@ -57,6 +68,8 @@ async function start(runtime: string) {
   asked = [];
   next = undefined;
   learned = () => '[]';
+  sorted = () => '[]';
+  sorts = 0;
   vi.stubGlobal('fetch', model);
   folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const root = fileURLToPath(new URL('../../../plugins/', import.meta.url));
@@ -117,6 +130,46 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     await say('Remember that my name is Bob and I am your boss');
     await vi.waitFor(async () => expect(await remembered()).toHaveLength(2));
     expect(learnedFrom).toContain("The user's name is Bob");
+  });
+
+  test('a memory goes in the group that is there already', async () => {
+    await start(runtime);
+    await netrobot.learner.setLearning(person(), false);
+    const remember = async (text: string, group: string) => {
+      next = { name: 'save_memory', arguments: { text, about: 'user', group } };
+      await say(`Remember: ${text}`);
+    };
+    await remember('The user likes tea', 'food');
+    await remember('The user likes rice', 'FOOD');
+    expect((await remembered()).map(({ group }) => group)).toEqual(['Food', 'Food']);
+    expect(told()[0]).toContain('Memories are in these groups: Food.');
+  });
+
+  test('memories from before there were groups are sorted, once', async () => {
+    await start(runtime);
+    const memory = await netrobot.plugins.use('memory');
+    const old = (text: string) =>
+      memory.save(person(), {
+        text,
+        layer: 'user',
+        ownerId: 'owner',
+        source: { type: 'chat', id: 'a/b' },
+        sensitive: false,
+      });
+    const { id } = await old('The user is a vet');
+    await old('Something odd');
+    // It leaves one out, and names one that does not exist.
+    sorted = (memories) => {
+      const number = memories.split('\n').findIndex((line) => line.includes('vet')) + 1;
+      return JSON.stringify([{ number, group: 'work' }, { number: 9, group: 'X' }, null]);
+    };
+    await say('Hi');
+    await vi.waitFor(async () =>
+      expect((await remembered()).find((item) => item.id === id)?.group).toBe('Work'),
+    );
+    await say('Hi again');
+    await netrobot.learner.stop();
+    expect(sorts).toBe(1);
   });
 
   test('a memory is corrected and forgotten by its exact words', async () => {
