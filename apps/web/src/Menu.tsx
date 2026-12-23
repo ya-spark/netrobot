@@ -1,0 +1,157 @@
+import type { Agent } from '@netrobot/contracts';
+import { useState } from 'react';
+import { call } from './api.js';
+import { Avatar } from './Avatar.js';
+import { Icon } from './Icon.js';
+import { Logo } from './Logo.js';
+import { words } from './words.js';
+
+interface Props {
+  agents: Agent[];
+  /** The agent whose chat is open or was last. */
+  current: Agent | undefined;
+  /** The first part of the address, and what follows it. */
+  screen: string | undefined;
+  detail: string | undefined;
+  /** How many approvals wait. */
+  count: number;
+  speaking: boolean;
+  paused: boolean;
+  mainMissing: boolean;
+  reload(): Promise<void>;
+}
+
+/** The menu. It can shrink to its icons, and on a phone it opens over the screen. */
+export function Menu(props: Props) {
+  const { agents, current, screen, detail, count, speaking, paused, mainMissing, reload } = props;
+  const [open, setOpen] = useState(false);
+  const [small, setSmall] = useState(() => localStorage.getItem('menu') === 'small');
+  const chatting = !screen || screen === 'chat';
+
+  const resize = () => {
+    localStorage.setItem('menu', small ? 'full' : 'small');
+    setSmall(!small);
+  };
+  const link = (to: Parameters<typeof Icon>[0]['name'], label: string, waits = 0) => (
+    <a href={`#/${to}`} title={label} aria-current={screen === to ? 'page' : undefined}>
+      <Icon name={to} />
+      <span className="name">{label}</span>
+      {waits > 0 && <b className="count">{waits}</b>}
+    </a>
+  );
+
+  return (
+    <>
+      <div className="bar">
+        <button
+          type="button"
+          className="plain"
+          aria-label={words.menu}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? 'close' : 'menu'} />
+        </button>
+        <span className="brand">
+          <Logo /> {words.name}
+        </span>
+        {count > 0 && (
+          <a href="#/approvals" onClick={() => setOpen(false)}>
+            {words.approvals} <b className="count">{count}</b>
+          </a>
+        )}
+      </div>
+      <nav
+        className={`${open ? 'open' : ''} ${small ? 'small' : ''}`}
+        // Any link closes it on a phone, also the one of the screen that is already shown.
+        onClick={(event) => {
+          if ((event.target as Element).closest('a')) setOpen(false);
+        }}
+      >
+        <div className="head">
+          <span className="brand">
+            <Logo /> <span className="name">{words.name}</span>
+          </span>
+          <button
+            type="button"
+            className="plain"
+            aria-label={small ? words.widerMenu : words.smallerMenu}
+            title={small ? words.widerMenu : words.smallerMenu}
+            onClick={resize}
+          >
+            <Icon name="sidebar" />
+          </button>
+        </div>
+        <a className="new" href={current ? `#/chat/${current.id}` : '#/'} title={words.newChat}>
+          <Icon name="compose" />
+          <span className="name">{words.newChat}</span>
+        </a>
+
+        <div className="places">
+          <div className="group">
+            <h2>{words.agents}</h2>
+            <a
+              className="add"
+              href="#/agent"
+              aria-label={words.newAgent}
+              title={words.newAgent}
+              aria-current={screen === 'agent' && !detail ? 'page' : undefined}
+            >
+              <Icon name="plus" />
+            </a>
+          </div>
+          {agents.map((agent) => (
+            <a
+              key={agent.id}
+              href={`#/chat/${agent.id}`}
+              title={agent.name}
+              aria-current={chatting && agent.id === current?.id ? 'page' : undefined}
+            >
+              <Avatar agent={agent} speaking={speaking && agent.id === current?.id} />
+              <span className="name">{agent.name}</span>
+            </a>
+          ))}
+          {mainMissing && (
+            <button type="button" onClick={() => void call('/api/netro', 'POST').then(reload)}>
+              {words.bringNetroBack}
+            </button>
+          )}
+          <h2>{words.work}</h2>
+          {link('approvals', words.approvals, count)}
+          {link('schedules', words.schedules)}
+          {link('activity', words.activity)}
+          <h2>{words.setUp}</h2>
+          {link('profile', words.profile)}
+          {link('permissions', words.permissions)}
+          {link('libraries', words.libraries)}
+          {link('skills', words.skills)}
+          {link('memory', words.memory)}
+          {link('gateways', words.gateways)}
+          {link('plugins', words.plugins)}
+        </div>
+
+        <div className="foot">
+          <button
+            type="button"
+            className={paused ? 'plain paused' : 'plain'}
+            title={paused ? words.resume : words.pause}
+            onClick={() => void call('/api/pause', 'POST', { paused: !paused }).then(reload)}
+          >
+            <Icon name={paused ? 'play' : 'pause'} />
+            <span className="name">{paused ? words.resume : words.pause}</span>
+          </button>
+          {link('settings', words.settings)}
+          <button
+            type="button"
+            className="plain"
+            title={words.signOut}
+            onClick={() => void call('/api/auth/sign-out', 'POST').then(() => location.reload())}
+          >
+            <Icon name="signOut" />
+            <span className="name">{words.signOut}</span>
+          </button>
+        </div>
+      </nav>
+    </>
+  );
+}

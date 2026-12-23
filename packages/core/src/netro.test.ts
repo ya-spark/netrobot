@@ -73,7 +73,11 @@ test('setup makes Netro, who says hello', async () => {
 });
 
 test('an agent is created only by a click on what was shown', async () => {
-  const asked = await use('create_agent', { name: 'Jobs', instructions: 'Find job openings.' });
+  const asked = await use('create_agent', {
+    name: 'Jobs',
+    instructions: 'Find job openings.',
+    skills: 'none',
+  });
   expect(asked).toHaveProperty('waiting');
   expect(await agents()).toHaveLength(1);
   const [change] = await netrobot.changes.waiting(person());
@@ -91,6 +95,49 @@ test('an agent is created only by a click on what was shown', async () => {
     action: 'netrobot.agent.save',
     decidedBy: { userId: 'owner' },
   });
+});
+
+test('a change is shown in parts, in the chat it was asked for in', async () => {
+  const { id } = await netro();
+  const { chatId, id: jobId } = await netrobot.jobs.send(person(), { agentId: id, text: 'Hi' });
+  const scope = netrobot.scopes.make({ workspaceId: 'home', agentId: id, jobId });
+  const rule = { name: 'News', paused: false } as const;
+  await netrobot.changes.ask(scope, {
+    type: 'schedule.save',
+    rule: {
+      ...rule,
+      on: { type: 'time', cron: '30 8 * * 1-5', timeZone: 'Europe/London' },
+      start: { type: 'agent', agentId: id, text: 'Give me the news.' },
+    },
+  });
+  const [change] = await netrobot.changes.waiting(person());
+  expect(change).toMatchObject({
+    chatId,
+    title: 'Add the schedule "News"',
+    parts: [
+      { label: 'When', text: 'Monday to Friday at 08:30 (Europe/London)' },
+      { label: 'Who does it', text: 'Netro' },
+      { label: 'What to do', text: 'Give me the news.' },
+    ],
+  });
+  // The click agrees to everything that was laid out.
+  for (const { text } of change!.parts) expect(change!.shown).toContain(text);
+  await click();
+  expect((await netrobot.scheduler.list(person())).map(({ rule }) => rule.name)).toContain('News');
+});
+
+test('a new agent is given the skills that fit, and none is forgotten', async () => {
+  const list = await netrobot.plugins.use('agents');
+  const skill = { description: 'Bakes to order', text: 'Ask first.', files: [] };
+  const made = { ...skill, name: 'Cake baker', madeBy: 'person' } as const;
+  const { id } = await list.saveSkill(person(), made);
+  const asked = { name: 'Bakery', instructions: 'Bake cakes.' };
+  await expect(use('create_agent', asked)).rejects.toThrow('Cake baker (Bakes to order)');
+  await use('create_agent', { ...asked, skills: 'cake baker' });
+  const [change] = await netrobot.changes.waiting(person());
+  expect(change!.parts).toContainEqual({ label: 'Skills', text: 'Cake baker' });
+  await click();
+  expect((await agents()).find(({ name }) => name === 'Bakery')!.skillIds).toEqual([id]);
 });
 
 test('holding back happens at once, and allowing more again takes a click', async () => {
@@ -120,7 +167,7 @@ test('adding and deleting plugins waits for a click', async () => {
 });
 
 test('passes a task to another agent and brings back the answer', async () => {
-  await use('create_agent', { name: 'Inbox', instructions: 'Sort email.' });
+  await use('create_agent', { name: 'Inbox', instructions: 'Sort email.', skills: 'none' });
   await click();
   const answer = await use('ask_agent', { agent: 'inbox', task: 'What needs me?' });
   expect(answer).toEqual({ status: 'done', reply: 'Three emails need you.' });

@@ -1,40 +1,51 @@
 import type { PendingChange } from '@netrobot/contracts';
-import { useEffect, useState } from 'react';
-import { call, useLoaded } from './api.js';
+import { useState } from 'react';
+import { call } from './api.js';
+import { Box } from './Box.js';
 import { words } from './words.js';
 
-/** Changes the main assistant asked for. Each happens only when its button is pressed. */
-export function Changes() {
-  const changes = useLoaded<PendingChange[]>('/api/changes');
-  const { reload } = changes;
+/** A change the main assistant asked for. It happens only when its button is pressed. */
+export function ChangeBox(props: {
+  change: PendingChange;
+  answered(done: boolean): Promise<void>;
+}) {
+  const { id, title, parts, shown } = props.change;
   const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    const again = setInterval(() => void reload(), 3000);
-    return () => clearInterval(again);
-  }, [reload]);
-  const answer = ({ id, shown }: PendingChange, yes: boolean) => {
+  const [busy, setBusy] = useState(false);
+
+  async function answer(yes: boolean) {
+    setBusy(true);
     setProblem(undefined);
-    void call(`/api/changes/${id}`, 'POST', { yes, shown })
-      .catch((error: Error) => setProblem(error.message))
-      .then(reload);
-  };
+    try {
+      await call(`/api/changes/${id}`, 'POST', { yes, shown });
+      await props.answered(yes);
+    } catch (error) {
+      setProblem((error as Error).message);
+      setBusy(false);
+    }
+  }
+
   return (
-    <>
-      {changes.value?.map((change) => (
-        <article key={change.id} className="card ask">
-          <p>{words.changeAsked}</p>
-          <pre>{change.shown}</pre>
-          <p>
-            <button type="button" className="primary" onClick={() => answer(change, true)}>
-              {words.confirmChange}
-            </button>{' '}
-            <button type="button" onClick={() => answer(change, false)}>
-              {words.refuseChange}
-            </button>
-          </p>
-        </article>
-      ))}
-      {problem && <p className="notice">{problem}</p>}
-    </>
+    <Box
+      lead={words.changeAsked}
+      title={title}
+      parts={parts}
+      problem={problem}
+      actions={
+        <>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void answer(true)}
+          >
+            {words.confirmChange}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void answer(false)}>
+            {words.refuseChange}
+          </button>
+        </>
+      }
+    />
   );
 }

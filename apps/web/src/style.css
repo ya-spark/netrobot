@@ -230,65 +230,100 @@ legend {
 
 .app {
   display: grid;
-  grid-template-columns: 16rem minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   height: 100dvh;
+  background: var(--side);
 }
 
 nav {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 1rem 0.75rem 0.75rem;
-  background: var(--side);
-  overflow: auto;
+  width: 15.5rem;
+  min-height: 0;
+  padding: 0.75rem 0.6rem;
+  transition: width 0.18s ease-out;
+}
+
+nav .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.4rem;
+  margin-bottom: 0.7rem;
+}
+
+nav .head .brand {
+  min-width: 0;
+  margin: 0 0 0 0.45rem;
+}
+
+nav .places {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -0.6rem;
+  padding-inline: 0.6rem;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 
 nav a,
 nav button.plain {
   display: flex;
-  flex: none;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.65rem;
-  min-height: 2.3rem;
-  padding: 0.3rem 0.6rem;
-  border-radius: 8px;
-  color: var(--text);
-  font-weight: 450;
-  text-decoration: none;
-}
-
-nav a .icon,
-nav button .icon {
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 2.25rem;
+  margin-bottom: 1px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 9px;
   color: var(--quiet);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background 0.12s,
+    color 0.12s;
 }
 
-nav a:hover {
+nav a:hover,
+nav button.plain:hover {
   background: var(--press);
+  color: var(--text);
 }
 
 nav a[aria-current] {
-  background: var(--card);
-  box-shadow: var(--lift);
+  background: var(--tint);
+  color: var(--accent);
   font-weight: 600;
 }
 
-nav a[aria-current] .icon {
-  color: var(--accent);
+/* The faces line up with the icons under them. */
+nav a .avatar {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline: -0.15rem;
+  font-size: 0.82rem;
 }
 
 nav a.new {
-  background: var(--accent);
-  color: var(--on-accent);
+  min-height: 2.5rem;
+  margin-bottom: 0.4rem;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--lift);
+  color: var(--text);
   font-weight: 600;
 }
 
 nav a.new .icon {
-  color: inherit;
+  color: var(--accent);
 }
 
 nav a.new:hover {
-  background: color-mix(in srgb, var(--accent) 86%, var(--text));
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 nav h2 {
@@ -298,11 +333,106 @@ nav h2 {
   color: var(--quiet);
 }
 
+nav .group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.7rem;
+}
+
+nav .group h2 {
+  margin-block: 0;
+}
+
+nav .head button.plain,
+nav a.add {
+  flex: none;
+  justify-content: center;
+  width: 2.1rem;
+  min-height: 2.1rem;
+  margin: 0;
+  padding: 0;
+}
+
+nav a.add .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 nav .foot {
-  display: grid;
-  gap: 1px;
-  margin-top: auto;
-  padding-top: 1rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+nav button.plain.paused {
+  background: var(--notice);
+  color: var(--text);
+}
+
+/* Only the icons. The words stay for screen readers, and show when the mouse rests on an icon. */
+@media (min-width: 48.01rem) {
+  nav.small {
+    width: 3.75rem;
+  }
+
+  nav.small .head {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  nav.small .head .brand {
+    margin: 0.3rem 0 0;
+  }
+
+  nav.small .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  nav.small :is(a, button.plain) {
+    position: relative;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  nav.small :is(.head button.plain, a.add) {
+    width: 100%;
+  }
+
+  nav.small .places {
+    scrollbar-width: none;
+  }
+
+  nav.small h2 {
+    height: 1px;
+    margin: 0.6rem 0.5rem;
+    background: var(--line);
+    color: transparent;
+    overflow: hidden;
+  }
+
+  nav.small .group {
+    display: block;
+    margin: 0;
+  }
+
+  nav.small .places > button {
+    padding-inline: 0;
+    font-size: 0.7rem;
+  }
+
+  nav.small .count {
+    position: absolute;
+    top: 0;
+    right: 0.1rem;
+    min-width: 1.05rem;
+    padding: 0 0.25rem;
+    font-size: 0.7rem;
+    line-height: 1.05rem;
+  }
 }
 
 .name {
@@ -401,8 +531,16 @@ main {
   min-height: 0;
 }
 
-main:not(.welcome) > .notice,
-main:not(.welcome) > .card {
+/* The screen is a sheet that lies on the same ground as the menu. */
+.app > main {
+  margin: 0.5rem 0.5rem 0.5rem 0;
+  background: var(--back);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+main:not(.welcome) > .notice {
   margin: 0.75rem 1.5rem 0;
 }
 
@@ -898,6 +1036,82 @@ summary {
   cursor: pointer;
 }
 
+/* What NetroBot itself asks or tells. `.boxes` is the place, and `.box` is one of them. */
+
+.boxes {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.messages .boxes {
+  margin: 0 0 1.5rem;
+  /* In line with what the agent wrote, past its face. */
+  padding-left: 2.55rem;
+}
+
+.box {
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  box-shadow: var(--lift);
+}
+
+.box > * {
+  margin: 0 0 0.9rem;
+}
+
+.box > :last-child {
+  margin-bottom: 0;
+}
+
+.box .lead {
+  margin-bottom: 0.15rem;
+  color: var(--accent);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.box h3 {
+  font-size: 1.1rem;
+}
+
+.box dt::first-letter {
+  text-transform: uppercase;
+}
+
+.box textarea {
+  field-sizing: content;
+  width: 100%;
+  min-height: 2.5rem;
+}
+
+.made {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--good);
+  font-weight: 550;
+}
+
+.box .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.box .check {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+
+.box .always summary {
+  color: var(--quiet);
+}
+
 /* Chat */
 
 main > section.chat {
@@ -1008,6 +1222,8 @@ main > section.chat {
 }
 
 .messages {
+  /* Holds the hidden names of the person's messages, which would make the whole page scroll. */
+  position: relative;
   flex: 1;
   overflow: auto;
   padding-block: 1.75rem 0.5rem;
@@ -1241,25 +1457,6 @@ main > section.chat {
   font-size: 0.88rem;
 }
 
-.chat .tip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  width: min(var(--wide), 100% - 2.5rem);
-  margin: 0.5rem auto 0;
-  padding: 0.8rem 1rem;
-}
-
-.chat .tip p {
-  flex: 1 1 100%;
-  margin: 0 0 0.3rem;
-}
-
-.chat .tip :is(button, .button) {
-  margin: 0;
-}
-
 /* Before the app: signing in and the first setup */
 
 .welcome {
@@ -1328,6 +1525,12 @@ main > section.chat {
     text-decoration: none;
   }
 
+  .app > main {
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+
   nav {
     display: none;
   }
@@ -1337,15 +1540,18 @@ main > section.chat {
     position: fixed;
     inset: 3.25rem 0 0;
     z-index: 2;
+    width: auto;
+    background: var(--side);
   }
 
-  nav > .brand {
+  nav .head {
     display: none;
   }
 
   nav a,
   nav button.plain {
     min-height: 2.75rem;
+    font-size: 1rem;
   }
 
   /* Anything smaller makes a phone zoom in when it is touched. */
@@ -1395,6 +1601,10 @@ main > section.chat {
     margin-bottom: 0.75rem;
   }
 
+  .messages .boxes {
+    padding-left: 0;
+  }
+
   dl > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -1404,5 +1614,10 @@ main > section.chat {
 @media (prefers-reduced-motion: reduce) {
   .working {
     animation: none;
+  }
+
+  nav,
+  nav * {
+    transition: none;
   }
 }

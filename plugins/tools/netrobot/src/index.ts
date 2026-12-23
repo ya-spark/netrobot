@@ -73,6 +73,23 @@ function tools(core: Core): Record<string, Tool> {
     );
   }
 
+  /** Every agent is given its skills on purpose, so that a fitting one is not forgotten. */
+  async function skills(scope: Scope, names: unknown): Promise<string[]> {
+    const all = await (await agents()).skills(scope);
+    if (typeof names !== 'string' || names.trim() === '') {
+      if (all.length === 0) return [];
+      const list = all.map(({ name, description }) => `${name} (${description})`).join('; ');
+      throw new PluginFailure(
+        'invalid',
+        `Give "skills": the names of those that fit the job, or "none". There are: ${list}.`,
+      );
+    }
+    if (names.trim().toLowerCase() === 'none') return [];
+    return Promise.all(
+      names.split(',').map(async (name) => (await one(all, name.trim(), 'skill')).id),
+    );
+  }
+
   return {
     list_agents: {
       description: 'Lists the agents.',
@@ -89,6 +106,14 @@ function tools(core: Core): Record<string, Tool> {
             role,
             instructions,
           })),
+    },
+    list_skills: {
+      description: 'Lists the skills, which are written instructions an agent can be given.',
+      run: async (scope) =>
+        (await (await agents()).skills(scope)).map(({ name, description }) => ({
+          name,
+          description,
+        })),
     },
     list_tool_groups: {
       description: 'Lists the gateways, which are what an agent can be given access to.',
@@ -139,6 +164,8 @@ function tools(core: Core): Record<string, Tool> {
         name: 'Its name.',
         instructions: 'What it does and how.',
         'role?': 'A few words.',
+        'skills?':
+          'Names of the skills that fit its job, separated by commas, or "none". See list_skills.',
         'gateways?': 'Names of gateways it needs, separated by commas. Usually leave out.',
       },
       run: async (scope, input) =>
@@ -149,7 +176,7 @@ function tools(core: Core): Record<string, Tool> {
             role: typeof input.role === 'string' ? input.role : '',
             instructions: text(input, 'instructions'),
             gatewayIds: await groups(scope, input.gateways),
-            skillIds: [],
+            skillIds: await skills(scope, input.skills),
           },
         }),
     },
@@ -158,6 +185,7 @@ function tools(core: Core): Record<string, Tool> {
       input: {
         agent: 'Its name.',
         'instructions?': 'New instructions.',
+        'skills?': 'Every skill it should have, separated by commas, or "none".',
         'gateways?': 'Every gateway it should have, separated by commas.',
       },
       async run(scope, input) {
@@ -167,6 +195,9 @@ function tools(core: Core): Record<string, Tool> {
           agent: {
             ...found,
             ...(typeof input.instructions === 'string' && { instructions: input.instructions }),
+            ...(typeof input.skills === 'string' && {
+              skillIds: await skills(scope, input.skills),
+            }),
             ...(typeof input.gateways === 'string' && {
               gatewayIds: await groups(scope, input.gateways),
             }),
