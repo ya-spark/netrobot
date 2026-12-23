@@ -8,8 +8,11 @@ type Server = Exclude<Manifest['entry'], string>['mcp'];
 export interface McpOptions {
   /** Where a command runs. */
   folder: string;
-  /** This copy's own sign-in, given to a command as environment variables. */
-  environment?: Record<string, string>;
+  /**
+   * This copy's own sign-in, given to a command as environment variables, and to a server on the
+   * web as headers. It is asked again for each request, because a sign-in can run out.
+   */
+  environment?: () => Promise<Record<string, string>>;
   onCrash?: () => void;
 }
 
@@ -24,7 +27,7 @@ const noRedirects = (url: string | URL, init?: RequestInit) =>
  */
 export function mcpTools(
   server: Server,
-  { folder, environment = {}, onCrash }: McpOptions,
+  { folder, environment = async () => ({}), onCrash }: McpOptions,
 ): Plugin<'tools'> {
   let client: Client | undefined;
   let stopping = false;
@@ -39,7 +42,7 @@ export function mcpTools(
           command: server.command,
           args: server.args ?? [],
           cwd: folder,
-          env: { ...plainEnvironment(), ...environment },
+          env: { ...plainEnvironment(), ...(await environment()) },
           stderr: 'pipe',
         });
         transport.stderr?.on('data', (data: Buffer) => core.log('info', data.toString().trimEnd()));
@@ -47,9 +50,21 @@ export function mcpTools(
       } else {
         await started.connect(
           new StreamableHTTPClientTransport(new URL(server.url), {
-            fetch: noRedirects,
-            // For a server on the web, the sign-in is what is sent with each request.
-            requestInit: { headers: environment },
+            fetch: async (url, init) => {
+              const headers = new Headers(init?.headers);
+              for (const [name, value] of Object.entries(await environment())) {
+                headers.set(name, value);
+              }
+              const answer = await noRedirects(url, { ...init, headers });
+              if (answer.status === 429) {
+                throw new PluginFailure(
+                  'unavailable',
+                  'The service says its limit is reached for now. Try again later, or tomorrow.',
+                  { retry: false },
+                );
+              }
+              return answer;
+            },
           }),
         );
       }

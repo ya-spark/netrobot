@@ -186,6 +186,16 @@ export const words = {
     erase: 'Can delete for good or pay',
   },
 
+  connected: 'Connected. Link its gateway to an agent on the agent’s page.',
+  keySteps:
+    'You connect with your own key, made once. Open the setup page, accept the terms, download the key file, and choose it here.',
+  makeKey: 'Open the setup page',
+  keyFile: 'Key file',
+  newKeyFile: 'Key file added. Choose another to replace it.',
+  signInTo: (name: string) => `Sign in to ${name}`,
+  signInAgain: 'Sign in again',
+  disconnect: 'Disconnect',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',

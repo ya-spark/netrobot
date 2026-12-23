@@ -49,6 +49,7 @@ export class Rules {
     let words = `${who} ${may} ${this.what(action)}`;
     for (const [name, values] of Object.entries(only)) {
       if (name === 'account') words += ` with ${await this.accounts(scope, values)}`;
+      else if (name === 'recipient') words += ` to ${values.join(', ')}`;
       else words += `, only for ${name} ${values.join(', ')}`;
     }
     return until === undefined ? words : `${words}, until ${until.slice(0, 10)}`;
