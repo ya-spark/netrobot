@@ -177,6 +177,13 @@ export class Connections {
     return found;
   }
 
+  /** Whether an account is connected. Unlike the list, this starts nothing. */
+  async signedIn(scope: Scope, pluginId: string): Promise<boolean> {
+    const workspaceId = this.person(scope);
+    const kept = await this.options.secrets.names({ workspaceId, pluginId });
+    return kept.some((name) => name.startsWith(signInName('')));
+  }
+
   /**
    * What the core takes a tool to do. A tool's own word is only a claim. One that came with
    * NetroBot asks a person unless a rule covers it. For one the owner added, the owner says.

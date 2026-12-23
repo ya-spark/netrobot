@@ -13,6 +13,7 @@ import { money } from './Costs.js';
 import { Icon } from './Icon.js';
 import { Logo } from './Logo.js';
 import { MemoryScreen } from './Memory.js';
+import { ProfileScreen } from './Profile.js';
 import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Screens.js';
 import { Setup } from './SignIn.js';
 import { words } from './words.js';
@@ -51,7 +52,7 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused, nearCap, setup, mainMissing } = state.value;
+  const { agents, paused, nearCap, setup, mainMissing, intro } = state.value;
   if (setup) {
     // After setup the chat opens on the hello that was just written.
     const done = async () => {
@@ -133,6 +134,7 @@ export function App() {
         {link('schedules', words.schedules)}
         {link('activity', words.activity)}
         <h2>{words.setUp}</h2>
+        {link('profile', words.profile)}
         {link('permissions', words.permissions)}
         {link('skills', words.skills)}
         {link('memory', words.memory)}
@@ -174,6 +176,9 @@ export function App() {
             agent={current}
             chatId={second}
             onSpeaking={onSpeaking}
+            main={!mainMissing && current.id === agents[0]?.id}
+            intro={intro}
+            reloadState={state.reload}
           />
         )}
         {screen === 'approvals' && <Approvals waiting={waiting.value ?? []} agents={agents} />}
@@ -183,6 +188,7 @@ export function App() {
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
+        {screen === 'profile' && <ProfileScreen reload={state.reload} />}
         {screen === 'memory' && <MemoryScreen />}
         {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
         {screen === 'plugins' && <Plugins tab={first} />}
