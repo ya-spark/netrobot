@@ -134,6 +134,22 @@ export class Plugins {
     return loaded;
   }
 
+  /** Adds a tool while running. It starts when it is first used. */
+  add(item: Placed): void {
+    if (item.manifest.type !== 'tools' || this.loaded.has(item.manifest.id)) {
+      throw new PluginFailure('invalid', `${item.manifest.name} cannot be added.`);
+    }
+    this.makeLive(this.load(item));
+  }
+
+  async remove(id: string): Promise<void> {
+    const loaded = this.loaded.get(id);
+    if (loaded?.package.manifest.type !== 'tools') return;
+    loaded.live = false;
+    this.loaded.delete(id);
+    await this.close(loaded);
+  }
+
   private slot(name: string): Slot {
     const slot = this.slots.get(name) ?? new Slot();
     this.slots.set(name, slot);

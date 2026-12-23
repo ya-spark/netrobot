@@ -136,6 +136,22 @@ export const words = {
   importData: 'Import memories',
   imported: (count: number) => `Imported ${count}.`,
 
+  servers: 'Tool servers',
+  addServer: 'Add an MCP server',
+  serverWarning:
+    'A command runs on your computer and can do anything you can. Add only servers you trust.',
+  serverName: 'What to call it',
+  serverWhere: 'Command to run, or web address',
+  add: 'Add',
+  gateways: 'Gateways',
+  gatewaysNote:
+    'A gateway is a set of tools. An agent gets them only if you link the gateway on its page.',
+  gatewayName: 'Gateway name',
+  keys: 'Account keys, one NAME=value on each line (optional)',
+  newKeys: 'Signed in. Type new keys to change the account.',
+  noGateways: 'No gateways yet. Make one under Plugins.',
+  installed: 'Plugins',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',

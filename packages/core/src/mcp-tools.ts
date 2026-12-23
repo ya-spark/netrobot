@@ -46,7 +46,11 @@ export function mcpTools(
         await started.connect(transport);
       } else {
         await started.connect(
-          new StreamableHTTPClientTransport(new URL(server.url), { fetch: noRedirects }),
+          new StreamableHTTPClientTransport(new URL(server.url), {
+            fetch: noRedirects,
+            // For a server on the web, the sign-in is what is sent with each request.
+            requestInit: { headers: environment },
+          }),
         );
       }
       started.onclose = () => {
