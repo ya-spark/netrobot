@@ -37,6 +37,7 @@ import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
+import { Channels } from './services/channels.js';
 import { Packs } from './services/packs.js';
 import { Rules } from './services/rules.js';
 import { Scheduler } from './services/scheduler.js';
@@ -75,7 +76,9 @@ export class NetroBot {
   readonly packs: Packs;
   readonly library: Library;
   readonly scheduler: Scheduler;
+  readonly channels: Channels;
   private clock: NodeJS.Timeout | undefined;
+  private listening: NodeJS.Timeout | undefined;
   readonly skills: Skills;
   readonly learner: Learner;
   readonly chats: CoreChats;
@@ -133,6 +136,18 @@ export class NetroBot {
       pause,
       log,
       jobs: this.jobs,
+      plugins: () => this.plugins,
+      owner: () => this.ownerScope(),
+    });
+    this.channels = new Channels({
+      db,
+      scopes,
+      chats: this.chats,
+      events: this.events,
+      log,
+      jobs: this.jobs,
+      gate: () => this.gate,
+      rules: () => this.rules,
       plugins: () => this.plugins,
       owner: () => this.ownerScope(),
     });
@@ -226,8 +241,11 @@ export class NetroBot {
       await netrobot.replacer.started();
       await netrobot.jobs.carryOn();
       await netrobot.scheduler.tick();
+      netrobot.channels.watch();
       netrobot.clock = setInterval(() => void netrobot.scheduler.tick(), 20_000);
       netrobot.clock.unref();
+      netrobot.listening = setInterval(() => netrobot.channels.watch(), 3_000);
+      netrobot.listening.unref();
       return netrobot;
     } catch (error) {
       await db.destroy();
@@ -265,10 +283,13 @@ export class NetroBot {
   async stop(): Promise<void> {
     clearInterval(this.tidying);
     clearInterval(this.clock);
+    clearInterval(this.listening);
+    this.channels.stop();
     await this.scheduler.stop();
     await this.replacer.stop();
     await this.learner.stop();
     await this.plugins.stop();
+    await this.channels.ended();
     await this.db.destroy();
   }
 

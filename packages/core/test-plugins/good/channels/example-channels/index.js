@@ -4,11 +4,15 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { definePlugin, healthy } from '@netrobot/plugin-sdk';
 
+let stopped = false;
+
 export default definePlugin('channels', {
   start: async ({ folder, store }) => ({
     ...healthy,
+    file: async () => undefined,
     async *incoming() {
-      for (let seen = 0; ; await sleep(10)) {
+      stopped = false;
+      for (let seen = 0; !stopped; await sleep(10)) {
         const lines = (await readFile(join(folder, 'in'), 'utf8').catch(() => '')).split('\n');
         for (const text of lines.slice(seen, -1)) {
           const at = new Date().toISOString();
@@ -23,5 +27,7 @@ export default definePlugin('channels', {
       await store.put(scope, 'sent', key, { chatId });
     },
   }),
-  stop: async () => {},
+  stop: async () => {
+    stopped = true;
+  },
 });

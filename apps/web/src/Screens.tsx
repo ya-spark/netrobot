@@ -5,6 +5,7 @@ import { Connections } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
 import { Library, RemovePlugin } from './Library.js';
 import { ImportAgent, ShareAgent } from './Packs.js';
+import { Senders } from './Senders.js';
 import { words } from './words.js';
 
 const Problem = ({ text }: { text: string | undefined }) =>
@@ -261,6 +262,7 @@ export function Plugins() {
       <Connections />
       <h2>{words.installed}</h2>
       <Library reload={reload} />
+      <Senders />
       {Object.entries(words.types).map(([type, label]) => {
         const found = value?.filter((plugin) => plugin.type === type) ?? [];
         return found.length === 0 ? null : (

@@ -113,6 +113,16 @@ export interface Tables {
   edits: { workspaceId: Id; approvalId: Id; details: string };
 
   /** When each schedule runs next, and the chat its work goes to. */
+  senders: {
+    workspaceId: string;
+    channelId: string;
+    senderId: string;
+    name: string;
+    state: 'waiting' | 'allowed' | 'blocked' | 'owner';
+    externalId: string;
+    agentId: string | null;
+    chatId: string | null;
+  };
   schedules: {
     workspaceId: Id;
     ruleId: Id;

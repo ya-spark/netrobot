@@ -1,0 +1,28 @@
+{
+  "id": "telegram",
+  "type": "channels",
+  "name": "Telegram",
+  "description": "Chat with your agents from your phone. It is off until you give it a bot token.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "network": ["api.telegram.org"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Bot token",
+        "writeOnly": true,
+        "help": "https://core.telegram.org/bots/features#botfather"
+      }
+    }
+  },
+  "dataVersion": 1
+}

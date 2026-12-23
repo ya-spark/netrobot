@@ -8,6 +8,7 @@ import * as usage from './0006-usage.js';
 import * as sessions from './0007-sessions.js';
 import * as edits from './0008-edits.js';
 import * as schedules from './0009-schedules.js';
+import * as senders from './0010-senders.js';
 
 /**
  * Every change to the tables, oldest first. One that has been released never changes again.
@@ -26,4 +27,5 @@ export const migrations: Record<string, Required<Migration>> = {
   '0007-sessions': sessions,
   '0008-edits': edits,
   '0009-schedules': schedules,
+  '0010-senders': senders,
 };
