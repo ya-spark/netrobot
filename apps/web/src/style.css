@@ -562,7 +562,8 @@ main > section:not(.chat) > h1 + .quiet {
   margin: 0 0 1.5rem;
 }
 
-main > section > h2 {
+main > section > h2,
+main > section > form > h2 {
   margin: 2.25rem 0 0.75rem;
 }
 
@@ -1392,6 +1393,20 @@ main > section.chat {
   height: 2.4rem;
   padding: 0;
   border-radius: 50%;
+}
+
+.chat form[hidden] {
+  display: none;
+}
+
+.chat .answer {
+  padding: 0.75rem;
+}
+
+.chat .answer .quiet {
+  margin-right: auto;
+  padding-inline: 0.6rem;
+  font-size: 0.88rem;
 }
 
 /* Before the app: signing in and the first setup */

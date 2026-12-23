@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
 import { Questions, type QuestionsProps } from './Approvals.js';
 import { Avatar } from './Avatar.js';
+import { Answer, Offer, TipCard } from './FirstChat.js';
 import { Icon } from './Icon.js';
 import { Reply } from './Reply.js';
 import { words } from './words.js';
@@ -30,6 +31,11 @@ interface Props {
   onSpeaking(speaking: boolean): void;
   /** What waits for an answer in this chat. */
   questions: QuestionsProps;
+  /** Whether this is the main assistant, which asks who the person is and gives tips. */
+  main: boolean;
+  /** Whether the first chat is still to be had. */
+  intro: boolean;
+  reloadState(): Promise<void>;
 }
 
 /** The agent's earlier chats, in a list that opens over the page and moves nothing. */
@@ -80,7 +86,8 @@ function PastChats(props: { agentId: string; chatId: string | undefined; chats: 
   );
 }
 
-export function Chat({ agent, chatId, onSpeaking, questions }: Props) {
+export function Chat(props: Props) {
+  const { agent, chatId, onSpeaking, questions, main, intro, reloadState } = props;
   const chat = useLoaded<ChatView>(chatId && `/api/chats/${chatId}`);
   const chats = useLoaded<Page<ChatInfo>>(`/api/chats?agentId=${agent.id}`);
   const models = useLoaded<ProviderModels[]>('/api/models');
@@ -131,10 +138,11 @@ export function Chat({ agent, chatId, onSpeaking, questions }: Props) {
     const timer = setInterval(() => void reload(), 2000);
     return () => clearInterval(timer);
   }, [jobId, status, reload]);
-  useEffect(() => {
-    // A browser may give something back here, which React must not take for a clean-up.
+  // A browser may give something back here, which React must not take for a clean-up.
+  const toEnd = () => {
     end.current?.scrollIntoView();
-  }, [chat.value, live, asked]);
+  };
+  useEffect(toEnd, [chat.value, live, asked]);
 
   async function act(work: () => Promise<unknown>) {
     setProblem(undefined);
@@ -161,6 +169,12 @@ export function Chat({ agent, chatId, onSpeaking, questions }: Props) {
       void chats.reload();
     });
   }
+
+  const asking = chat.value?.intro;
+  const answered = async () => {
+    await reload();
+    await reloadState();
+  };
 
   const redirect = () =>
     act(async () => {
@@ -309,6 +323,8 @@ export function Chat({ agent, chatId, onSpeaking, questions }: Props) {
           </article>
         )}
         <Questions {...questions} />
+        {main && intro && !chatId && <Offer done={reloadState} />}
+        {main && !intro && !live && <TipCard name={agent.name} shown={toEnd} />}
         <div ref={end} />
       </div>
 
@@ -317,7 +333,8 @@ export function Chat({ agent, chatId, onSpeaking, questions }: Props) {
           {problem ?? chat.problem}
         </p>
       )}
-      <form onSubmit={(event) => void send(event)}>
+      {asking && <Answer key={asking.step} intro={asking} done={answered} />}
+      <form hidden={asking !== undefined} onSubmit={(event) => void send(event)}>
         {files.length > 0 && (
           <div className="files">
             {files.map((file) => (

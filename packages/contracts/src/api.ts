@@ -34,6 +34,8 @@ export interface AppState {
   mainMissing: boolean;
   /** True until the owner has chosen an AI model to start with. */
   setup: boolean;
+  /** The first chat, in which the main assistant asks who the person is, is still to be had. */
+  intro: boolean;
   /** The month's limit for AI costs, once 80% of it is spent. */
   nearCap?: { spent: number; cap: number };
 }
@@ -64,6 +66,41 @@ export interface ChatView {
   messages: Message[];
   /** Jobs of this chat that are not finished. */
   jobs: { job: Job; status: JobStatus }[];
+  /** Set while the main assistant is getting to know the person here. */
+  intro?: IntroStep;
+}
+
+/** A question of the first chat. The question itself is the newest message. */
+export interface IntroStep {
+  /** Counted from 0. */
+  step: number;
+  of: number;
+  choices: { label: string; answer: string }[];
+  /** True if only one of the choices will do. */
+  only: boolean;
+}
+
+/** What the person has said about themselves, and how their main assistant should be. */
+export interface Profile {
+  about: string;
+  /** The main assistant's name. Empty if it was deleted. */
+  name: string;
+  personality: string;
+  /** What the main assistant keeps to. Permissions are what hold it back. */
+  rules: string;
+  /** The time of the morning summary, such as "08:00", or null for none. */
+  checkIn: string | null;
+  /** Whether features are pointed out now and then. */
+  tips: boolean;
+}
+
+/** Something the person has not used yet. */
+export interface Tip {
+  id: string;
+  text: string;
+  /** What the button says, and the screen it opens. */
+  label: string;
+  to: string;
 }
 
 /** One line of a job's live events. "ended" is always the last. */
