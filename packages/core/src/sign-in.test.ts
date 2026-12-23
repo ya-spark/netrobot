@@ -77,6 +77,14 @@ test('a key file and a sign-in make a Gmail gateway, and disconnecting removes i
   await expect(netrobot.connections.setClient(person(), 'gmail', '{}')).rejects.toMatchObject({
     code: 'invalid',
   });
+  const forWebsite = (uris: string[]) =>
+    netrobot.connections.setClient(
+      person(),
+      'gmail',
+      JSON.stringify({ web: { client_id: 'me', client_secret: 'mine', redirect_uris: uris } }),
+    );
+  await expect(forWebsite(['https://example.com/back'])).rejects.toMatchObject({ code: 'invalid' });
+  await forWebsite([back]);
   await netrobot.connections.setClient(person(), 'gmail', keyFile);
   const url = new URL(await netrobot.connections.authorize(person(), 'gmail', back));
   expect(url.searchParams.get('client_id')).toBe('me');

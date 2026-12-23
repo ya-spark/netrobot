@@ -161,57 +161,112 @@ function KeyAccount({ server, reload }: { server: ToolServer; reload(): Promise<
   );
 }
 
-function Account({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
-  const { work, problem } = useWork();
-  const { hasKey, connected, setupUrl } = server.signIn!;
-  const path = `/api/servers/${server.id}`;
+/** The one-time steps to make a key with Google. Once there is one, `use` goes on by itself. */
+function MakeKey(props: { name: string; setupUrl?: string; use(file: string): void }) {
+  const { name, setupUrl, use } = props;
+  const [id, setId] = useState('');
+  const [secret, setSecret] = useState('');
   return (
     <>
-      {connected ? (
-        <p>{words.connected}</p>
-      ) : (
-        <>
-          <p className="quiet">{words.keySteps}</p>
-          {setupUrl && (
-            <p>
-              <a href={setupUrl} target="_blank" rel="noreferrer">
-                {words.makeKey}
-              </a>
-            </p>
-          )}
+      <p className="quiet">{words.whyKey}</p>
+      <ol>
+        <li>
+          <a href={setupUrl} target="_blank" rel="noreferrer">
+            {words.keyStepOpen}
+          </a>{' '}
+          {words.keyStepOpenNote}
+        </li>
+        <li>{words.keyStepSave}</li>
+        <li>{words.keyStepChoose}</li>
+      </ol>
+      <label>
+        {words.keyFile}
+        <input
+          type="file"
+          accept=".json,application/json"
+          onChange={(event) => {
+            const input = event.target;
+            void input.files?.[0]?.text().then((file) => {
+              // So that choosing the same file again counts.
+              input.value = '';
+              use(file);
+            });
+          }}
+        />
+      </label>
+      <details>
+        <summary>{words.pasteInstead}</summary>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const installed = { client_id: id.trim(), client_secret: secret.trim() };
+            use(JSON.stringify({ installed }));
+          }}
+        >
           <label>
-            {hasKey ? words.newKeyFile : words.keyFile}
+            {words.clientId}
             <input
-              type="file"
-              accept=".json,application/json"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                void work(async () => {
-                  await call(`${path}/key`, 'PUT', { file: await file.text() });
-                  await reload();
-                });
-              }}
+              required
+              autoComplete="off"
+              value={id}
+              onChange={(event) => setId(event.target.value)}
             />
           </label>
-        </>
-      )}
-      {hasKey && (
-        <button
-          type="button"
-          onClick={() =>
-            void work(async () => {
-              const { url } = await call<{ url: string }>(`${path}/sign-in`, 'POST');
-              location.assign(url);
-            })
-          }
-        >
-          {connected ? words.signInAgain : words.signInTo(server.name)}
-        </button>
-      )}
+          <label>
+            {words.clientSecret}
+            <input
+              type="password"
+              required
+              autoComplete="off"
+              value={secret}
+              onChange={(event) => setSecret(event.target.value)}
+            />
+          </label>
+          <button type="submit">{words.connect(name)}</button>
+        </form>
+      </details>
+    </>
+  );
+}
+
+function Account({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
+  const { work, problem } = useWork();
+  const [making, setMaking] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const { hasKey, connected, setupUrl } = server.signIn!;
+  const path = `/api/servers/${server.id}`;
+  // The server puts how a sign-in ended at the end of the address.
+  const ended = words.signInProblems[location.hash.split('/')[2] ?? ''];
+
+  const signIn = (file?: string) =>
+    void work(async () => {
+      setOpening(true);
+      try {
+        if (file !== undefined) await call(`${path}/key`, 'PUT', { file });
+        const { url } = await call<{ url: string }>(`${path}/sign-in`, 'POST');
+        location.assign(url);
+      } catch (error) {
+        setOpening(false);
+        throw error;
+      }
+    });
+
+  return (
+    <>
+      {connected && <p>{words.connected}</p>}
+      {!connected && !problem && ended && <p className="notice">{ended}</p>}
+      <button
+        type="button"
+        className="primary"
+        disabled={opening}
+        onClick={() => (hasKey ? signIn() : setMaking(!making))}
+      >
+        {opening ? words.opening : connected ? words.signInAgain : words.connect(server.name)}
+      </button>
       {connected && (
         <button
           type="button"
+          className="danger"
           onClick={() =>
             void work(async () => {
               await call(`${path}/disconnect`, 'POST');
@@ -221,6 +276,18 @@ function Account({ server, reload }: { server: ToolServer; reload(): Promise<voi
         >
           {words.disconnect}
         </button>
+      )}
+      {!hasKey && making && (
+        <>
+          <h4>{words.setUpOnce}</h4>
+          <MakeKey name={server.name} {...(setupUrl && { setupUrl })} use={signIn} />
+        </>
+      )}
+      {hasKey && !connected && (
+        <details>
+          <summary>{words.anotherKey}</summary>
+          <MakeKey name={server.name} {...(setupUrl && { setupUrl })} use={signIn} />
+        </details>
       )}
       {problem && <p className="notice">{problem}</p>}
     </>

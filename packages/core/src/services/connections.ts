@@ -249,15 +249,25 @@ export class Connections {
   async setClient(scope: Scope, pluginId: string, file: string): Promise<void> {
     const workspaceId = this.person(scope);
     this.spec(pluginId);
-    let found: { client_id?: unknown; client_secret?: unknown } | undefined;
+    let found:
+      { client_id?: unknown; client_secret?: unknown; redirect_uris?: unknown } | undefined;
+    let web = false;
     try {
       const read = JSON.parse(file) as { installed?: typeof found; web?: typeof found };
       found = read.installed ?? read.web;
+      web = read.installed === undefined;
     } catch {
       found = undefined;
     }
     if (typeof found?.client_id !== 'string' || typeof found.client_secret !== 'string') {
       throw new PluginFailure('invalid', 'That is not the key file. It is a small .json file.');
+    }
+    // One for a website works only if its owner listed this very address with the provider.
+    if (web && !JSON.stringify(found.redirect_uris ?? []).includes('/api/oauth/callback"')) {
+      throw new PluginFailure(
+        'invalid',
+        'That key is for a website, so signing in with it would fail. Make one of the type "Desktop app".',
+      );
     }
     const client: Client = { id: found.client_id, secret: found.client_secret };
     await this.options.secrets.set(

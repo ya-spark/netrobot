@@ -202,12 +202,27 @@ export const words = {
   },
 
   connected: 'Connected. Link its gateway to an agent on the agent’s page.',
-  keySteps:
-    'You connect with your own key, made once. Open the setup page, accept the terms, download the key file, and choose it here.',
-  makeKey: 'Open the setup page',
+  connect: (name: string) => `Connect ${name}`,
+  opening: 'Opening Google…',
+  setUpOnce: 'Only the first time: make your own Google key',
+  whyKey:
+    'Google lets a program on your own computer read your mail only with a key made in your own Google account. It is free, and works for that account only.',
+  keyStepOpen: 'Open Google’s key page',
+  keyStepOpenNote:
+    'and sign in with the Gmail account you want to connect. Keep “Desktop app” selected, accept the terms and press Continue.',
+  keyStepSave: 'Press “Download JSON”. Google shows the secret only this once.',
+  keyStepChoose: 'Choose that file here. Google’s sign-in then opens by itself.',
   keyFile: 'Key file',
-  newKeyFile: 'Key file added. Choose another to replace it.',
-  signInTo: (name: string) => `Sign in to ${name}`,
+  pasteInstead: 'Or paste the ID and secret',
+  clientId: 'Client ID',
+  clientSecret: 'Client secret',
+  anotherKey: 'Use another Google key',
+  signInProblems: {
+    'sign-in-refused': 'Not connected, because access was not allowed. Connect again to retry.',
+    'sign-in-unreachable': 'Google could not be reached. Try again later.',
+    'sign-in-failed':
+      'The sign-in did not finish. Connect again. If it keeps failing, make a new Google key.',
+  } as Record<string, string>,
   signInAgain: 'Sign in again',
   disconnect: 'Disconnect',
 
