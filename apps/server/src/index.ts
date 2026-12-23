@@ -2,12 +2,22 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import type { ServerStatus } from '@netrobot/contracts';
-import { dataFolder, NetroBot, type PluginPackage, readPackages } from '@netrobot/core';
+import {
+  type BadPackage,
+  dataFolder,
+  NetroBot,
+  type PluginPackage,
+  readPackages,
+  withRecovery,
+} from '@netrobot/core';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { recoveryPage } from './recovery.js';
 
 const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
+
+const originals = fileURLToPath(new URL('../../../plugins', import.meta.url));
 
 export interface ServerOptions {
   /** Folder holding the built web app. */
@@ -27,34 +37,58 @@ export interface StartOptions extends ServerOptions {
   port?: number;
   /** Where everything that belongs to the user is kept. */
   data?: string;
+  /** The folder with the plugins that come with NetroBot. */
+  bundled?: string;
 }
 
-async function startCore(data?: string): Promise<NetroBot> {
+/** Every plugin that can be used, and what is wrong with the others. */
+async function findPlugins({ data, bundled = originals }: Pick<StartOptions, 'data' | 'bundled'>) {
   const folder = dataFolder(data);
   const found = [
-    ...(await readPackages(fileURLToPath(new URL('../../../plugins', import.meta.url)), {
-      bundled: true,
-      version,
-    })),
+    ...(await readPackages(bundled, { bundled: true, version })),
     ...(await readPackages(folder.plugins, { bundled: false, version })),
   ];
   const packages = found.filter((item): item is PluginPackage => 'manifest' in item);
+  const bad = found.filter((item): item is BadPackage => 'problems' in item);
+  return { folder, packages, bad };
+}
+
+async function startCore(options: StartOptions): Promise<NetroBot> {
+  const { folder, packages, bad } = await findPlugins(options);
   const core = await NetroBot.start({ folder, packages });
-  for (const item of found) {
-    if ('problems' in item) {
-      core.log('error', 'core', `The plugin in ${item.folder} cannot be used`, item.problems);
-    }
+  for (const item of bad) {
+    core.log('error', 'core', `The plugin in ${item.folder} cannot be used`, item.problems);
   }
   return core;
 }
 
+/** Makes a new recovery code. The one before stops working. */
+export async function newRecoveryCode(options: Pick<StartOptions, 'data' | 'bundled'> = {}) {
+  const { folder, packages } = await findPlugins(options);
+  return withRecovery(folder, packages, (recovery) => recovery.newCode());
+}
+
+/** From the next start, only the plugins that came with NetroBot run. */
+export async function restoreOriginals(options: Pick<StartOptions, 'data' | 'bundled'> = {}) {
+  const { folder, packages } = await findPlugins(options);
+  await withRecovery(folder, packages, (recovery) => recovery.restoreOriginals());
+}
+
 /** Listens only on this computer, so nothing else on the network can reach it. */
-export async function startServer({ port = 4310, data, ...options }: StartOptions = {}): Promise<{
+export async function startServer(options: StartOptions = {}): Promise<{
   url: string;
   stop: () => Promise<void>;
 }> {
-  const core = await startCore(data);
-  const server = createServer(options);
+  const { port = 4310, webRoot } = options;
+  let core = await startCore(options);
+  const server = createServer(webRoot === undefined ? {} : { webRoot });
+  recoveryPage(server, {
+    core: () => core,
+    restart: async () => {
+      await core.stop();
+      core = await startCore(options);
+    },
+  });
   server.addHook('onClose', () => core.stop());
   try {
     const url = await server.listen({ host: '127.0.0.1', port });

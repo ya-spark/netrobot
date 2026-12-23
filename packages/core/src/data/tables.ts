@@ -31,7 +31,7 @@ export interface Tables {
   /** Choices about NetroBot itself. Those of a plugin are kept apart. */
   options: { workspaceId: Id; name: string; value: string };
 
-  /** What plugins store, kept apart for each one. */
+  /** What plugins store, kept apart for each one. In these two, `pluginId` is its data set. */
   records: {
     workspaceId: Id;
     pluginId: string;
@@ -73,6 +73,22 @@ export interface Tables {
     /** The person who allowed or denied it. */
     answeredBy: Id | null;
     result: string | null;
+    at: Time;
+  };
+
+  /** Which plugin does each job, and those that did it before. */
+  activations: {
+    seq: Generated<number>;
+    /** The type for one that is alone, such as "memory". Otherwise the first plugin's id. */
+    slot: string;
+    pluginId: string;
+    /** Where its records and folder are. A replacement starts with a new one. */
+    dataSet: string;
+    state: 'active' | 'kept';
+    /** 1 once it has started without a problem. */
+    worked: number;
+    /** Why NetroBot chose it, if the owner did not. */
+    note: string | null;
     at: Time;
   };
 }

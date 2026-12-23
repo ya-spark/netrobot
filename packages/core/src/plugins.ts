@@ -13,13 +13,21 @@ import { isolated } from './isolated.js';
 import { mcpTools } from './mcp-tools.js';
 import { entryUrl, type PluginPackage, startOrder } from './packages.js';
 import { plainCore } from './remote-core.js';
-import { defaultLimits, type Limits, Supervisor } from './supervisor.js';
+import { Slot } from './slot.js';
+import { defaultLimits, limited, type Limits, Supervisor } from './supervisor.js';
 
 /** The parts of the core that the loader does not provide itself. */
 export type Services = Omit<Core, 'pluginId' | 'use'>;
 
+/** A plugin to start, and where its data is. */
+export type Placed = PluginPackage & {
+  /** What it does the job of. Its type, or its own id when there can be many. */
+  slot?: string;
+  dataSet?: string;
+};
+
 export interface PluginsOptions {
-  services: (manifest: Manifest) => Services;
+  services: (manifest: Manifest, dataSet: string) => Services;
   /** Puts the permission gate around what one plugin gets from another. */
   guard: <T extends PluginType>(
     user: Manifest,
@@ -28,15 +36,26 @@ export interface PluginsOptions {
     signInId?: Id,
   ) => Interfaces[T];
   /** Brings a plugin's saved data up to date, before it starts. */
-  prepare?: (manifest: Manifest, plugin: Plugin, core: Core) => Promise<void>;
+  prepare?: (manifest: Manifest, plugin: Plugin, core: Core, dataSet: string) => Promise<void>;
   limits?: Partial<Limits>;
   /** One saved sign-in, as environment variables for the tool that uses it. */
   signIn?: (pluginId: string, signInId: Id) => Promise<Record<string, string>>;
-  onState?: (pluginId: string, state: PluginState, problem?: string) => void;
+  onState?: (plugin: StateChange, state: PluginState, problem?: string) => void;
 }
 
-interface Loaded {
+interface StateChange {
+  id: string;
+  type: PluginType;
+  slot: string;
+  dataSet: string;
+}
+
+export interface Loaded {
   package: PluginPackage;
+  slot: string;
+  dataSet: string;
+  /** Until it is, nothing it does reaches anything outside it. */
+  live: boolean;
   core: Core;
   /** The running copies. A tool has one for each sign-in, and any other plugin has just one. */
   copies: Map<string, Supervisor>;
@@ -52,6 +71,7 @@ export interface PluginStatus {
 /** Starts, connects and stops every plugin. */
 export class Plugins {
   private readonly loaded = new Map<string, Loaded>();
+  private readonly slots = new Map<string, Slot>();
   private readonly refused: PluginStatus[] = [];
   private readonly limits: Limits;
   private stopping = false;
@@ -64,8 +84,8 @@ export class Plugins {
    * Starts each one as soon as those it needs are done, whether they started or failed. So one
    * that fails or hangs does not hold up the rest. It ends when none is still starting.
    */
-  async start(packages: PluginPackage[]): Promise<PluginStatus[]> {
-    const accepted: PluginPackage[] = [];
+  async start(packages: Placed[]): Promise<PluginStatus[]> {
+    const accepted: Placed[] = [];
     for (const item of packages) {
       const { id, type, name } = item.manifest;
       const same = accepted.find(({ manifest }) => manifest.id === id);
@@ -81,10 +101,10 @@ export class Plugins {
     const { order, circles } = startOrder(accepted);
     for (const [item, reason] of circles) this.refuse(item, reason);
     const started = new Map<PluginPackage, Promise<void>>();
-    for (const item of order) {
+    for (const item of order as Placed[]) {
       const { type, permissions } = item.manifest;
-      const loaded: Loaded = { package: item, core: this.coreFor(item), copies: new Map() };
-      this.loaded.set(item.manifest.id, loaded);
+      const loaded = this.load(item);
+      this.makeLive(loaded);
       // A tool starts when it is first used, because only then is its sign-in known.
       if (type === 'tools') continue;
       const needed = [...started]
@@ -98,6 +118,97 @@ export class Plugins {
     }
     await Promise.all(started.values());
     return this.status();
+  }
+
+  private load(item: Placed): Loaded {
+    const { type, id } = item.manifest;
+    const loaded: Loaded = {
+      package: item,
+      slot: item.slot ?? (singleTypes.includes(type) ? type : id),
+      dataSet: item.dataSet ?? id,
+      live: false,
+      core: undefined as never,
+      copies: new Map(),
+    };
+    loaded.core = this.coreFor(loaded);
+    return loaded;
+  }
+
+  private slot(name: string): Slot {
+    const slot = this.slots.get(name) ?? new Slot();
+    this.slots.set(name, slot);
+    return slot;
+  }
+
+  private makeLive(loaded: Loaded) {
+    loaded.live = true;
+    this.loaded.set(loaded.package.manifest.id, loaded);
+    this.slot(loaded.slot).current =
+      loaded.package.manifest.type === 'tools' ? undefined : this.copy(loaded);
+  }
+
+  /** Every plugin in use, whether it works or not. */
+  live(): Loaded[] {
+    return [...this.loaded.values()];
+  }
+
+  /** The plugin that does this job now, if any. */
+  current(slot: string): Loaded | undefined {
+    return [...this.loaded.values()].find((loaded) => loaded.slot === slot);
+  }
+
+  /** Starts a plugin beside the others, where nobody can use it yet. Throws if it does not work. */
+  async open(item: Placed): Promise<Loaded> {
+    const others = [...this.loaded.values()]
+      .filter(({ slot }) => slot !== item.slot)
+      .map((loaded) => loaded.package);
+    const { circles } = startOrder([...others, item]);
+    if (circles.has(item)) throw new PluginFailure('invalid', circles.get(item)!);
+    const loaded = this.load(item);
+    const copy = this.copy(loaded);
+    await copy.start();
+    if (copy.state !== 'active') {
+      const problem = copy.problem ?? `${item.manifest.name} did not start.`;
+      await copy.stop();
+      throw new PluginFailure('failed', problem);
+    }
+    return loaded;
+  }
+
+  async close({ copies }: Loaded): Promise<void> {
+    await Promise.all([...copies.values()].map((copy) => copy.stop()));
+  }
+
+  /** The plugin's own calls, which are not held back. */
+  direct<T extends PluginType>(loaded: Loaded): Interfaces[T] {
+    return this.copy(loaded).calls as unknown as Interfaces[T];
+  }
+
+  /**
+   * Makes new calls wait, and waits for those under way. Gives back what lets them go on. If it
+   * takes too long, everything goes on as before.
+   */
+  async hold(slotName: string, limit: number): Promise<() => void> {
+    const slot = this.slot(slotName);
+    const release = slot.close();
+    try {
+      await limited(limit, 'The work that is under way', slot.idle());
+      return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+
+  /** From now on, every call goes to this one. Gives back the one before. */
+  swap(next: Loaded): Loaded | undefined {
+    const before = this.current(next.slot);
+    if (before) {
+      before.live = false;
+      this.loaded.delete(before.package.manifest.id);
+    }
+    this.makeLive(next);
+    return before;
   }
 
   /** Stops them in the opposite order, so nothing loses what it needs too early. */
@@ -133,8 +244,9 @@ export class Plugins {
 
   private find(type: PluginType, pluginId?: string): Loaded {
     const found = [...this.loaded.values()].filter(
-      ({ package: { manifest } }) =>
-        manifest.type === type && (pluginId === undefined || manifest.id === pluginId),
+      ({ package: { manifest }, slot }) =>
+        manifest.type === type &&
+        (pluginId === undefined || manifest.id === pluginId || slot === pluginId),
     );
     if (found.length === 0) {
       const which = pluginId === undefined ? `of type "${type}"` : `called "${pluginId}"`;
@@ -147,25 +259,33 @@ export class Plugins {
   }
 
   private async reach<T extends PluginType>(loaded: Loaded, signInId?: Id): Promise<Interfaces[T]> {
+    const { type } = loaded.package.manifest;
+    if (type !== 'tools') return this.slot(loaded.slot).calls(type) as unknown as Interfaces[T];
     const copy = this.copy(loaded, signInId);
-    if (loaded.package.manifest.type === 'tools' && !this.stopping && copy.state === 'installed')
-      await copy.start();
+    if (!this.stopping && copy.state === 'installed') await copy.start();
     return copy.calls as unknown as Interfaces[T];
   }
 
-  private refuse({ manifest: { id, type } }: PluginPackage, problem: string) {
+  private refuse(item: Placed, problem: string) {
+    const { id, type } = item.manifest;
     this.refused.push({ id, type, state: 'failed', problem });
-    this.options.onState?.(id, 'failed', problem);
+    const { slot = id, dataSet = id } = item;
+    this.options.onState?.({ id, type, slot, dataSet }, 'failed', problem);
   }
 
-  private coreFor({ manifest }: PluginPackage): Core {
+  private coreFor(loaded: Loaded): Core {
+    const { manifest } = loaded.package;
     const allowed = manifest.permissions;
-    const services = this.options.services(manifest);
+    const services = this.options.services(manifest, loaded.dataSet);
     const refused = (what: string) =>
       new PluginFailure('not_allowed', `${manifest.name} does not have permission to ${what}.`);
     return plainCore({
       ...services,
       pluginId: manifest.id,
+      act: async (scope, callId, action, run) => {
+        if (!loaded.live) throw new PluginFailure('not_allowed', `${manifest.name} is not in use.`);
+        return services.act(scope, callId, action, run);
+      },
       use: async (type, pluginId, signInId) => {
         if (!allowed.use?.includes(type)) throw refused(`use a plugin of type "${type}"`);
         const found = this.find(type, pluginId);
@@ -173,10 +293,14 @@ export class Plugins {
         return this.options.guard<typeof type>(manifest, found.package.manifest, calls, signInId);
       },
       events: {
-        emit: services.events.emit,
+        emit: async (scope, name, data) => {
+          if (loaded.live) await services.events.emit(scope, name, data);
+        },
         on: async (name, handler) => {
           if (!allowed.events?.includes(name)) throw refused(`receive "${name}"`);
-          await services.events.on(name, handler);
+          await services.events.on(name, async (scope, data) => {
+            if (loaded.live) await handler(scope, data);
+          });
         },
       },
       manage: allowed.manage
@@ -193,7 +317,7 @@ export class Plugins {
     const key = signInId ?? '';
     const before = loaded.copies.get(key);
     if (before) return before;
-    const { package: item, core } = loaded;
+    const { package: item, core, slot, dataSet } = loaded;
     const { manifest, bundled } = item;
     const copy = new Supervisor({
       type: manifest.type,
@@ -202,8 +326,11 @@ export class Plugins {
       limits: this.limits,
       canEnd: !bundled || manifest.type === 'tools',
       make: (onCrash) => this.make(item, signInId, onCrash),
-      prepare: async (plugin) => this.options.prepare?.(manifest, plugin, core),
-      onState: (state, problem) => this.options.onState?.(manifest.id, state, problem),
+      prepare: async (plugin) => this.options.prepare?.(manifest, plugin, core, dataSet),
+      onState: (state, problem) => {
+        const { id, type } = manifest;
+        this.options.onState?.({ id, type, slot, dataSet }, state, problem);
+      },
     });
     loaded.copies.set(key, copy);
     return copy;

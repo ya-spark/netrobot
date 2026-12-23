@@ -20,6 +20,8 @@ import { type DataFolder, prepareFolder } from './data/folder.js';
 import { type Log, openLog } from './data/log.js';
 import { Secrets } from './data/secrets.js';
 import type { PluginPackage } from './packages.js';
+import { Recovery } from './recovery.js';
+import { Replacer } from './replacer.js';
 import { Plugins, type PluginStatus, type Services } from './plugins.js';
 import { CoreChats, PluginChats } from './services/chats.js';
 import { moveData } from './services/data-steps.js';
@@ -40,6 +42,8 @@ export interface NetroBotOptions {
   folder: DataFolder;
   packages: PluginPackage[];
   limits?: Partial<Limits>;
+  /** Milliseconds to wait for work under way before a plugin is replaced. */
+  drain?: number;
 }
 
 /** The core: everything that plugins cannot safely do for themselves. */
@@ -50,6 +54,8 @@ export class NetroBot {
   readonly events: EventHub;
   readonly settings: Settings;
   readonly scopes: Scopes;
+  readonly replacer: Replacer;
+  readonly recovery: Recovery;
   private readonly tidying: NodeJS.Timeout;
 
   private constructor(
@@ -75,15 +81,28 @@ export class NetroBot {
       safety: () => this.plugins.use('safety'),
     });
     this.plugins = new Plugins({
-      services: (manifest) => this.services(manifest),
+      services: (manifest, dataSet) => this.services(manifest, dataSet),
       guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
-      prepare: (manifest, plugin, core) => this.prepare(manifest, plugin, core),
-      onState: (id, state) => {
+      prepare: (manifest, plugin, core, dataSet) => this.prepare(manifest, plugin, core, dataSet),
+      onState: ({ slot, dataSet }, state) => {
         // A plugin that starts again also signs up for its events again.
-        if (state !== 'active') this.events.forget(id);
+        if (state !== 'active') this.events.forget(dataSet);
+        if (state === 'failed') void this.replacer.failed(slot, dataSet);
       },
       ...(options.limits && { limits: options.limits }),
     });
+    this.replacer = new Replacer({
+      db,
+      scopes,
+      plugins: this.plugins,
+      packages: options.packages,
+      folder: options.folder,
+      activity,
+      events: this.events,
+      log,
+      ...(options.drain !== undefined && { drain: options.drain }),
+    });
+    this.recovery = new Recovery(db, options.packages);
     this.tidying = setInterval(() => void this.tidy(), day);
   }
 
@@ -99,7 +118,8 @@ export class NetroBot {
       const activity = new ActivityLog(db, clean);
       const netrobot = new NetroBot(options, db, secrets, await Pause.open(db), activity, log);
       await netrobot.tidy();
-      await netrobot.plugins.start(options.packages);
+      await netrobot.plugins.start(await netrobot.replacer.chosen());
+      await netrobot.replacer.started();
       return netrobot;
     } catch (error) {
       await db.destroy();
@@ -109,6 +129,7 @@ export class NetroBot {
 
   async stop(): Promise<void> {
     clearInterval(this.tidying);
+    await this.replacer.stop();
     await this.plugins.stop();
     await this.db.destroy();
   }
@@ -136,21 +157,21 @@ export class NetroBot {
     this.events.emit(scope, 'everything.paused', { paused });
   }
 
-  private services(manifest: Manifest): Services {
+  private services(manifest: Manifest, dataSet: string): Services {
     const { db, scopes } = this;
     const { id, version, dataVersion } = manifest;
-    const folder = join(this.options.folder.pluginData, id);
+    const folder = join(this.options.folder.pluginData, dataSet);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     return {
       folder,
       settings: (scope) => this.settings.get(scope, manifest),
       secret: (scope, name) => this.settings.secret(scope, manifest, name),
-      store: new PluginStore(db, scopes, { id, dataVersion }),
+      store: new PluginStore(db, scopes, { id: dataSet, dataVersion }),
       files: new PluginFiles(db, scopes, this.options.folder.files, id),
       chats: new PluginChats(db, scopes, id),
       events: {
         emit: async (scope, name, data) => this.events.emitFrom(manifest, scope, name, data),
-        on: async (name, handler) => this.events.on(id, name, handler),
+        on: async (name, handler) => this.events.on(dataSet, name, handler),
       },
       act: <T extends Json>(scope: Scope, callId: Id, action: Action, run: () => Promise<T>) =>
         this.gate.act(id, scope, callId, action, run) as Promise<T>,
@@ -228,9 +249,13 @@ export class NetroBot {
     return calls;
   }
 
-  private async prepare(manifest: Manifest, plugin: Plugin, core: Core): Promise<void> {
-    const { id, name, dataVersion } = manifest;
-    const about = { id, name, steps: plugin.migrations ?? [] };
+  private async prepare(
+    { name, dataVersion }: Manifest,
+    plugin: Plugin,
+    core: Core,
+    dataSet: string,
+  ): Promise<void> {
+    const about = { id: dataSet, name, steps: plugin.migrations ?? [] };
     await moveData({ db: this.db, scopes: this.scopes }, about, core.store, dataVersion);
   }
 }

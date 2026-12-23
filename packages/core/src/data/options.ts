@@ -1,6 +1,9 @@
 import type { Id, Json } from '@netrobot/contracts';
 import type { Database } from './database.js';
 
+/** For choices that are not about one workspace. */
+export const everywhere = '';
+
 export async function getOption<T extends Json>(
   db: Database,
   workspaceId: Id,
