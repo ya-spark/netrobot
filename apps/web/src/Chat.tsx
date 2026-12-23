@@ -164,9 +164,10 @@ export function Chat(props: Props) {
     const timer = setInterval(() => void reload(), 2000);
     return () => clearInterval(timer);
   }, [jobId, status, reload]);
-  useEffect(() => {
+  const toEnd = () => {
     if (list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [chat.value, live, asked]);
+  };
+  useEffect(toEnd, [chat.value, live, asked]);
 
   async function act(work: () => Promise<unknown>) {
     setProblem(undefined);
@@ -405,6 +406,8 @@ export function Chat(props: Props) {
             </article>
           )}
           <Questions {...questions} />
+          {main && intro && !chatId && <Offer done={reloadState} />}
+          {main && !intro && !live && <TipCard name={agent.name} shown={toEnd} />}
         </div>
 
         {(problem ?? chat.problem) && (
@@ -412,8 +415,6 @@ export function Chat(props: Props) {
             {problem ?? chat.problem}
           </p>
         )}
-        {main && intro && !chatId && <Offer done={reloadState} />}
-        {main && !intro && !live && <TipCard name={agent.name} />}
         {asking && <Answer key={asking.step} intro={asking} done={answered} />}
         <form hidden={asking !== undefined} onSubmit={(event) => void send(event)}>
           {files.length > 0 && (

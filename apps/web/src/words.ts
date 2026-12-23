@@ -176,7 +176,7 @@ export const words = {
   offerIntro: 'May I ask you five short questions, so that I can help you better?',
   startIntro: 'Ask me',
   noThanks: 'No, thank you',
-  tipFrom: (name: string) => `A tip from ${name}:`,
+  tipFrom: (name: string) => `A tip from ${name}`,
   noTips: 'No more tips',
 
   profile: 'Profile',

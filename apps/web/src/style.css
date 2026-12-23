@@ -1753,25 +1753,6 @@ button.small {
   font-size: 0.88rem;
 }
 
-.chat .tip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  width: min(var(--wide), 100% - 2.5rem);
-  margin: 0.5rem auto 0;
-  padding: 0.8rem 1rem;
-}
-
-.chat .tip p {
-  flex: 1 1 100%;
-  margin: 0 0 0.3rem;
-}
-
-.chat .tip :is(button, .button) {
-  margin: 0;
-}
-
 /* Before the app: signing in and the first setup */
 
 .welcome {
