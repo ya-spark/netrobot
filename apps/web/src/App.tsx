@@ -16,6 +16,7 @@ import { money } from './Costs.js';
 import { Libraries } from './Libraries.js';
 import { MemoryScreen } from './Memory.js';
 import { Menu } from './Menu.js';
+import { ProfileScreen } from './Profile.js';
 import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Screens.js';
 import { Setup } from './SignIn.js';
 import { words } from './words.js';
@@ -53,7 +54,7 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused, nearCap, setup, mainMissing } = state.value;
+  const { agents, paused, nearCap, setup, mainMissing, intro } = state.value;
   if (setup) {
     // After setup the chat opens on the hello that was just written.
     const done = async () => {
@@ -110,6 +111,9 @@ export function App() {
               waiting: questions.waiting.filter(({ chatId }) => chatId && chatId === second),
               changes: questions.changes.filter(({ chatId }) => chatId && chatId === second),
             }}
+            main={!mainMissing && current.id === agents[0]?.id}
+            intro={intro}
+            reloadState={state.reload}
           />
         )}
         {screen === 'approvals' && <Approvals {...questions} />}
@@ -120,6 +124,7 @@ export function App() {
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
+        {screen === 'profile' && <ProfileScreen reload={state.reload} />}
         {screen === 'memory' && <MemoryScreen />}
         {screen === 'plugins' && <Plugins tab={first} />}
         {screen === 'settings' && <Settings agents={agents} tab={first} />}

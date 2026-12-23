@@ -34,6 +34,9 @@ import { Plugins, type PluginStatus, type Services } from './plugins.js';
 import { ChatFiles } from './services/chat-files.js';
 import { CoreChats, PluginChats } from './services/chats.js';
 import { Connections } from './services/connections.js';
+import { Intro } from './services/intro.js';
+import { ProfileService } from './services/profile.js';
+import { Tips } from './services/tips.js';
 import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
 import { Documents } from './services/documents.js';
@@ -92,6 +95,10 @@ export class NetroBot {
   readonly backups: BackupService;
   readonly updates: Updates;
   readonly main: MainAgent;
+  /** About the person, and how the main assistant should be. */
+  readonly profile: ProfileService;
+  readonly intro: Intro;
+  readonly tips: Tips;
   private readonly starters: Starters;
   private clock: NodeJS.Timeout | undefined;
   private listening: NodeJS.Timeout | undefined;
@@ -197,6 +204,31 @@ export class NetroBot {
       const { workspaceId } = scope;
       if (await (await this.plugins.use('agents')).get(this.ownerScope(), agentId)) return;
       await this.documents.forgetAgent(workspaceId, agentId);
+    });
+    this.profile = new ProfileService({
+      db,
+      scopes,
+      plugins: () => this.plugins,
+      main: () => this.main,
+      scheduler: () => this.scheduler,
+    });
+    this.intro = new Intro({
+      db,
+      scopes,
+      chats: this.chats,
+      main: () => this.main,
+      profile: this.profile,
+    });
+    this.tips = new Tips({
+      db,
+      scopes,
+      plugins: () => this.plugins,
+      connections: () => this.connections,
+      channels: () => this.channels,
+      backups: () => this.backups,
+      costs: () => this.costs,
+      rules: () => this.rules,
+      profile: this.profile,
     });
     this.starters = new Starters({
       db,
@@ -487,9 +519,8 @@ export class NetroBot {
     await this.starterSkills(scope, timeZone);
     const main = await this.main.id(workspaceId);
     if (main && (await this.chats.list(scope, main)).items.length === 0) {
-      const chat = await this.chats.create(scope, { agentId: main, title: 'Hello' });
-      const text = 'Hello, I am Netro. What would you like help with first?';
-      await this.chats.add(scope, { chatId: chat.id, from: 'agent', text }, `hello/${main}`);
+      await this.intro.start(scope);
+      await this.tips.begin(scope);
     }
     return chosen.id;
   }
@@ -678,6 +709,7 @@ export class NetroBot {
       folder,
       settings: (scope) => this.settings.get(scope, manifest),
       secret: (scope, name) => this.settings.secret(scope, manifest, name),
+      profile: async (scope) => (manifest.type === 'runtime' ? this.profile.tell(scope) : ''),
       store: new PluginStore(db, scopes, { id: dataSet, dataVersion }),
       files: new PluginFiles(db, scopes, this.options.folder.files, id),
       chats: new PluginChats(db, scopes, id),

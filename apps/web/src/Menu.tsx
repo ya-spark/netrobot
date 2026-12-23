@@ -121,6 +121,7 @@ export function Menu(props: Props) {
           {link('schedules', words.schedules)}
           {link('activity', words.activity)}
           <h2>{words.setUp}</h2>
+          {link('profile', words.profile)}
           {link('permissions', words.permissions)}
           {link('libraries', words.libraries)}
           {link('skills', words.skills)}

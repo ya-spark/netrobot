@@ -129,6 +129,37 @@ export const words = {
   checking: 'Checking…',
   capOptional: 'Monthly limit for AI costs in US dollars (optional)',
 
+  yourAnswer: 'Your answer',
+  question: (step: number, of: number) => `Question ${step} of ${of}`,
+  skipOne: 'Skip',
+  skipAll: 'Skip all',
+  offerIntro: 'May I ask you five short questions, so that I can help you better?',
+  startIntro: 'Ask me',
+  noThanks: 'No, thank you',
+  tipFrom: (name: string) => `A tip from ${name}:`,
+  noTips: 'No more tips',
+
+  profile: 'Profile',
+  profileNote:
+    'Who you are, and how your main assistant should be. Changes count from the next message.',
+  aboutYou: 'About you',
+  aboutYouNote: 'All your agents are told this.',
+  yourAssistant: 'Your assistant',
+  personality: 'Personality',
+  rules: 'Rules',
+  rulesNote:
+    'Your main assistant is told to follow these, but an AI can make mistakes. To make sure something never happens, set it here:',
+  profileExamples: {
+    about: 'Call me Sam. I run a small bakery.',
+    personality: 'Short and direct',
+    rules: 'Never write to my customers without asking me first.',
+  },
+  checkIns: 'Check-ins',
+  morningSummary: 'Write me a summary every morning',
+  morningNote:
+    'It is also on the Schedules screen, with a link to its chat. Each one uses your AI model, which may cost a little.',
+  showTips: 'Now and then, show me something I have not used yet',
+
   memory: 'Memory',
   learn: 'Remember useful things from my messages by itself',
   learnNote: 'Each time, this asks your AI model once more, which adds a little to the cost.',
@@ -181,7 +212,7 @@ export const words = {
   answers: { allow: 'Allow', ask: 'Ask me', deny: 'Never allow' },
   until: 'Ends on (optional)',
   untilDay: (day: string) => `Ends on ${day}`,
-  yourRules: 'Your rules',
+  yourRules: 'Your permission rules',
   effects: {
     read: 'Anything that reads',
     draft: 'Anything that writes drafts',
