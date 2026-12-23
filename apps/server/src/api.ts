@@ -152,10 +152,12 @@ export function api(
         return (await recovery.hasCode()) ? {} : { recoveryCode: await recovery.newCode() };
       },
     );
-    routes.post<{ Body: { pluginId: string } }>(
+    routes.post<{ Body: { pluginId: string; timeZone?: string } }>(
       '/api/setup',
-      body(['pluginId'], { pluginId: text }),
-      async (request) => ({ model: await core().finishSetup(me(), request.body.pluginId) }),
+      body(['pluginId'], { pluginId: text, timeZone: text }),
+      async ({ body: { pluginId, timeZone } }) => ({
+        model: await core().finishSetup(me(), pluginId, timeZone),
+      }),
     );
 
     routes.get('/api/state', async (): Promise<AppState> => {

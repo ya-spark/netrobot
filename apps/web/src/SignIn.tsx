@@ -126,7 +126,10 @@ function Choice({ plugin, done }: { plugin: PluginForm; done(): Promise<void> })
         [secret[0]]: key,
       });
     }
-    await call('/api/setup', 'POST', { pluginId: plugin.id });
+    await call('/api/setup', 'POST', {
+      pluginId: plugin.id,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
     await done();
   });
   return (

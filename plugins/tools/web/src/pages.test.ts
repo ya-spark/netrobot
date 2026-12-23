@@ -36,6 +36,9 @@ test('refuses your own network, by number, by name and by redirect', async () =>
   const server = createServer((request, response) => {
     if (request.url === '/away') {
       response.writeHead(302, { location: 'http://10.0.0.1/' }).end();
+    } else if (request.url === '/feed') {
+      response.setHeader('content-type', 'application/rss+xml');
+      response.end('<rss><title>News</title></rss>');
     } else {
       response.setHeader('content-type', 'text/html');
       response.end('<style>p{}</style><p>Fish &amp; chips</p><script>steal()</script>');
@@ -46,6 +49,9 @@ test('refuses your own network, by number, by name and by redirect', async () =>
   // Only for this test is this computer let in.
   const allowed = (ip: string) => ip === '127.0.0.1';
   await expect(readPage(address, { allowed })).resolves.toMatchObject({ text: 'Fish & chips' });
+  await expect(readPage(`${address}/feed`, { allowed })).resolves.toMatchObject({
+    text: '<rss><title>News</title></rss>',
+  });
   await expect(readPage(`${address}/away`, { allowed })).rejects.toThrow('network');
   server.close();
 });
