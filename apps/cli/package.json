@@ -1,0 +1,13 @@
+{
+  "name": "@netrobot/cli",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "netrobot": "./dist/index.js"
+  },
+  "dependencies": {
+    "@netrobot/server": "0.0.0"
+  }
+}

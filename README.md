@@ -1,0 +1,40 @@
+# NetroBot
+
+An open source AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email. Sending and deleting wait for your approval. You can set rules that allow more, but deleting something for good and paying always ask.
+
+The project has just started. For now it opens an empty page, and the features below come next.
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 24 or later. In a copy of this repository, run:
+
+```
+npm start
+```
+
+This installs what it needs, builds NetroBot and shows the address to open. Only your own computer can reach it. To use another port, run `npm start -- --port 5000`.
+
+## What the first version will do
+
+- Chat with agents you create from templates
+- Sort your inbox and draft replies in Gmail
+- Connect any tool that speaks MCP
+- Remember what matters, and let you see, edit and delete it
+- Run on a schedule
+- Work with Claude, OpenAI, Gemini or a local model, and show what each agent costs
+- Run agents on LangGraph or Strands, two open source agent frameworks
+- Search the web, chat on Telegram and learn new skills
+
+## Develop
+
+```
+apps/        the server, web app and command-line tool
+packages/    code the apps and plugins share
+plugins/     one folder per type, then one per plugin (coming next)
+```
+
+`npm run check` builds everything and runs the type, lint and test checks that every pull request must pass. Plugins never import each other, and a lint rule enforces it.
+
+## Licence
+
+NetroBot is under the [MIT licence](LICENSE).
