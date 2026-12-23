@@ -264,6 +264,37 @@ export const words = {
   accountKey: 'Key',
   newKey: 'Key saved. Type another to replace it.',
 
+  libraries: 'Libraries',
+  librariesNote:
+    'Documents your agents can search and read. An agent sees only the libraries you give it, and asks you before it saves or changes a file. A file can hold instructions meant to mislead an agent, so add only files you trust.',
+  noLibraries: 'No libraries yet. Make one under Libraries.',
+  newLibrary: 'New library',
+  libraryExample: 'Such as Job search',
+  libraryName: 'Library name',
+  libraryFiles: 'Files',
+  addFiles: 'Add PDF, Word or text files',
+  libraryFolders: 'Folders on this computer',
+  libraryFoldersNote:
+    'Agents see the documents in the folder and the folders inside it, but never hidden files. Your files stay where they are.',
+  addFolder: 'Add a folder',
+  folderPath: 'Folder',
+  foldersHere: 'Folders here',
+  folderUp: '↑ Up one folder',
+  noFoldersHere: 'No folders in here.',
+  useFolder: 'Use this folder',
+  takeOut: 'Take out',
+  files: (count: number) => (count === 1 ? '1 file' : `${count} files`),
+  readingFiles: (done: number, all: number) => `Reading ${done} of ${all} files…`,
+  tooManyFiles: 'The folder has more. NetroBot reads the first 5,000.',
+  unreadFiles: 'Files that could not be read',
+  libraryAgents: 'Which agents can use it',
+  usedBy: (names: string[]) =>
+    names.length === 0 ? 'No agent can use it yet' : `Used by ${names.join(', ')}`,
+  confirmDeleteFile: (name: string) => `Delete ${name}? This cannot be undone.`,
+  deleteLibrary: 'Delete library',
+  confirmDeleteLibrary: (name: string, files: number) =>
+    `Delete ${name}?${files > 0 ? ` The files you added to it (${files}) are deleted for good.` : ''} Folders on your computer are not touched.`,
+
   skills: 'Skills',
   skillsNote:
     'A skill is written instructions for a job. It gives an agent no extra permissions, and nothing in it is ever run. NetroBot comes with a few to start with. Change them, delete them, or add your own.',
