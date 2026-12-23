@@ -232,7 +232,7 @@ export const words = {
 
   skills: 'Skills',
   skillsNote:
-    'A skill is written instructions for a job. It gives an agent no extra permissions, and nothing in it is ever run.',
+    'A skill is written instructions for a job. It gives an agent no extra permissions, and nothing in it is ever run. NetroBot comes with a few to start with. Change them, delete them, or add your own.',
   yourSkills: 'Your skills',
   addSkill: 'Add a skill someone else wrote',
   skillFile: 'A SKILL.md file or a ZIP',
