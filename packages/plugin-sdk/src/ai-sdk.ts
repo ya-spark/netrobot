@@ -82,11 +82,15 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
       try {
         const connected = await provider.connect(scope, model);
         const limit = maxTokens ?? connected.maxTokens;
+        const names = safeNames([
+          ...tools.map(({ name }) => name),
+          ...messages.flatMap(({ toolCalls = [] }) => toolCalls.map(({ name }) => name)),
+        ]);
         const result = streamText({
           model: connected.model,
-          messages: await toAi(core, scope, messages),
+          messages: await toAi(core, scope, messages, names.safe),
           allowSystemInMessages: true,
-          ...(tools.length > 0 && { tools: toTools(tools) }),
+          ...(tools.length > 0 && { tools: toTools(tools, names.safe) }),
           ...(limit !== undefined && { maxOutputTokens: limit }),
           ...(connected.providerOptions && { providerOptions: connected.providerOptions }),
           abortSignal: stop.signal,
@@ -119,7 +123,7 @@ export function aiSdkModels(core: Core, provider: Provider): Models {
             if (notes) extra.providerOptions = { [provider.keep!]: notes };
             const call: ModelToolCall = {
               id: part.toolCallId,
-              name: part.toolName,
+              name: names.real(part.toolName),
               input: (part.input ?? {}) as Json,
               ...(Object.keys(extra).length > 0 && { extra: plain(extra) }),
             };
@@ -166,17 +170,42 @@ function merged(
 
 const plain = (value: object) => JSON.parse(JSON.stringify(value)) as Json;
 
+/**
+ * Providers allow only letters, digits, "_" and "-" in a tool's name, and at most 64 of them,
+ * so each name is changed on the way out and back on the way in.
+ */
+function safeNames(names: string[]) {
+  const out = new Map<string, string>();
+  const back = new Map<string, string>();
+  for (const name of new Set(names)) {
+    const plain = name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(-64);
+    let safe = plain;
+    for (let n = 2; back.has(safe); n++) safe = `${plain.slice(-60)}_${n}`;
+    out.set(name, safe);
+    back.set(safe, name);
+  }
+  return {
+    safe: (name: string) => out.get(name) ?? name,
+    real: (name: string) => back.get(name) ?? name,
+  };
+}
+
 /** Tools are only described. NetroBot runs them, after asking its safety plugin. */
-function toTools(tools: ToolInfo[]): ToolSet {
+function toTools(tools: ToolInfo[], safe: (name: string) => string): ToolSet {
   return Object.fromEntries(
     tools.map(({ name, description, input }) => [
-      name,
+      safe(name),
       tool({ description, inputSchema: jsonSchema(input as object) }),
     ]),
   );
 }
 
-async function toAi(core: Core, scope: Scope, messages: ModelMessage[]): Promise<AiMessage[]> {
+async function toAi(
+  core: Core,
+  scope: Scope,
+  messages: ModelMessage[],
+  safe: (name: string) => string,
+): Promise<AiMessage[]> {
   const asked = new Map<string, string>();
   const out: AiMessage[] = [];
   for (const { role, text, files = [], toolCalls = [], toolCallId } of messages) {
@@ -189,7 +218,7 @@ async function toAi(core: Core, scope: Scope, messages: ModelMessage[]): Promise
           {
             type: 'tool-result',
             toolCallId: toolCallId ?? '',
-            toolName: asked.get(toolCallId ?? '') ?? 'tool',
+            toolName: safe(asked.get(toolCallId ?? '') ?? 'tool'),
             output: { type: 'text', value: text },
           },
         ],
@@ -208,7 +237,7 @@ async function toAi(core: Core, scope: Scope, messages: ModelMessage[]): Promise
         content.push({
           type: 'tool-call',
           toolCallId: id,
-          toolName: name,
+          toolName: safe(name),
           input,
           ...(providerOptions && { providerOptions }),
         });

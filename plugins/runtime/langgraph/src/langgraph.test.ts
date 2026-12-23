@@ -231,3 +231,14 @@ test('sums up the older part of a long chat', async () => {
   expect(told.length).toBeLessThan(5);
   await test.stop();
 });
+
+test('fails clearly when the model says nothing, and can be tried again', async () => {
+  let asked = 0;
+  const test = await setup({ answer: () => (++asked === 1 ? '' : 'Here') });
+  const job = await ask(test, '1');
+  await becomes(test.runtime, job, 'failed');
+  expect((await test.core.chats.messages(job.scope, '1')).items).toHaveLength(1);
+  await test.runtime.start(job.scope, job.job);
+  await becomes(test.runtime, job, 'done');
+  await test.stop();
+});

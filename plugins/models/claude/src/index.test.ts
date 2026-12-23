@@ -201,3 +201,14 @@ async function start(request: typeof fetch, secrets: Record<string, string> = SE
 
 const text = (parts: ModelPart[]) =>
   parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+
+test('gives tools names the provider accepts, and gives back the real ones', async () => {
+  const server = fake();
+  const { ask } = await start(server.request);
+  const long = { ...look, name: `gateway-1.${'x'.repeat(70)}.echo` };
+  await ask([say], [long, { ...look, name: 'mail.send' }, { ...look, name: 'mail_send' }]);
+  const { tools } = JSON.parse(server.sent.at(-1)!.body) as { tools: { name: string }[] };
+  const names = tools.map(({ name }) => name);
+  expect(names.every((name) => /^[a-zA-Z0-9_-]{1,64}$/.test(name))).toBe(true);
+  expect(new Set(names).size).toBe(3);
+});
