@@ -1,5 +1,6 @@
 import { type Job, type ModelMessage, PluginFailure, type Scope } from '@netrobot/contracts';
 import type { Core } from '../index.js';
+import { memoryRules, memoryTools } from './memory.js';
 
 /** How many characters a model is assumed to read in one token. */
 const perToken = 4;
@@ -23,6 +24,7 @@ export async function beginning(core: Core, scope: Scope, job: Job): Promise<Mod
 
   const parts = [`You are ${agent.name}. Your role: ${agent.role}.`, agent.instructions, rules];
 
+  if ((await memoryTools({ core, job })).length > 0) parts.push(memoryRules);
   const memory = await core.use('memory').catch(() => undefined);
   const remembered = memory ? await memory.recall(scope, asked, 10) : [];
   if (remembered.length > 0) {

@@ -28,6 +28,7 @@ const instructions = [
   'You pick out what an assistant should remember for later chats from one message of its user.',
   'Keep only lasting facts about the user, their preferences, their corrections, and how they want the work done.',
   'Do not keep questions, one-off requests, or anything that is only about this moment.',
+  'Leave out what is already remembered, even in other words, and what the user asks to forget.',
   'Answer with a JSON array and nothing else. Answer [] if there is nothing to keep.',
   'Each item: {"text": "one short sentence", "about": "user" or "job", "sensitive": true or false, "corrects": "the id of a memory it replaces" or null}.',
   'Sensitive means health, money, identity numbers, religion, politics, sex life, or the like.',
@@ -106,6 +107,9 @@ export class Learner {
     if (!agent?.model) return;
     const { pluginId, model } = agent.model;
     const known = await memory.recall(scope, said.text, 20);
+    const source = { type: 'chat', id: `${agentId}/${said.chatId}` };
+    // The agent was asked to remember this message, and did. Once is enough.
+    if (known.some((item) => item.source.id === source.id && item.savedAt >= said.at)) return;
     const list = known.map(({ id, text }) => `${id}: ${text}`).join('\n');
     const messages: ModelMessage[] = [
       {
@@ -129,7 +133,7 @@ export class Learner {
         text,
         layer: job_ ? 'agent' : 'user',
         ownerId: job_ ? agentId : 'owner',
-        source: { type: 'chat', id: `${agentId}/${said.chatId}` },
+        source,
         sensitive: found.sensitive === true,
         ...(known.some(({ id }) => id === found.corrects) && { corrects: found.corrects! }),
       };

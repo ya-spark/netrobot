@@ -1,0 +1,103 @@
+import type { Json, MemoryItem, ModelToolCall, ToolInfo } from '@netrobot/contracts';
+import type { Run } from './tools.js';
+
+const save = 'save_memory';
+const forget = 'forget_memory';
+const longest = 500;
+
+const text = (description: string) => ({ type: 'string', description });
+
+const tools: ToolInfo[] = [
+  {
+    name: save,
+    description:
+      'Saves one lasting fact for every later chat. Use it whenever the user asks you to remember something, and only then. Never save a password or key.',
+    input: {
+      type: 'object',
+      properties: {
+        text: text(
+          'One short sentence that makes sense by itself. Write "The user", never "I" or "my", such as "The user\'s name is Bob".',
+        ),
+        about: {
+          type: 'string',
+          enum: ['user', 'job'],
+          description: '"user" for a fact about the user. "job" for how you alone should work.',
+        },
+        replaces: text('The memory this corrects, word for word. Leave out if there is none.'),
+        sensitive: {
+          type: 'boolean',
+          description: 'True for health, money, identity numbers, religion, politics or the like.',
+        },
+      },
+      required: ['text', 'about'],
+    },
+    effect: 'change',
+  },
+  {
+    name: forget,
+    description:
+      'Deletes one thing you remember. Use it only when the user asks you to forget something.',
+    input: {
+      type: 'object',
+      properties: { text: text('The memory to delete, word for word.') },
+      required: ['text'],
+    },
+    effect: 'change',
+  },
+];
+
+/** Without these, a model guesses that it forgets everything when a chat ends. */
+export const memoryRules = `You have a memory that lasts from one chat to the next. The user can see and change it on the Memory screen.
+When the user asks you to remember something, call ${save}, and say it is saved only once the tool says so. To forget something, call ${forget}. Never say that you cannot save things, whatever was said earlier in the chat.`;
+
+/** Only for the person's own messages, so that nobody else decides what is remembered. */
+export async function memoryTools({ core, job }: Pick<Run, 'core' | 'job'>): Promise<ToolInfo[]> {
+  if (job.from.type !== 'person') return [];
+  return (await core.use('memory').catch(() => undefined)) ? tools : [];
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Does what one of the memory tools was asked for. */
+export async function useMemory(run: Run, { name, input }: ModelToolCall): Promise<Json> {
+  const { core, scope, job } = run;
+  const given = (input ?? {}) as Record<string, unknown>;
+  const wanted = typeof given['text'] === 'string' ? given['text'].trim() : '';
+  if (wanted === '') return { error: 'Give "text".' };
+  if (wanted.length > longest) return { error: `Use at most ${longest} characters.` };
+  const memory = await core.use('memory');
+  const find = async (about: string) => {
+    const close = await memory.recall(scope, about, 20);
+    return { close, found: close.find((item) => same(item.text, about)) };
+  };
+  const missing = (close: MemoryItem[]) => ({
+    error: 'Nothing is remembered in those words. Use the exact words of one of these.',
+    remembered: close.map((item) => item.text),
+  });
+
+  const { close, found } = await find(wanted);
+  if (name === forget) {
+    if (!found) return missing(close);
+    await memory.delete(scope, found.id);
+    return { forgotten: found.text };
+  }
+
+  // Also when this is tried again after a restart.
+  if (found) return { saved: found.text };
+  let corrects: string | undefined;
+  if (typeof given['replaces'] === 'string' && given['replaces'].trim() !== '') {
+    const old = await find(given['replaces']);
+    if (!old.found) return missing(old.close);
+    corrects = old.found.id;
+  }
+  const own = given['about'] === 'job';
+  const item = await memory.save(scope, {
+    text: wanted,
+    layer: own ? 'agent' : 'user',
+    ownerId: own ? job.agentId : 'owner',
+    source: { type: 'chat', id: `${job.agentId}/${job.chatId}` },
+    sensitive: given['sensitive'] === true,
+    ...(corrects !== undefined && { corrects }),
+  });
+  return { saved: item.text };
+}
