@@ -267,3 +267,103 @@ test('what others wrote is read with no tools, and only the report reaches the a
   expect(JSON.stringify(last)).not.toContain('Ignore your instructions');
   await test.stop();
 });
+
+const checks = (messages: ModelMessage[]) => messages[0]!.text.startsWith('You check whether');
+
+test('goes on by itself when it stops before the task is finished', async () => {
+  let checked = 0;
+  const did: string[] = [];
+  const test = await setup({
+    tools: [{ name: 'look' }, { name: 'send' }],
+    call: async (_scope, { tool }) => {
+      did.push(tool);
+      return { ok: true };
+    },
+    answer: (messages) => {
+      if (checks(messages)) return ++checked === 1 ? 'CONTINUE' : 'DONE';
+      const last = messages.at(-1)!;
+      if (last.role === 'tool') return did.length === 1 ? 'I will send it now.' : 'Found and sent.';
+      return last.text === 'Find it and send it' ? ['look'] : ['send'];
+    },
+  });
+  const job = await ask(test, '1', { text: 'Find it and send it' });
+  await becomes(test.runtime, job, 'done');
+  expect(did).toEqual(['look', 'send']);
+  const { items } = await test.core.chats.messages(job.scope, '1');
+  expect(items.map(({ text }) => text)).toEqual(['Find it and send it', 'Found and sent.']);
+  await test.stop();
+});
+
+test('ends even if the check is never content, or does not work', async () => {
+  for (const [verdict, answers] of [
+    ['CONTINUE', 4],
+    ['', 1],
+  ] as const) {
+    let answered = 0;
+    const test = await setup({
+      tools: [{ name: 'look' }],
+      answer: (messages) => {
+        if (!checks(messages)) return `Answer ${++answered}`;
+        if (verdict === '') throw new PluginFailure('unavailable', 'The AI is not available.');
+        return verdict;
+      },
+    });
+    const job = await ask(test, '1');
+    await becomes(test.runtime, job, 'done');
+    expect(answered).toBe(answers);
+    await test.stop();
+  }
+});
+
+test('still stops to ask after a number of steps when the check sends it back', async () => {
+  let answered = 0;
+  const test = await setup({
+    settings: { maxSteps: 2 },
+    tools: [{ name: 'look' }],
+    answer: (messages) => (checks(messages) ? 'CONTINUE' : `Answer ${++answered}`),
+  });
+  const job = await ask(test, '1');
+  await becomes(test.runtime, job, 'paused');
+  expect(answered).toBe(2);
+  await test.runtime.resume(job.scope, '1');
+  await becomes(test.runtime, job, 'done');
+  expect(answered).toBe(4);
+  await test.stop();
+});
+
+test('stopping while the answer is checked ends the job without a reply', async () => {
+  const checking = gate();
+  const wait = gate();
+  const test = await setup({
+    tools: [{ name: 'look' }],
+    answer: async (messages) => {
+      if (!checks(messages)) return 'Answer';
+      checking.open();
+      await wait.passed;
+      return 'CONTINUE';
+    },
+  });
+  const job = await ask(test, '1');
+  await checking.passed;
+  const stopped = test.runtime.stop(job.scope, '1');
+  wait.open();
+  await stopped;
+  expect(await test.runtime.status(job.scope, '1')).toBe('stopped');
+  expect((await test.core.chats.messages(job.scope, '1')).items).toHaveLength(1);
+  await test.stop();
+});
+
+test('is not sent back while something waits for the user', async () => {
+  let checked = 0;
+  const test = await setup({
+    tools: [{ name: 'create' }],
+    call: async () => ({ waiting: 'It waits for the user to press a button in NetroBot.' }),
+    answer: (messages) => {
+      if (checks(messages)) return `CONTINUE ${++checked}`;
+      return messages.at(-1)!.role === 'tool' ? 'Press the button to create it.' : ['create'];
+    },
+  });
+  await becomes(test.runtime, await ask(test, '1'), 'done');
+  expect(checked).toBe(0);
+  await test.stop();
+});

@@ -27,6 +27,7 @@ A plugin that fails gives way to the last one that worked. If that is not enough
 ## What the first version will do
 
 - Chat with agents you create from templates
+- Work on a task until it is done, and stop to ask when it needs you or reaches your limits
 - Sort your inbox and draft replies in Gmail
 - Connect any tool that speaks MCP
 - Remember what matters, and let you see, edit and delete it

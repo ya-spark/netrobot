@@ -14,6 +14,7 @@ Netro comes with six skills: **Daily news**, **Resume writer**, **Cover letter**
 
 ## Good to know
 
+- **Agents finish the job:** they plan, work step by step, check the result and go on until it is done or they need you. They stop to ask after 25 steps or about $1 of AI for one task. Press **Stop** at any time, and change the limits under **AI costs** in **Settings** and in the settings of LangGraph or Strands under **Plugins**.
 - **Approvals:** sending and deleting wait for you. You can set rules on the **Permissions** screen.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.

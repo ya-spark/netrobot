@@ -18,7 +18,7 @@ interface Asked {
   messages: { role: string; content: string }[];
   tools?: { function: { name: string } }[];
 }
-/** Everything the assistant's model was asked, without what is asked to learn by itself. */
+/** Everything the assistant's model was asked, without what is asked to learn by itself or to check an answer. */
 let asked: Asked[];
 /** What the model calls next. With nothing, it says "Done." */
 let next: { name: string; arguments: object } | undefined;
@@ -42,9 +42,10 @@ async function model(url: string | URL | Request, init?: RequestInit) {
   const body = JSON.parse(String(init?.body)) as Asked;
   const sorting = body.messages[0]!.content.startsWith('You sort');
   const learning = sorting || body.messages[0]!.content.startsWith('You pick out');
+  const checking = body.messages[0]!.content.startsWith('You check whether');
   if (sorting) sorts++;
   else if (learning) learnedFrom = body.messages[0]!.content;
-  else asked.push(body);
+  else if (!checking) asked.push(body);
   const call = learning ? undefined : next;
   if (!learning) next = undefined;
   const message = {

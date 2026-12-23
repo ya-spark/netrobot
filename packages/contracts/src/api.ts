@@ -48,6 +48,8 @@ export interface Costs {
   /** Models used this month that have no price, so their cost is not counted. */
   uncounted: { pluginId: string; model: string }[];
   cap: number | null;
+  /** What one task may spend before it stops to ask. */
+  jobCap: number | null;
   /** Prices the user entered, by "pluginId/model". */
   prices: { [key: string]: Price };
 }
