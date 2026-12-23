@@ -9,6 +9,7 @@ import {
   PluginFailure,
   type Scope,
   type Step,
+  type ToolInfo,
 } from '@netrobot/contracts';
 import type { Core } from '../index.js';
 import { memoryTools, useMemory } from './memory.js';
@@ -95,16 +96,21 @@ export function actions(run: Run) {
   };
 }
 
+/** The tools the agent has now: its memory, and those of its gateways. */
+export async function toolsOf(run: Run): Promise<ToolInfo[]> {
+  const own = await memoryTools(run);
+  const gateways = await run.core.use('gateways').catch(() => undefined);
+  const linked = gateways ? await gateways.toolsFor(run.scope) : [];
+  return [...own, ...linked.filter(({ name }) => !own.some((tool) => tool.name === name))];
+}
+
 /** What the model is asked next: its answer is told live, and checked. */
 export async function ask(run: Run, messages: ModelMessage[]): Promise<ModelMessage> {
   const { core, scope, job, stop, tell } = run;
   const agent = await (await core.use('agents')).get(scope, job.agentId);
   if (!agent?.model) throw new PluginFailure('invalid', 'This agent has no AI model.');
   const models = await core.use('models', agent.model.pluginId);
-  const gateways = await core.use('gateways').catch(() => undefined);
-  const own = await memoryTools(run);
-  const linked = gateways ? await gateways.toolsFor(scope) : [];
-  const tools = [...own, ...linked.filter(({ name }) => !own.some((tool) => tool.name === name))];
+  const tools = await toolsOf(run);
 
   let text = '';
   const toolCalls: ModelToolCall[] = [];

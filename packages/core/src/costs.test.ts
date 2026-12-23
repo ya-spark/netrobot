@@ -75,7 +75,7 @@ test('a job stops at the limit, and carries on once it is raised', async () => {
     { type: 'error', retry: false, message: expect.stringContaining('limit of $1.00') },
   ]);
 
-  await netrobot.costs.setCap(person(), 1000);
+  await netrobot.costs.setCap(person(), 1e6);
   await netrobot.jobs.retry(person(), job.id);
   await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
 });
@@ -104,4 +104,38 @@ test('a model on this computer costs nothing, and is never stopped', async () =>
 test('only a person can change the limit', async () => {
   const own = netrobot.scopes.make({ workspaceId: 'home', agentId: 'a' });
   await expect(netrobot.costs.setCap(own, 100)).rejects.toMatchObject({ code: 'not_allowed' });
+});
+
+test('one task stops to ask at its own limit, and may spend as much again when told', async () => {
+  const helper = await agent('Helper');
+  expect((await netrobot.costs.summary(person())).jobCap).toBe(1);
+  await costly();
+  await netrobot.costs.setJobCap(person(), 0);
+  const job = await ask(helper, 'failed');
+  const steps = await Array.fromAsync(await netrobot.jobs.watch(person(), job.id));
+  expect(steps).toEqual([
+    { type: 'trail', trail: expect.objectContaining({ steps: [] }), text: '' },
+    { type: 'error', retry: false, message: expect.stringContaining('stopped to check with you') },
+  ]);
+
+  // A schedule that tries again by itself does not say yes for the person.
+  await netrobot.costs.setJobCap(person(), 1);
+  const own = netrobot.scopes.make({ workspaceId: 'home', agentId: helper, jobId: job.id });
+  const models = await netrobot.plugins.use('models');
+  const spend = async () => {
+    const messages = [{ role: 'user' as const, text: 'hello' }];
+    const request = { model: 'echo', messages, tools: [] };
+    await Array.fromAsync(netrobot.costs.meter('example-models', models).run(own, request));
+  };
+  await spend();
+  await expect(spend()).rejects.toMatchObject({ code: 'not_allowed' });
+  await netrobot.jobs.retry(person(), job.id, 'schedule');
+  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('failed'));
+  await netrobot.jobs.retry(person(), job.id);
+  await vi.waitFor(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
+
+  await netrobot.costs.setJobCap(person(), null);
+  expect((await netrobot.costs.summary(person())).jobCap).toBe(null);
+  await spend();
+  await spend();
 });

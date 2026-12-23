@@ -41,9 +41,19 @@ async function model(url: string | URL | Request, init?: RequestInit) {
   if (at.endsWith('/api/show')) {
     return Response.json({ capabilities: ['completion', 'tools', 'thinking'], model_info: {} });
   }
-  asked.push(JSON.parse(String(init?.body)) as Asked);
-  await hold;
-  const { thinking, content = '', call, after } = says.shift() ?? { content: 'Done.' };
+  const body = JSON.parse(String(init?.body)) as Asked;
+  // The question whether it stopped too early. "Done." answers that too.
+  const checking = body.messages[0]?.content.startsWith('You check whether');
+  if (!checking) {
+    asked.push(body);
+    await hold;
+  }
+  const {
+    thinking,
+    content = '',
+    call,
+    after,
+  } = (!checking && says.shift()) || { content: 'Done.' };
   await after;
   const line = (message: object, more: object = { done: false }) =>
     `${JSON.stringify({ model: 'small', created_at: '2027-01-01T00:00:00Z', message: { role: 'assistant', content: '', ...message }, ...more })}\n`;

@@ -135,6 +135,9 @@ export const words = {
   underACent: 'under $0.01',
   cap: 'Monthly limit in US dollars',
   noCap: 'Leave empty for no limit. At the limit, agents stop and ask.',
+  jobCap: 'Limit for one task in US dollars',
+  noJobCap:
+    'Agents keep working until a task is done. At this limit they stop and ask first. Leave empty for no limit.',
   nearCap: (spent: string, cap: string) =>
     `You have used ${spent} of your ${cap} limit for AI costs this month.`,
   notCounted: (model: string) =>

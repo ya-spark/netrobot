@@ -1003,6 +1003,14 @@ export function api(
         return {};
       },
     );
+    routes.put<{ Body: { cap: number | null } }>(
+      '/api/costs/job-cap',
+      body(['cap'], { cap: { type: ['number', 'null'], minimum: 0 } }),
+      async (request) => {
+        await core().costs.setJobCap(me(), request.body.cap);
+        return {};
+      },
+    );
     const amount = { type: 'number', minimum: 0 };
     routes.put<{ Body: { pluginId: string; model: string; price: Price | null } }>(
       '/api/costs/price',

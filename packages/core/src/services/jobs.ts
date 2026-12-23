@@ -27,6 +27,8 @@ export interface JobsOptions {
   pause: Pause;
   log: Log;
   trails: Trails;
+  /** Told that a person let a job go on, so that it may spend as much again. */
+  goOn: (workspaceId: Id, jobId: Id) => Promise<void>;
   runtime: () => Promise<Runtime>;
 }
 
@@ -195,9 +197,10 @@ export class Jobs {
   }
 
   /** "Try again", for a job that failed. It carries on from where it got to. */
-  async retry(scope: Scope, jobId: Id): Promise<void> {
+  async retry(scope: Scope, jobId: Id, by: 'person' | 'schedule' = 'person'): Promise<void> {
     const { workspaceId, job } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
+    if (by === 'person') await this.options.goOn(workspaceId, jobId);
     await this.work(workspaceId, job);
   }
 
@@ -209,6 +212,7 @@ export class Jobs {
   async resume(scope: Scope, jobId: Id): Promise<void> {
     const { workspaceId, job, own } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
+    await this.options.goOn(workspaceId, jobId);
     await (await this.options.runtime()).resume(own, jobId);
     this.options.trails.follow(own, job);
   }

@@ -19,7 +19,7 @@ interface Asked {
   messages: { role: string; content: string }[];
   tools?: { function: { name: string } }[];
 }
-/** Everything the assistant's model was asked, without what is asked to learn by itself. */
+/** Everything the assistant's model was asked, without what is asked to learn by itself or to check an answer. */
 let asked: Asked[];
 /** What the model calls next. With nothing, it says "Done." */
 let next: { name: string; arguments: object } | undefined;
@@ -43,9 +43,10 @@ async function model(url: string | URL | Request, init?: RequestInit) {
   const body = JSON.parse(String(init?.body)) as Asked;
   const sorting = body.messages[0]!.content.startsWith('You sort');
   const learning = sorting || body.messages[0]!.content.startsWith('You pick out');
+  const checking = body.messages[0]!.content.startsWith('You check whether');
   if (sorting) sorts++;
   else if (learning) learnedFrom = body.messages[0]!.content;
-  else asked.push(body);
+  else if (!checking) asked.push(body);
   const call = learning ? undefined : next;
   if (!learning) next = undefined;
   const message = {
@@ -271,7 +272,7 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     await (await agents()).update(person(), writer.id, { memoryIds: [] });
     await say('What do you know?', undefined, writer.id);
     expect(offered()).not.toContain('save_memory');
-    expect(told()[0]).not.toContain('- ');
+    for (const { text } of await remembered()) expect(told()[0]).not.toContain(text);
   });
 
   test('who the user is and what they prefer is always known, by all on the shared memory', async () => {

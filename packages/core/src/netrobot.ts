@@ -170,6 +170,7 @@ export class NetroBot {
       pause,
       log,
       trails: this.trails,
+      goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
       runtime: () => this.plugins.use('runtime'),
     });
     this.scheduler = new Scheduler({
