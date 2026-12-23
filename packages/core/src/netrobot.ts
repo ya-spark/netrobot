@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   type Action,
   type Agents,
+  type Automation,
   type Agent,
   type Channel,
   type Core,
@@ -37,6 +38,7 @@ import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
 import { Rules } from './services/rules.js';
+import { Scheduler } from './services/scheduler.js';
 import { Skills } from './services/skills.js';
 import { Jobs } from './services/jobs.js';
 import { Learner } from './services/learner.js';
@@ -66,6 +68,8 @@ export class NetroBot {
   readonly costs: Costs;
   readonly connections: Connections;
   readonly rules: Rules;
+  readonly scheduler: Scheduler;
+  private clock: NodeJS.Timeout | undefined;
   readonly skills: Skills;
   readonly learner: Learner;
   readonly chats: CoreChats;
@@ -114,6 +118,17 @@ export class NetroBot {
       pause,
       log,
       runtime: () => this.plugins.use('runtime'),
+    });
+    this.scheduler = new Scheduler({
+      db,
+      scopes,
+      chats: this.chats,
+      events: this.events,
+      pause,
+      log,
+      jobs: this.jobs,
+      plugins: () => this.plugins,
+      owner: () => this.ownerScope(),
     });
     this.learner = new Learner({
       db,
@@ -182,6 +197,9 @@ export class NetroBot {
       await netrobot.plugins.start(await netrobot.replacer.chosen());
       await netrobot.replacer.started();
       await netrobot.jobs.carryOn();
+      await netrobot.scheduler.tick();
+      netrobot.clock = setInterval(() => void netrobot.scheduler.tick(), 20_000);
+      netrobot.clock.unref();
       return netrobot;
     } catch (error) {
       await db.destroy();
@@ -218,6 +236,8 @@ export class NetroBot {
 
   async stop(): Promise<void> {
     clearInterval(this.tidying);
+    clearInterval(this.clock);
+    await this.scheduler.stop();
     await this.replacer.stop();
     await this.learner.stop();
     await this.plugins.stop();
@@ -507,6 +527,15 @@ export class NetroBot {
         deleteSkill: no,
         import: no,
       };
+      return guarded as Interfaces[T];
+    }
+    if (used.type === 'automation') {
+      // A schedule starts agents on their own, so only a person makes one.
+      const automation = calls as Automation;
+      const no = async (): Promise<never> => {
+        throw new PluginFailure('not_allowed', 'Only you can change your schedules.');
+      };
+      const guarded: Automation = { ...automation, save: no, delete: no, import: no };
       return guarded as Interfaces[T];
     }
     if (used.type === 'safety') {

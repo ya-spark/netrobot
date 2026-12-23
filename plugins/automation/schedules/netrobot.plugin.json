@@ -1,0 +1,15 @@
+{
+  "id": "schedules",
+  "type": "automation",
+  "name": "Schedules",
+  "description": "Keeps the times at which agents start work.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {},
+  "dataVersion": 1
+}
