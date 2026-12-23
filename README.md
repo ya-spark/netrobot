@@ -47,6 +47,10 @@ To write a plugin, start with the [plugin SDK](packages/plugin-sdk/README.md).
 
 `npm run check` builds everything and runs the type, lint and test checks that every pull request must pass. Plugins never import each other, and a lint rule enforces it.
 
+## Help and contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems privately as [SECURITY.md](SECURITY.md) says.
+
 ## Licence
 
 NetroBot is under the [MIT licence](LICENSE).

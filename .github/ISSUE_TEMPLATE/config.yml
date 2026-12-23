@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/ya-spark/netrobot/discussions
+    about: Questions go to Discussions.
+  - name: Report a security problem
+    url: https://github.com/ya-spark/netrobot/security/advisories/new
+    about: In private, never as an issue.
