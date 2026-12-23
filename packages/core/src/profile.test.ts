@@ -26,7 +26,7 @@ async function model(url: string | URL | Request, init?: RequestInit) {
     return Response.json({ capabilities: ['completion', 'tools'], model_info: {} });
   }
   const { messages } = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
-  told.push(messages[0]!.content);
+  if (!messages[0]!.content.startsWith('You check whether')) told.push(messages[0]!.content);
   const message = { role: 'assistant', content: 'Done.' };
   const line = { model: 'small', created_at: '2027-01-01T00:00:00Z', message, done: true };
   return new Response(
