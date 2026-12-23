@@ -23,7 +23,9 @@ let asked: Asked[];
 /** What the model calls next. With nothing, it says "Done." */
 let next: { name: string; arguments: object } | undefined;
 /** What the model picks out when it is asked to learn from a message. */
-let learned: (said: string) => string;
+let learned: () => string;
+/** What it was told before that. */
+let learnedFrom: string;
 
 /** Stands in for a local model. */
 async function model(url: string | URL | Request, init?: RequestInit) {
@@ -36,12 +38,13 @@ async function model(url: string | URL | Request, init?: RequestInit) {
   }
   const body = JSON.parse(String(init?.body)) as Asked;
   const learning = body.messages[0]!.content.startsWith('You pick out');
-  if (!learning) asked.push(body);
+  if (learning) learnedFrom = body.messages[0]!.content;
+  else asked.push(body);
   const call = learning ? undefined : next;
   if (!learning) next = undefined;
   const message = {
     role: 'assistant',
-    content: learning ? learned(body.messages.at(-1)!.content) : call ? '' : 'Done.',
+    content: learning ? learned() : call ? '' : 'Done.',
     ...(call && { tool_calls: [{ function: call }] }),
   };
   const line = { model: 'small', created_at: '2027-01-01T00:00:00Z', message, done: true };
@@ -107,19 +110,13 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     expect(told()[0]).toContain("- The user's name is Bob");
   });
 
-  test('what Netro was asked to remember is not saved a second time by itself', async () => {
+  test('a fact that Netro missed is still picked up, knowing what is already saved', async () => {
     await start(runtime);
-    learned = (said) =>
-      JSON.stringify([
-        { text: said.includes('Bob') ? 'Is called Bob' : 'Likes tea', about: 'user' },
-      ]);
+    learned = () => '[{"text": "The user is the boss", "about": "user"}]';
     next = { name: 'save_memory', arguments: { text: "The user's name is Bob", about: 'user' } };
-    await say('Remember that my name is Bob');
-    await say('I like tea, by the way');
-    const texts = async () => (await remembered()).map(({ text }) => text).sort();
-    await vi.waitFor(async () => expect(await texts()).toContain('Likes tea'));
-    await netrobot.learner.stop();
-    expect(await texts()).toEqual(['Likes tea', "The user's name is Bob"]);
+    await say('Remember that my name is Bob and I am your boss');
+    await vi.waitFor(async () => expect(await remembered()).toHaveLength(2));
+    expect(learnedFrom).toContain("The user's name is Bob");
   });
 
   test('a memory is corrected and forgotten by its exact words', async () => {

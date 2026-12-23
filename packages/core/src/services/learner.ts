@@ -108,8 +108,6 @@ export class Learner {
     const { pluginId, model } = agent.model;
     const known = await memory.recall(scope, said.text, 20);
     const source = { type: 'chat', id: `${agentId}/${said.chatId}` };
-    // The agent was asked to remember this message, and did. Once is enough.
-    if (known.some((item) => item.source.id === source.id && item.savedAt >= said.at)) return;
     const list = known.map(({ id, text }) => `${id}: ${text}`).join('\n');
     const messages: ModelMessage[] = [
       {
