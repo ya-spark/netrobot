@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type Action,
+  type Agent,
   type Channel,
   type Core,
   type Id,
@@ -18,6 +19,7 @@ import { ActivityLog } from './data/activity.js';
 import { type Database, openDatabase } from './data/database.js';
 import { type DataFolder, prepareFolder } from './data/folder.js';
 import { type Log, openLog } from './data/log.js';
+import { getOption, setOption } from './data/options.js';
 import { Secrets } from './data/secrets.js';
 import type { PluginPackage } from './packages.js';
 import { Recovery } from './recovery.js';
@@ -168,6 +170,21 @@ export class NetroBot {
     await this.pause.set(workspaceId, paused);
     await this.jobs.hold(workspaceId, paused);
     this.events.emit(scope, 'everything.paused', { paused });
+  }
+
+  /**
+   * Makes the first agent of a workspace, once. Gives nothing back if that was done before, so
+   * that one the user deleted does not come back.
+   */
+  async firstAgent(scope: Scope): Promise<Agent | undefined> {
+    const { workspaceId } = this.scopes.check(scope);
+    if ((await getOption(this.db, workspaceId, 'firstAgent')) !== undefined) return undefined;
+    const agents = await this.plugins.use('agents');
+    const [template] = await agents.templates(scope);
+    if (!template || (await agents.list(scope)).length > 0) return undefined;
+    const agent = await agents.create(scope, { templateId: template.templateId });
+    await setOption(this.db, workspaceId, 'firstAgent', agent.id);
+    return agent;
   }
 
   private services(manifest: Manifest, dataSet: string): Services {

@@ -83,6 +83,17 @@ test('an approval and the chat both carry on after a restart', async () => {
   expect(await replies(job.chatId)).toEqual([`You said: use ${echo}`, 'You said: again']);
 }, 20_000);
 
+test('the first agent is made once, with the agents NetroBot comes with', async () => {
+  const bot = await NetroBot.start({ folder, packages: await packages('../../../plugins/') });
+  netrobot = bot;
+  const person = bot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+  const agent = await bot.firstAgent(person);
+  expect(agent).toMatchObject({ name: 'Netro', role: 'Main assistant' });
+  await (await bot.plugins.use('agents')).delete(person, agent!.id);
+  expect(await bot.firstAgent(person)).toBeUndefined();
+  expect(await (await bot.plugins.use('agents')).list(person)).toEqual([]);
+});
+
 test('two messages sent quickly to one chat are answered in order', async () => {
   const { person, agentId, becomes, replies } = await setup();
   const first = await netrobot!.jobs.send(person(), { agentId, text: 'slowly one two three' });

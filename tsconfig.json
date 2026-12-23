@@ -6,6 +6,7 @@
     { "path": "packages/core" },
     { "path": "apps/server" },
     { "path": "apps/cli" },
+    { "path": "plugins/agents/standard" },
     { "path": "plugins/models/claude" },
     { "path": "plugins/models/openai" },
     { "path": "plugins/models/gemini" },
