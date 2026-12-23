@@ -455,7 +455,10 @@ export class NetroBot {
             effect: await effectOf(call.tool),
             summary: `Use "${call.tool}" from ${used.name}`,
             details: call.input ?? null,
-            targets: signInId === undefined ? {} : { account: [signInId] },
+            targets: {
+              ...(signInId !== undefined && { account: [signInId] }),
+              ...this.connections.targets(used.id, call.tool, call.input),
+            },
           };
           return act(scope, call.id, action, (input) => tools.call(scope, { ...call, input }));
         },

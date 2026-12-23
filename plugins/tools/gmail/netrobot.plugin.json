@@ -1,0 +1,146 @@
+{
+  "id": "gmail",
+  "type": "tools",
+  "name": "Gmail",
+  "description": "Reads, sorts, drafts and sends mail, through Google's own Gmail server.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://gmailmcp.googleapis.com/mcp/v1"
+    }
+  },
+  "permissions": {
+    "network": ["gmailmcp.googleapis.com", "oauth2.googleapis.com"]
+  },
+  "signIn": {
+    "oauth": {
+      "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenUrl": "https://oauth2.googleapis.com/token",
+      "revokeUrl": "https://oauth2.googleapis.com/revoke",
+      "scopes": [
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.compose",
+        "https://www.googleapis.com/auth/gmail.modify"
+      ],
+      "params": {
+        "access_type": "offline",
+        "prompt": "consent"
+      },
+      "setupUrl": "https://support.google.com/cloud/answer/15544987"
+    }
+  },
+  "tools": {
+    "get_draft": {
+      "effect": "read"
+    },
+    "get_message": {
+      "effect": "read"
+    },
+    "get_thread": {
+      "effect": "read"
+    },
+    "list_drafts": {
+      "effect": "read"
+    },
+    "list_filters": {
+      "effect": "read"
+    },
+    "list_labels": {
+      "effect": "read"
+    },
+    "search_threads": {
+      "effect": "read"
+    },
+    "create_draft": {
+      "effect": "draft"
+    },
+    "update_draft": {
+      "effect": "draft"
+    },
+    "apply_sensitive_message_label": {
+      "effect": "change"
+    },
+    "apply_sensitive_thread_label": {
+      "effect": "change"
+    },
+    "create_label": {
+      "effect": "change"
+    },
+    "label_message": {
+      "effect": "change"
+    },
+    "label_thread": {
+      "effect": "change"
+    },
+    "unlabel_message": {
+      "effect": "change"
+    },
+    "unlabel_thread": {
+      "effect": "change"
+    },
+    "unmark_message_spam": {
+      "effect": "change"
+    },
+    "unmark_thread_spam": {
+      "effect": "change"
+    },
+    "untrash_message": {
+      "effect": "change"
+    },
+    "untrash_thread": {
+      "effect": "change"
+    },
+    "update_label": {
+      "effect": "change"
+    },
+    "update_message_labels": {
+      "effect": "change"
+    },
+    "trash_message": {
+      "effect": "delete"
+    },
+    "trash_thread": {
+      "effect": "delete"
+    },
+    "mark_message_spam": {
+      "effect": "delete"
+    },
+    "mark_thread_spam": {
+      "effect": "delete"
+    },
+    "send_message": {
+      "effect": "send",
+      "recipients": {
+        "from": ["to", "cc", "bcc"],
+        "unless": ["draftId"],
+        "other": ["draftId"]
+      }
+    },
+    "reply": {
+      "effect": "send",
+      "recipients": {
+        "from": ["to", "cc", "bcc"],
+        "needs": ["to"],
+        "unless": ["replyAll"],
+        "other": ["messageId"]
+      }
+    },
+    "forward": {
+      "effect": "send",
+      "recipients": {
+        "from": ["to", "cc", "bcc"],
+        "needs": ["to"],
+        "other": ["messageId"]
+      }
+    },
+    "create_filter": {
+      "effect": "run"
+    }
+  },
+  "dataVersion": 1
+}

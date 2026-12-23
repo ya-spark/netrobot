@@ -73,6 +73,40 @@ const permissions = z.strictObject({
   manage: z.boolean().optional(),
 });
 
+const signIn = z.strictObject({
+  oauth: z.strictObject({
+    authorizeUrl: z.url({ protocol: /^https?$/ }),
+    tokenUrl: z.url({ protocol: /^https?$/ }),
+    revokeUrl: z.url({ protocol: /^https?$/ }).optional(),
+    scopes: z.array(text).min(1),
+    params: z.record(z.string(), z.string()).optional(),
+    /** Where the owner makes their key. */
+    setupUrl: z.url({ protocol: /^https$/ }).optional(),
+  }),
+});
+
+const names = z.array(text);
+const toolFacts = z.strictObject({
+  effect: z.enum(['read', 'draft', 'change', 'send', 'post', 'spend', 'delete', 'erase', 'run']),
+  /** Which arguments say who something goes to, so that a rule can be kept to them. */
+  recipients: z
+    .strictObject({
+      from: names,
+      /** Without these, others are chosen by the tool. */
+      needs: names.optional(),
+      /** With any of these, others are chosen by the tool. */
+      unless: names.optional(),
+      /** What says which message it is, when the tool chooses. */
+      other: names.optional(),
+    })
+    .optional(),
+});
+
+/** How a person signs in to the service behind a tool server. */
+export type SignInSpec = z.infer<typeof signIn>;
+/** What a package that comes with NetroBot says one of its tools does. */
+export type ToolFacts = z.infer<typeof toolFacts>;
+
 /** All refused unless listed here and accepted by the owner. */
 export interface Permissions {
   /** Other plugin types it may call. */
@@ -107,6 +141,10 @@ export interface Manifest {
   permissions: Permissions;
   /** JSON Schema. The core draws the settings form from it. */
   settings?: { [key: string]: Json } | undefined;
+  /** For a tool server that needs an account. */
+  signIn?: SignInSpec | undefined;
+  /** What its tools do. Believed only for a package that comes with NetroBot. */
+  tools?: Record<string, ToolFacts> | undefined;
   /** Goes up by one each time the plugin stores its data differently. */
   dataVersion: number;
 }
@@ -145,6 +183,8 @@ const manifest = z
     ),
     permissions,
     settings: z.record(z.string(), z.json()).optional(),
+    signIn: signIn.optional(),
+    tools: z.record(z.string(), toolFacts).optional(),
     dataVersion: z.int().min(1),
   })
   .superRefine(({ type, entry }, ctx) => {

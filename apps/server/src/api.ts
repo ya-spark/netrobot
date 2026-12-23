@@ -74,7 +74,7 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       if (!isLocal(request)) {
         return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
       }
-      if (request.url.startsWith('/api/auth')) return;
+      if (/^\/api\/(auth|oauth\/callback\?)/.test(request.url)) return;
       const session = await core().session(cookie(request));
       if (!session || session.mustChange) {
         return reply.code(401).send({ message: 'Sign in first.' });
@@ -355,6 +355,35 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
         return { id: await core().connections.add(me(), server) };
       },
     );
+    routes.put<Params & { Body: { file: string } }>(
+      '/api/servers/:id/key',
+      body(['file'], { file: { type: 'string', maxLength: 10_000 } }),
+      async (request) => {
+        await core().connections.setClient(me(), request.params.id, request.body.file);
+        return {};
+      },
+    );
+    routes.post<Params>('/api/servers/:id/sign-in', async (request) => {
+      const back = `http://${request.headers.host}/api/oauth/callback`;
+      return { url: await core().connections.authorize(me(), request.params.id, back) };
+    });
+    routes.post<Params>('/api/servers/:id/disconnect', async (request) => {
+      await core().connections.disconnect(me(), request.params.id);
+      return {};
+    });
+    /**
+     * Where the provider sends the person back. The sign-in cookie is not sent on the way from
+     * another website, so this trusts only the one-time value that a signed-in person was given.
+     */
+    routes.get<{ Querystring: { state?: string; code?: string } }>(
+      '/api/oauth/callback',
+      async (request, reply) => {
+        const { state = '', code } = request.query;
+        if (code) await core().connections.finish(state, code);
+        return reply.redirect('/#/plugins');
+      },
+    );
+
     routes.delete<Params>('/api/servers/:id', async (request) => {
       await core().connections.remove(me(), request.params.id);
       return {};

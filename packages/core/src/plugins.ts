@@ -359,7 +359,7 @@ export class Plugins {
   ): Promise<Plugin> {
     const { entry, type, id } = item.manifest;
     if (typeof entry !== 'string') {
-      const environment =
+      const environment = async (): Promise<Record<string, string>> =>
         signInId === undefined ? {} : ((await this.options.signIn?.(id, signInId)) ?? {});
       return mcpTools(entry.mcp, { folder: item.folder, environment, onCrash });
     }

@@ -114,6 +114,72 @@ function GatewayForm(props: { gateway?: Gateway; servers: ToolServer[]; reload()
   );
 }
 
+function Account({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
+  const { work, problem } = useWork();
+  const { hasKey, connected, setupUrl } = server.signIn!;
+  const path = `/api/servers/${server.id}`;
+  return (
+    <>
+      {connected ? (
+        <p>{words.connected}</p>
+      ) : (
+        <>
+          <p className="quiet">{words.keySteps}</p>
+          {setupUrl && (
+            <p>
+              <a href={setupUrl} target="_blank" rel="noreferrer">
+                {words.makeKey}
+              </a>
+            </p>
+          )}
+          <label>
+            {hasKey ? words.newKeyFile : words.keyFile}
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                void work(async () => {
+                  await call(`${path}/key`, 'PUT', { file: await file.text() });
+                  await reload();
+                });
+              }}
+            />
+          </label>
+        </>
+      )}
+      {hasKey && (
+        <button
+          type="button"
+          onClick={() =>
+            void work(async () => {
+              const { url } = await call<{ url: string }>(`${path}/sign-in`, 'POST');
+              location.assign(url);
+            })
+          }
+        >
+          {connected ? words.signInAgain : words.signInTo(server.name)}
+        </button>
+      )}
+      {connected && (
+        <button
+          type="button"
+          onClick={() =>
+            void work(async () => {
+              await call(`${path}/disconnect`, 'POST');
+              await reload();
+            })
+          }
+        >
+          {words.disconnect}
+        </button>
+      )}
+      {problem && <p className="notice">{problem}</p>}
+    </>
+  );
+}
+
 function AddServer({ reload }: { reload(): Promise<void> }) {
   const [name, setName] = useState('');
   const [where, setWhere] = useState('');
@@ -168,7 +234,8 @@ export function Connections() {
           <h3>{server.name}</h3>
           <p className="quiet">{server.description}</p>
           {server.problem && <p className="notice">{server.problem}</p>}
-          {!server.added && server.tools.length > 0 && (
+          {server.signIn && <Account server={server} reload={reload} />}
+          {!server.added && !server.signIn && server.tools.length > 0 && (
             <p>{server.tools.map((tool) => tool.name).join(', ')}</p>
           )}
           {server.added &&

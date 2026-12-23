@@ -95,6 +95,8 @@ export interface ToolServer {
   added: boolean;
   tools: { name: string; description: string; effect?: ToolEffect }[];
   problem?: string;
+  /** For a server that needs an account. */
+  signIn?: { hasKey: boolean; connected: boolean; setupUrl?: string };
 }
 
 /**
