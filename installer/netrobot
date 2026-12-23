@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts NetroBot with the Node.js beside it. With no command, it also opens the browser.
+here=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
+here=$(cd "$here" && pwd)
+[ $# -eq 0 ] && set -- start --open
+exec "$here/runtime/node" "$here/apps/cli/dist/index.js" "$@"

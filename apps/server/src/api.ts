@@ -19,11 +19,13 @@ import {
   type Skill,
   type SentMessage,
   type SignInState,
+  type Sharing as Sharing_,
   toFailure,
 } from '@netrobot/contracts';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { isLocal } from './recovery.js';
+import { isLocal, isShared } from './recovery.js';
+import { shared, type Sharing } from './sharing.js';
 
 /** The one user, whose things these are. */
 export const owner = { workspaceId: 'home', userId: 'owner' };
@@ -62,19 +64,25 @@ function cookie(request: FastifyRequest): string {
 
 /** Kept from scripts, and never sent along from another website. */
 const keep = (request: FastifyRequest, token: string, seconds: number) =>
-  `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
+  `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}` +
+  (request.protocol === 'https' || shared in request.raw.socket ? '; Secure' : '');
 const month = 30 * 24 * 60 * 60;
 
 /**
  * What the web app asks for. It answers only a browser on this computer, and only the owner
  * once signed in.
  */
-export function api(server: FastifyInstance, core: () => NetroBot, version: string) {
+export function api(
+  server: FastifyInstance,
+  core: () => NetroBot,
+  version: string,
+  sharing: () => Sharing | undefined = () => undefined,
+) {
   const me = (): Scope => core().scopes.make(owner);
 
   server.register(async (routes) => {
     routes.addHook('onRequest', async (request, reply) => {
-      if (!isLocal(request)) {
+      if (!isLocal(request) && !isShared(request)) {
         return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
       }
       if (/^\/api\/(auth|oauth\/callback\?)/.test(request.url)) return;
@@ -742,6 +750,26 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     );
 
     routes.get('/api/plugins', () => core().pluginForms(me()));
+    const sharingNow = async (): Promise<Sharing_> => ({
+      on: await core().shared(),
+      links: sharing()?.links() ?? [],
+    });
+    routes.get('/api/sharing', () => sharingNow());
+    routes.put<{ Body: { on: boolean } }>(
+      '/api/sharing',
+      body(['on'], { on: { type: 'boolean' } }),
+      async (request) => {
+        // Only from this computer, so that another device cannot open NetroBot wider.
+        if (!isLocal(request)) {
+          throw Object.assign(new Error('Change this on the computer that runs NetroBot.'), {
+            statusCode: 403,
+          });
+        }
+        await core().setShared(me(), request.body.on);
+        await sharing()?.set(request.body.on);
+        return sharingNow();
+      },
+    );
     routes.get('/api/changes', () => core().changes.waiting(me()));
     routes.post<Params & { Body: { yes: boolean; shown: string } }>(
       '/api/changes/:id',

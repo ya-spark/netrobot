@@ -290,6 +290,10 @@ export const words = {
   confirmChange: 'Make this change',
   refuseChange: 'No',
   bringNetroBack: 'Bring back Netro',
+  otherDevices: 'Other devices',
+  shareHome: 'Let other devices on my home network open NetroBot',
+  shareWarning:
+    'Open one of these addresses on the other device. It warns once, because this computer made its own certificate.',
   addPlugin: 'Add a plugin',
   pluginWarning:
     'Adding a plugin is like installing any program. It can do harm. Add only plugins from people you trust.',

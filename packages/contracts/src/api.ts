@@ -211,3 +211,9 @@ export interface PendingChange {
   shown: string;
   at: string;
 }
+
+/** Whether other devices on the home network can open the web app, and where. */
+export interface Sharing {
+  on: boolean;
+  links: string[];
+}

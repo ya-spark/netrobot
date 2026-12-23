@@ -1,11 +1,13 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { newRecoveryCode, resetPassword, restoreOriginals, startServer } from '@netrobot/server';
 import { askPassword } from './password.js';
 
 const help = `Usage: netrobot <command> [--data <folder>]
 
-  start              Start NetroBot on this computer. Add --port to use another port than 4310
+  start              Start NetroBot on this computer. Add --port to use another port than 4310,
+                     and --open to open it in the browser
   reset-password     Set a new password if you forgot yours
   recovery-code      Make a new code for the recovery page. The one before stops working
   restore-originals  Use only the plugins that came with NetroBot, from the next start
@@ -25,6 +27,7 @@ function readArgs() {
       options: {
         port: { type: 'string' },
         data: { type: 'string' },
+        open: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -38,6 +41,27 @@ const { positionals, values } = readArgs();
 const [command, ...more] = positionals;
 const data = values.data === undefined ? {} : { data: values.data };
 
+async function isNetroBot(url: string): Promise<boolean> {
+  try {
+    const found = (await (await fetch(`${url}/api/status`)).json()) as { name?: string };
+    return found.name === 'NetroBot';
+  } catch {
+    return false;
+  }
+}
+
+/** Opens the address in the browser the person usually uses. */
+function browse(url: string) {
+  const [program, ...args] =
+    process.platform === 'win32'
+      ? ['cmd', '/c', 'start', '""', url]
+      : [process.platform === 'darwin' ? 'open' : 'xdg-open', url];
+  // Without a browser, the address is on the screen.
+  spawn(program!, args, { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
+}
+
 async function start() {
   const port = values.port === undefined ? undefined : Number(values.port);
   if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) {
@@ -46,11 +70,15 @@ async function start() {
   try {
     const { url, stop } = await startServer({ ...(port !== undefined && { port }), ...data });
     console.log(`NetroBot is running at ${url}`);
+    if (values.open) browse(url);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       process.once(signal, () => void stop().then(() => process.exit(0)));
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    const running = `http://127.0.0.1:${port ?? 4310}`;
+    // Opening the icon again, while it runs, only opens the browser.
+    if (values.open && (await isNetroBot(running))) return browse(running);
     fail(`Port ${port ?? 4310} is already in use. Choose another one with --port.`);
   }
 }

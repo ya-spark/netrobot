@@ -1,0 +1,11 @@
+# docker compose up -d, then open http://localhost:4310
+# The port is published to this computer only. Keep it that way.
+services:
+  netrobot:
+    build: .
+    image: ghcr.io/ya-spark/netrobot:latest
+    ports:
+      - '127.0.0.1:4310:4310'
+    volumes:
+      - ./netrobot-data:/data
+    restart: unless-stopped
