@@ -47,7 +47,7 @@ test.each([true, false])('starts every type, in order (bundled: %s)', async (bun
   const started: string[] = [];
   const all = plugins(
     {},
-    { onState: (id, state) => void (state === 'active' && started.push(id)) },
+    { onState: ({ id }, state) => void (state === 'active' && started.push(id)) },
   );
   const status = await all.start(await packages('good', bundled));
   expect(status.filter(({ state }) => state !== 'active')).toEqual([
@@ -102,7 +102,7 @@ test('one that hangs at the start holds up only those that need it', async () =>
   const active = new Set<string>();
   const all = plugins(
     { start: 60_000, stop: 1000 },
-    { onState: (id, state) => void (state === 'active' && active.add(id)) },
+    { onState: ({ id }, state) => void (state === 'active' && active.add(id)) },
   );
   const start = all.start([...(await packages('trouble')), ...(await packages('good'))]);
   await vi.waitFor(() => {

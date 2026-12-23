@@ -23,5 +23,6 @@ function npm(...args) {
 
 if (!existsSync(new URL('../node_modules', import.meta.url))) npm('ci');
 npm('run', 'build');
-process.argv.splice(2, 0, 'start');
+// `npm start` can also run another command, such as `npm start -- recovery-code`.
+if (!/^[a-z]/.test(process.argv[2] ?? '')) process.argv.splice(2, 0, 'start');
 await import(new URL('../apps/cli/dist/index.js', import.meta.url).href);

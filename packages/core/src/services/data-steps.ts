@@ -11,6 +11,7 @@ const copyOf = (pluginId: string) => `${pluginId}/before`;
  */
 export async function moveData(
   { db, scopes }: { db: Database; scopes: Scopes },
+  /** Here the id is the one of its data set. */
   plugin: { id: string; name: string; steps: readonly Migration[] },
   store: Core['store'],
   target: number,
