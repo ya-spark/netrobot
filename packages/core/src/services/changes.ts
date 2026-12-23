@@ -286,7 +286,7 @@ export class Changes {
               ? [
                   part(
                     'Memories',
-                    names(memoryIds, [...memories, { id: ownMemory, name: 'its own' }]) || 'None',
+                    names(memoryIds, [...memories, { id: ownMemory, name: 'Its own' }]) || 'None',
                   ),
                 ]
               : []),

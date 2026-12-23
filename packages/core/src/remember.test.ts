@@ -95,8 +95,6 @@ const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner'
 const remembered = async () =>
   (await (await netrobot.plugins.use('memory')).list(person(), {})).items;
 
-/** Waits until it is so. A hosted Windows runner can take longer than the usual second. */
-const soon = (check: () => Promise<void>) => vi.waitFor(check, 10_000);
 const agents = () => netrobot.plugins.use('agents');
 const netro = async () =>
   (await (await agents()).list(person())).find(({ name }) => name === 'Netro')!;
@@ -115,6 +113,8 @@ const remember = async (text: string, memory: string, agentId?: string) => {
   next = { name: 'save_memory', arguments: { text, memory, group: 'Work' } };
   await say(`Remember: ${text}`, undefined, agentId);
 };
+/** Waits until it is so. A hosted Windows runner can take longer than the usual second. */
+const soon = (check: () => Promise<void>) => vi.waitFor(check, 10_000);
 
 /** Says something to Netro in a chat of its own. */
 async function say(text: string, from?: { type: 'channel'; id: string }, agentId?: string) {
@@ -272,7 +272,9 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     await (await agents()).update(person(), writer.id, { memoryIds: [] });
     await say('What do you know?', undefined, writer.id);
     expect(offered()).not.toContain('save_memory');
-    for (const { text } of await remembered()) expect(told()[0]).not.toContain(text);
+    for (const known of ['What you remember', 'Client A pays late', 'Bob', 'Answer briefly']) {
+      expect(told()[0]).not.toContain(known);
+    }
   });
 
   test('who the user is and what they prefer is always known, by all on the shared memory', async () => {
