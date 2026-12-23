@@ -1,6 +1,7 @@
 import type { IntroStep, SentMessage, Tip } from '@netrobot/contracts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { Box, Boxes } from './Box.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
 
@@ -112,62 +113,78 @@ export function Offer({ done }: { done(): Promise<void> }) {
       .then(done)
       .catch((error: Error) => setProblem(error.message));
   return (
-    <aside className="card tip">
-      <p>{problem ?? words.offerIntro}</p>
-      <button
-        type="button"
-        className="primary"
-        onClick={() =>
-          act(async () => {
-            const { agentId, chatId } = await call<
-              Pick<SentMessage, 'chatId'> & { agentId: string }
-            >('/api/intro', 'POST');
-            location.hash = `#/chat/${agentId}/${chatId}`;
-          })
+    <Boxes>
+      <Box
+        title={words.offerIntro}
+        problem={problem}
+        actions={
+          <>
+            <button
+              type="button"
+              className="primary"
+              onClick={() =>
+                act(async () => {
+                  const { agentId, chatId } = await call<
+                    Pick<SentMessage, 'chatId'> & { agentId: string }
+                  >('/api/intro', 'POST');
+                  location.hash = `#/chat/${agentId}/${chatId}`;
+                })
+              }
+            >
+              {words.startIntro}
+            </button>
+            <button
+              type="button"
+              className="plain"
+              onClick={() => act(() => call('/api/intro', 'DELETE'))}
+            >
+              {words.noThanks}
+            </button>
+          </>
         }
-      >
-        {words.startIntro}
-      </button>
-      <button
-        type="button"
-        className="plain"
-        onClick={() => act(() => call('/api/intro', 'DELETE'))}
-      >
-        {words.noThanks}
-      </button>
-    </aside>
+      />
+    </Boxes>
   );
 }
 
 /** Now and then, something the person has not used yet. */
-export function TipCard({ name }: { name: string }) {
+export function TipCard({ name, shown }: { name: string; shown(): void }) {
   const { value, reload } = useLoaded<{ tip: Tip | null }>('/api/tip');
   const tip = value?.tip;
+  // It comes after the messages, and is loaded after them too.
+  useEffect(() => {
+    if (tip) shown();
+  }, [tip?.id]);
   if (!tip) return null;
   const close = () => call(`/api/tip/${tip.id}`, 'DELETE').then(reload, reload);
   return (
-    <aside className="card tip" aria-label={words.tipFrom(name)}>
-      <p>
-        <b>{words.tipFrom(name)}</b> {tip.text}
-      </p>
-      <a className="button" href={`#/${tip.to}`} onClick={() => void close()}>
-        {tip.label}
-      </a>
-      <button type="button" className="plain" onClick={() => void close()}>
-        {words.notNow}
-      </button>
-      <button
-        type="button"
-        className="plain"
-        onClick={() =>
-          void call('/api/profile', 'PUT', {
-            tips: false,
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          }).then(reload, reload)
+    <Boxes>
+      <Box
+        lead={words.tipFrom(name)}
+        title={tip.text}
+        actions={
+          <>
+            <a className="button" href={`#/${tip.to}`} onClick={() => void close()}>
+              {tip.label}
+            </a>
+            <button type="button" className="plain" onClick={() => void close()}>
+              {words.notNow}
+            </button>
+            <button
+              type="button"
+              className="plain"
+              onClick={() =>
+                void call('/api/profile', 'PUT', {
+                  tips: false,
+                  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                }).then(reload, reload)
+              }
+            >
+              {words.noTips}
+            </button>
+          </>
         }
-      >
-        {words.noTips}
-      </button>
-    </aside>
+      />
+    </Boxes>
   );
 }

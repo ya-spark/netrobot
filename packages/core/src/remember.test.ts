@@ -113,6 +113,8 @@ const remember = async (text: string, memory: string, agentId?: string) => {
   next = { name: 'save_memory', arguments: { text, memory, group: 'Work' } };
   await say(`Remember: ${text}`, undefined, agentId);
 };
+/** Waits until it is so. A hosted Windows runner can take longer than the usual second. */
+const soon = (check: () => Promise<void>) => vi.waitFor(check, 10_000);
 
 /** Says something to Netro in a chat of its own. */
 async function say(text: string, from?: { type: 'channel'; id: string }, agentId?: string) {
@@ -121,11 +123,7 @@ async function say(text: string, from?: { type: 'channel'; id: string }, agentId
     text,
     ...(from && { from }),
   });
-  await vi.waitFor(
-    async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'),
-    // Hosted runners can be slow.
-    { timeout: 10_000 },
-  );
+  await soon(async () => expect(await netrobot.jobs.status(person(), job.id)).toBe('done'));
 }
 const told = () => asked.at(-1)!.messages.map(({ content }) => content);
 const offered = () => (asked.at(-1)!.tools ?? []).map((tool) => tool.function.name);
@@ -152,7 +150,7 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
     learned = () => '[{"text": "The user is the boss", "memory": "Shared"}]';
     next = { name: 'save_memory', arguments: { text: "The user's name is Bob", memory: 'Shared' } };
     await say('Remember that my name is Bob and I am your boss');
-    await vi.waitFor(async () => expect(await remembered()).toHaveLength(2));
+    await soon(async () => expect(await remembered()).toHaveLength(2));
     expect(learnedFrom).toContain("The user's name is Bob");
   });
 
@@ -189,7 +187,7 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
       return JSON.stringify([{ number, group: 'work' }, { number: 9, group: 'X' }, null]);
     };
     await say('Hi');
-    await vi.waitFor(async () =>
+    await soon(async () =>
       expect((await remembered()).find((item) => item.id === id)?.group).toBe('Work'),
     );
     await say('Hi again');

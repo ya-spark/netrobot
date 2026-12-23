@@ -109,17 +109,26 @@ export class Gate {
   }
 
   /** What is waiting for a person, exactly as it will be done. */
-  async waiting(scope: Scope): Promise<{ approvalId: Id; agentId?: Id; action: Action }[]> {
+  async waiting(
+    scope: Scope,
+  ): Promise<{ approvalId: Id; agentId?: Id; chatId?: Id; action: Action }[]> {
     const { workspaceId } = this.options.scopes.check(scope);
     const rows = await this.options.db
       .selectFrom('calls')
-      .selectAll()
-      .where((is) => is.and({ workspaceId, state: 'waiting' }))
-      .orderBy('at')
+      .leftJoin('jobs', (join) =>
+        join
+          .onRef('jobs.id', '=', 'calls.jobId')
+          .onRef('jobs.workspaceId', '=', 'calls.workspaceId'),
+      )
+      .select(['calls.approvalId', 'calls.agentId', 'calls.action', 'jobs.chatId'])
+      .where('calls.workspaceId', '=', workspaceId)
+      .where('calls.state', '=', 'waiting')
+      .orderBy('calls.at')
       .execute();
-    return rows.map(({ approvalId, agentId, action }) => ({
+    return rows.map(({ approvalId, agentId, chatId, action }) => ({
       approvalId: approvalId!,
       ...(agentId !== null && { agentId }),
+      ...(chatId !== null && { chatId }),
       action: JSON.parse(action) as Action,
     }));
   }
