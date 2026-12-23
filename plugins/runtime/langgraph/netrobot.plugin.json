@@ -1,0 +1,36 @@
+{
+  "id": "langgraph",
+  "type": "runtime",
+  "name": "LangGraph",
+  "description": "Runs your agents, using the open source LangGraph framework.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "use": ["agents", "models", "memory", "gateways"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "jobsAtOnce": {
+        "type": "integer",
+        "title": "Jobs that run at the same time",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 3
+      },
+      "maxSteps": {
+        "type": "integer",
+        "title": "Steps a job takes before it stops to ask",
+        "minimum": 1,
+        "maximum": 500,
+        "default": 25
+      }
+    }
+  },
+  "dataVersion": 1
+}

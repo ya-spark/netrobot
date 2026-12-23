@@ -3,6 +3,7 @@ import * as secrets from './0001-secrets.js';
 import * as activity from './0002-activity.js';
 import * as services from './0003-services.js';
 import * as activations from './0004-activations.js';
+import * as jobs from './0005-jobs.js';
 
 /**
  * Every change to the tables, oldest first. One that has been released never changes again.
@@ -16,4 +17,5 @@ export const migrations: Record<string, Required<Migration>> = {
   '0002-activity': activity,
   '0003-services': services,
   '0004-activations': activations,
+  '0005-jobs': jobs,
 };

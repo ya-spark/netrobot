@@ -28,6 +28,7 @@ import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
+import { Jobs } from './services/jobs.js';
 import { Pause } from './services/pause.js';
 import { Scopes } from './services/scopes.js';
 import { Settings } from './services/settings.js';
@@ -51,6 +52,7 @@ export class NetroBot {
   readonly plugins: Plugins;
   readonly gate: Gate;
   readonly chats: CoreChats;
+  readonly jobs: Jobs;
   readonly events: EventHub;
   readonly settings: Settings;
   readonly scopes: Scopes;
@@ -79,6 +81,15 @@ export class NetroBot {
       events: this.events,
       pause,
       safety: () => this.plugins.use('safety'),
+    });
+    this.jobs = new Jobs({
+      db,
+      scopes,
+      chats: this.chats,
+      events: this.events,
+      pause,
+      log,
+      runtime: () => this.plugins.use('runtime'),
     });
     this.plugins = new Plugins({
       services: (manifest, dataSet) => this.services(manifest, dataSet),
@@ -120,6 +131,7 @@ export class NetroBot {
       await netrobot.tidy();
       await netrobot.plugins.start(await netrobot.replacer.chosen());
       await netrobot.replacer.started();
+      await netrobot.jobs.carryOn();
       return netrobot;
     } catch (error) {
       await db.destroy();
@@ -154,6 +166,7 @@ export class NetroBot {
   async pauseEverything(scope: Scope, paused: boolean): Promise<void> {
     const { workspaceId } = this.scopes.check(scope);
     await this.pause.set(workspaceId, paused);
+    await this.jobs.hold(workspaceId, paused);
     this.events.emit(scope, 'everything.paused', { paused });
   }
 

@@ -174,7 +174,7 @@ export async function exampleRuntime(core: Core): Promise<Runtime> {
         open: [],
         waiting: {},
       };
-      if (!['queued', 'running'].includes(saved.status)) return;
+      if (!['queued', 'running', 'failed'].includes(saved.status)) return;
       await jobs.put(scope, saved);
       await core.events.emit(scope, 'job.started', { jobId: job.id, agentId: job.agentId });
       work(scope, saved);

@@ -1,4 +1,4 @@
-import type { Activity, Chat, FileInfo, Id, Message, Time } from '@netrobot/contracts';
+import type { Activity, Chat, FileInfo, Id, Job, Message, Time } from '@netrobot/contracts';
 import type { Generated } from 'kysely';
 
 /**
@@ -58,6 +58,19 @@ export interface Tables {
     words: string;
     files: string | null;
     jobId: Id | null;
+    at: Time;
+  };
+  /** What agents have been asked to do, so that it is carried on after a restart. */
+  jobs: {
+    workspaceId: Id;
+    id: Id;
+    agentId: Id;
+    chatId: Id;
+    messageId: Id;
+    fromType: Job['from']['type'];
+    fromId: Id;
+    /** "paused" is one that "Pause everything" holds. */
+    state: 'open' | 'paused' | 'ended';
     at: Time;
   };
   /** Every action that went to the permission gate, so that none is done twice. */
