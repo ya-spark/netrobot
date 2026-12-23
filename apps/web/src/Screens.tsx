@@ -225,6 +225,7 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
       const value = typed[name];
       if (value === undefined || (field.writeOnly && value === '')) continue;
       if (value === '') delete values[name];
+      else if (field.type === 'boolean') values[name] = value === 'true';
       else values[name] = field.type === 'integer' ? Number(value) : value;
     }
     void act(async () => {
@@ -257,27 +258,42 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
         <p className="quiet">{words.noSettings}</p>
       ) : (
         <form onSubmit={save}>
-          {fields.map(([name, field]) => (
-            <label key={name}>
-              {field.title ?? name}
-              <input
-                type={field.writeOnly ? 'password' : field.type === 'integer' ? 'number' : 'text'}
-                autoComplete="off"
-                placeholder={
-                  field.writeOnly
-                    ? plugin.settings!.secrets[name]
-                      ? words.keySet
-                      : words.keyNotSet
-                    : String(field.default ?? '')
-                }
-                value={
-                  typed[name] ??
-                  (field.writeOnly ? '' : String(plugin.settings!.values[name] ?? ''))
-                }
-                onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
-              />
-            </label>
-          ))}
+          {fields.map(([name, field]) =>
+            field.type === 'boolean' ? (
+              <label key={name} className="check">
+                <input
+                  type="checkbox"
+                  checked={
+                    typed[name] === undefined
+                      ? Boolean(plugin.settings!.values[name] ?? field.default)
+                      : typed[name] === 'true'
+                  }
+                  onChange={(event) => setTyped({ ...typed, [name]: String(event.target.checked) })}
+                />
+                {field.title ?? name}
+              </label>
+            ) : (
+              <label key={name}>
+                {field.title ?? name}
+                <input
+                  type={field.writeOnly ? 'password' : field.type === 'integer' ? 'number' : 'text'}
+                  autoComplete="off"
+                  placeholder={
+                    field.writeOnly
+                      ? plugin.settings!.secrets[name]
+                        ? words.keySet
+                        : words.keyNotSet
+                      : String(field.default ?? '')
+                  }
+                  value={
+                    typed[name] ??
+                    (field.writeOnly ? '' : String(plugin.settings!.values[name] ?? ''))
+                  }
+                  onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
+                />
+              </label>
+            ),
+          )}
           <button type="submit">{words.save}</button>
           {done && <span role="status">{words.saved}</span>}
           <Problem text={problem} />

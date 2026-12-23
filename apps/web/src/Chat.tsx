@@ -1,28 +1,26 @@
 import type {
   Agent,
   Chat as ChatInfo,
+  ChatFile,
   ChatView,
   JobEvent,
   Page,
   ProviderModels,
   SentMessage,
 } from '@netrobot/contracts';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
 import { Questions, type QuestionsProps } from './Approvals.js';
 import { Avatar } from './Avatar.js';
 import { Answer, Offer, TipCard } from './FirstChat.js';
+import { Copy } from './Copy.js';
+import { Drop } from './Drop.js';
 import { Icon } from './Icon.js';
+import { begin, follow, type Live, writtenBy } from './live.js';
+import { AgentPane, canShow, FilePane } from './Pane.js';
 import { Reply } from './Reply.js';
+import { Trail } from './Trail.js';
 import { words } from './words.js';
-
-interface Live {
-  jobId: string;
-  text: string;
-  steps: string[];
-  problem?: string;
-  status?: string;
-}
 
 interface Props {
   agent: Agent;
@@ -38,51 +36,66 @@ interface Props {
   reloadState(): Promise<void>;
 }
 
-/** The agent's earlier chats, in a list that opens over the page and moves nothing. */
+/** The agent's earlier chats. */
 function PastChats(props: { agentId: string; chatId: string | undefined; chats: ChatInfo[] }) {
-  const box = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const close = (event: Event) => {
-      const list = box.current;
-      if (!list?.open) return;
-      if (event instanceof KeyboardEvent) {
-        if (event.key !== 'Escape') return;
-        list.querySelector('summary')?.focus();
-      } else if (list.contains(event.target as Node)) return;
-      list.open = false;
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, []);
   return (
-    <details className="past" ref={box}>
-      <summary className="button">
-        <Icon name="history" /> {words.pastChats}
-      </summary>
-      <div className="list">
-        {props.chats.length === 0 && <p className="quiet">{words.noChats}</p>}
-        {props.chats.map(({ id, title, updatedAt }) => (
-          <a
-            key={id}
-            href={`#/chat/${props.agentId}/${id}`}
-            aria-current={id === props.chatId ? 'page' : undefined}
-            onClick={() => box.current?.removeAttribute('open')}
-          >
-            <span className="name">{title}</span>
-            <time className="quiet" dateTime={updatedAt}>
-              {new Date(updatedAt).toLocaleDateString(undefined, {
-                day: 'numeric',
-                month: 'short',
-              })}
-            </time>
-          </a>
-        ))}
-      </div>
-    </details>
+    <Drop icon="history" label={words.pastChats}>
+      {props.chats.length === 0 && <p className="quiet">{words.noChats}</p>}
+      {props.chats.map(({ id, title, updatedAt }) => (
+        <a
+          key={id}
+          href={`#/chat/${props.agentId}/${id}`}
+          aria-current={id === props.chatId ? 'page' : undefined}
+        >
+          <span className="name">{title}</span>
+          <time className="quiet" dateTime={updatedAt}>
+            {new Date(updatedAt).toLocaleDateString(undefined, {
+              day: 'numeric',
+              month: 'short',
+            })}
+          </time>
+        </a>
+      ))}
+    </Drop>
+  );
+}
+
+/** The files an answer came with. Each opens beside the chat. */
+function FileCards({ files, open }: { files: ChatFile[]; open(id: string): void }) {
+  return files.map((file) => (
+    <button
+      key={file.id}
+      type="button"
+      className="file-card"
+      aria-label={words.openFile(file.name)}
+      onClick={() => open(file.id)}
+    >
+      <Icon name="document" />
+      <span>
+        <b>{file.name}</b>
+        {file.version! > 1 && <span className="quiet">{words.versionNumber(file.version!)}</span>}
+      </span>
+    </button>
+  ));
+}
+
+/** Something the person attached. What the pane cannot show is downloaded. */
+function Attached(props: { id: string; files: ChatFile[]; open(id: string): void }) {
+  const { id, files, open } = props;
+  const file = files.find((one) => one.id === id);
+  const inside = (
+    <>
+      <Icon name="attach" /> {file?.name ?? words.attached}
+    </>
+  );
+  return file && canShow(file) ? (
+    <button type="button" className="file" onClick={() => open(id)}>
+      {inside}
+    </button>
+  ) : (
+    <a className="file" href={`/api/files/${id}`}>
+      {inside}
+    </a>
   );
 }
 
@@ -95,7 +108,12 @@ export function Chat(props: Props) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [problem, setProblem] = useState<string>();
-  const end = useRef<HTMLDivElement>(null);
+  const [pane, setPane] = useState<'agent' | { fileId: string }>();
+  const closePane = useCallback(() => setPane(undefined), []);
+  const openFile = (fileId: string) => setPane({ fileId });
+  const list = useRef<HTMLDivElement>(null);
+  /** Whether the newest is in sight. Someone who reads further up stays there. */
+  const atEnd = useRef(true);
 
   // Follow the job this chat is busy with.
   const job = chat.value?.jobs[0];
@@ -107,24 +125,32 @@ export function Chat(props: Props) {
       setLive(undefined);
       return;
     }
-    let now: Live = { jobId, text: '', steps: [] };
-    setLive(now);
+    let now = begin(jobId, Date.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      timer = undefined;
+      setLive(now);
+    };
+    setLive((before) => (before?.jobId === jobId ? before : now));
+    // The browser connects again by itself, and then hears everything up to now.
     const events = new EventSource(`/api/jobs/${jobId}/events`);
     events.onmessage = ({ data }) => {
       const event = JSON.parse(data as string) as JobEvent;
-      if (event.type === 'text') now = { ...now, text: now.text + event.text };
-      else if (event.type === 'tool') {
-        now = { ...now, steps: [...now.steps, words.used(event.action)] };
-      } else if (event.type === 'error') now = { ...now, problem: event.message };
-      else if (event.type === 'ended') {
-        now = { ...now, status: event.status };
+      now = follow(now, event, Date.now());
+      if (event.type === 'file' && matchMedia('(min-width: 64rem)').matches) {
+        setPane({ fileId: event.file.id });
+      }
+      if (event.type === 'ended') {
         events.close();
         void reload();
       }
-      setLive(now);
+      // Words can come faster than they are worth drawing.
+      timer ??= setTimeout(show, 40);
     };
-    events.onerror = () => events.close();
-    return () => events.close();
+    return () => {
+      clearTimeout(timer);
+      events.close();
+    };
     // A new status means the job moved on, and there is more to follow.
   }, [jobId, status, reload]);
 
@@ -139,8 +165,7 @@ export function Chat(props: Props) {
     return () => clearInterval(timer);
   }, [jobId, status, reload]);
   useEffect(() => {
-    // A browser may give something back here, which React must not take for a clean-up.
-    end.current?.scrollIntoView();
+    if (list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
   }, [chat.value, live, asked]);
 
   async function act(work: () => Promise<unknown>) {
@@ -156,6 +181,7 @@ export function Chat(props: Props) {
   async function send(event?: FormEvent) {
     event?.preventDefault();
     if (!text.trim()) return;
+    atEnd.current = true;
     await act(async () => {
       const sent = await call<SentMessage>(`/api/agents/${agent.id}/messages`, 'POST', {
         text,
@@ -188,8 +214,31 @@ export function Chat(props: Props) {
       await call(`/api/agents/${agent.id}`, 'PATCH', {
         model: { pluginId, model: model.join('/') },
       });
-      location.reload();
+      await reloadState();
     });
+
+  const answerAgain = (id: string) =>
+    act(async () => {
+      atEnd.current = true;
+      await call(`/api/jobs/${id}/again`, 'POST', {});
+    });
+
+  const known = chat.value?.files ?? [];
+  const chatFiles = [
+    ...known,
+    ...(live?.files ?? []).filter(({ id }) => !known.some((file) => file.id === id)),
+  ];
+  const all = chat.value?.messages ?? [];
+  // While the same message is answered again, the answer it had is out of sight.
+  const asks = all.findIndex(({ id }) => id === job?.job.messageId);
+  const messages = all.filter(
+    ({ from, jobId: by }, at) => !(asks >= 0 && at > asks && from === 'agent' && by !== jobId),
+  );
+  const last = messages.at(-1);
+  // Its answer can be among the messages just before the job is known to have ended.
+  const written = messages.some(({ from, jobId: by }) => from === 'agent' && by === jobId);
+  const shown =
+    live && live.jobId === jobId && !(written && status !== 'failed') ? live : undefined;
 
   const listed = models.value?.some(
     ({ pluginId, models }) =>
@@ -198,201 +247,239 @@ export function Chat(props: Props) {
 
   return (
     <section className="chat">
-      <header>
-        <Avatar agent={agent} speaking={speaking} />
-        <div className="who">
-          <h1>{agent.name}</h1>
-          {agent.role && <p className="quiet">{agent.role}</p>}
-        </div>
-        <select
-          className="model"
-          aria-label={words.model}
-          title={words.model}
-          value={agent.model ? `${agent.model.pluginId}/${agent.model.model}` : ''}
-          onChange={(event) => void choose(event.target.value)}
-        >
-          <option value="" disabled>
-            {words.chooseModel}
-          </option>
-          {/* Its provider may be out of reach just now, and the choice still stands. */}
-          {agent.model && !listed && (
-            <option value={`${agent.model.pluginId}/${agent.model.model}`}>
-              {agent.model.model}
-            </option>
-          )}
-          {models.value?.map((provider) => (
-            <optgroup key={provider.pluginId} label={provider.name}>
-              {provider.models.map((model) => (
-                <option key={model.id} value={`${provider.pluginId}/${model.id}`}>
-                  {model.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        <PastChats agentId={agent.id} chatId={chatId} chats={chats.value?.items ?? []} />
-        <a
-          className="button plain"
-          href={`#/agent/${agent.id}`}
-          aria-label={words.editAgent}
-          title={words.editAgent}
-        >
-          <Icon name="edit" />
-        </a>
-        {chatId && (
+      <div className="talk">
+        <header>
+          <Avatar agent={agent} speaking={speaking} />
+          <div className="who">
+            <h1>{agent.name}</h1>
+            {agent.role && <p className="quiet">{agent.role}</p>}
+          </div>
           <button
             type="button"
             className="plain"
-            aria-label={words.deleteChat}
-            title={words.deleteChat}
-            onClick={() => {
-              if (!confirm(words.confirmDeleteChat)) return;
-              void call(`/api/chats/${chatId}`, 'DELETE').then(() => {
-                location.hash = `#/chat/${agent.id}`;
-                void chats.reload();
-              });
-            }}
+            aria-label={words.agentSettings}
+            title={words.agentSettings}
+            aria-expanded={pane === 'agent'}
+            onClick={() => setPane(pane === 'agent' ? undefined : 'agent')}
           >
-            <Icon name="trash" />
+            <Icon name="settings" />
           </button>
-        )}
-      </header>
-
-      <div className="messages" aria-live="polite">
-        {!agent.model && <p className="notice">{words.noModel(agent.name)}</p>}
-        {!chatId && agent.model && (
-          <div className="hello">
-            <Avatar agent={agent} />
-            <p>{words.hello(agent.name)}</p>
-          </div>
-        )}
-        {chat.value?.messages.map((message) => (
-          <article key={message.id} className={message.from}>
-            {message.from === 'agent' && <Avatar agent={agent} />}
-            <div>
-              <h2>{message.from === 'user' ? words.you : agent.name}</h2>
-              {message.from === 'user' ? <p>{message.text}</p> : <Reply text={message.text} />}
-              {message.files?.map((id) => (
-                <a key={id} className="file" href={`/api/files/${id}`}>
-                  <Icon name="attach" /> {words.attached}
-                </a>
-              ))}
-            </div>
-          </article>
-        ))}
-        {live && (
-          <article className="agent">
-            <Avatar agent={agent} speaking={speaking} />
-            <div>
-              <h2>{agent.name}</h2>
-              {live.steps.map((step, i) => (
-                <p key={i} className="step">
-                  {step}
-                </p>
-              ))}
-              {live.text && <Reply text={live.text} />}
-              {running && !live.text && status === 'running' && (
-                <p className="quiet working">{words.thinking}</p>
-              )}
-              {status === 'queued' && <p className="quiet working">{words.queued}</p>}
-              {status === 'waiting' && (
-                <p className="quiet">
-                  {asked > 0 ? words.waitingHere : <a href="#/approvals">{words.waiting}</a>}
-                </p>
-              )}
-              {status === 'failed' && (
-                <p className="notice" role="alert">
-                  {live.problem ?? words.failed}{' '}
-                  <button type="button" onClick={() => void jobAction('retry')}>
-                    {words.retry}
-                  </button>
-                </p>
-              )}
-              {status === 'paused' && (
-                <button type="button" onClick={() => void jobAction('resume')}>
-                  {words.carryOn}
-                </button>
-              )}
-              {status !== 'failed' && (
-                <button type="button" onClick={() => void jobAction('stop')}>
-                  {words.stop}
-                </button>
-              )}
-            </div>
-          </article>
-        )}
-        <Questions {...questions} />
-        <div ref={end} />
-      </div>
-
-      {(problem ?? chat.problem) && (
-        <p className="notice" role="alert">
-          {problem ?? chat.problem}
-        </p>
-      )}
-      {main && intro && !chatId && <Offer done={reloadState} />}
-      {main && !intro && !live && <TipCard name={agent.name} />}
-      {asking && <Answer key={asking.step} intro={asking} done={answered} />}
-      <form hidden={asking !== undefined} onSubmit={(event) => void send(event)}>
-        {files.length > 0 && (
-          <div className="files">
-            {files.map((file) => (
-              <button
-                key={file.id}
-                type="button"
-                className="file"
-                aria-label={words.remove(file.name)}
-                onClick={() => setFiles(files.filter(({ id }) => id !== file.id))}
-              >
-                {file.name} <Icon name="close" />
-              </button>
+          <span className="gap" />
+          <select
+            className="model"
+            aria-label={words.model}
+            title={words.model}
+            value={agent.model ? `${agent.model.pluginId}/${agent.model.model}` : ''}
+            onChange={(event) => void choose(event.target.value)}
+          >
+            <option value="" disabled>
+              {words.chooseModel}
+            </option>
+            {/* Its provider may be out of reach just now, and the choice still stands. */}
+            {agent.model && !listed && (
+              <option value={`${agent.model.pluginId}/${agent.model.model}`}>
+                {agent.model.model}
+              </option>
+            )}
+            {models.value?.map((provider) => (
+              <optgroup key={provider.pluginId} label={provider.name}>
+                {provider.models.map((model) => (
+                  <option key={model.id} value={`${provider.pluginId}/${model.id}`}>
+                    {model.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
-          </div>
-        )}
-        <textarea
-          aria-label={words.typeHere(agent.name)}
-          placeholder={words.typeHere(agent.name)}
-          rows={1}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void send();
-            }
+          </select>
+          <PastChats agentId={agent.id} chatId={chatId} chats={chats.value?.items ?? []} />
+          {chatId && (
+            <button
+              type="button"
+              className="plain"
+              aria-label={words.deleteChat}
+              title={words.deleteChat}
+              onClick={() => {
+                if (!confirm(words.confirmDeleteChat)) return;
+                void call(`/api/chats/${chatId}`, 'DELETE').then(() => {
+                  location.hash = `#/chat/${agent.id}`;
+                  void chats.reload();
+                });
+              }}
+            >
+              <Icon name="trash" />
+            </button>
+          )}
+        </header>
+
+        <div
+          className="messages"
+          aria-live="polite"
+          ref={list}
+          onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+            atEnd.current = scrollHeight - scrollTop - clientHeight < 80;
           }}
-        />
-        <label className="attach" title={words.attach}>
-          <Icon name="attach" />
-          <input
-            type="file"
-            aria-label={words.attach}
-            multiple
-            onChange={(event) => {
-              const chosen = [...(event.target.files ?? [])];
-              event.target.value = '';
-              void act(async () => {
-                const added = await Promise.all(chosen.map(upload));
-                setFiles((before) => [...before, ...added]);
-              });
+        >
+          {!agent.model && <p className="notice">{words.noModel(agent.name)}</p>}
+          {!chatId && agent.model && (
+            <div className="hello">
+              <Avatar agent={agent} />
+              <p>{words.hello(agent.name)}</p>
+            </div>
+          )}
+          {messages.map((message) => {
+            const { id, from, jobId: by } = message;
+            const trail = from === 'agent' && by && chat.value?.trails[by];
+            return (
+              <article key={id} className={from}>
+                {from === 'agent' && <Avatar agent={agent} />}
+                <div>
+                  <h2>{from === 'user' ? words.you : agent.name}</h2>
+                  {trail && <Trail trail={trail} />}
+                  {from === 'user' ? <p>{message.text}</p> : <Reply text={message.text} />}
+                  {message.files?.map((file) => (
+                    <Attached key={file} id={file} files={chatFiles} open={openFile} />
+                  ))}
+                  {from === 'agent' && (
+                    <FileCards files={writtenBy(chatFiles, by)} open={openFile} />
+                  )}
+                  <div className="under">
+                    <Copy text={() => message.text} />
+                    {from === 'agent' && by && message === last && !job && !asking && (
+                      <button
+                        type="button"
+                        className="plain small"
+                        aria-label={words.retry}
+                        title={words.retry}
+                        onClick={() => void answerAgain(by)}
+                      >
+                        <Icon name="again" />
+                      </button>
+                    )}
+                    <time dateTime={message.at} title={new Date(message.at).toLocaleString()}>
+                      {new Date(message.at).toLocaleTimeString(undefined, {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {shown && (
+            <article className="agent">
+              <Avatar agent={agent} speaking={speaking} />
+              <div>
+                <h2>{agent.name}</h2>
+                <Trail
+                  trail={shown.trail}
+                  since={running && !shown.text && status === 'running' ? shown.since : undefined}
+                />
+                {shown.text && <Reply text={shown.text} />}
+                <FileCards files={writtenBy(chatFiles, jobId)} open={openFile} />
+                {status === 'queued' && <p className="quiet working">{words.queued}</p>}
+                {status === 'waiting' && (
+                  <p className="quiet">
+                    {asked > 0 ? words.waitingHere : <a href="#/approvals">{words.waiting}</a>}
+                  </p>
+                )}
+                {status === 'failed' && (
+                  <p className="notice" role="alert">
+                    {shown.problem ?? words.failed}{' '}
+                    <button type="button" onClick={() => void jobAction('retry')}>
+                      {words.retry}
+                    </button>
+                  </p>
+                )}
+                {status === 'paused' && (
+                  <button type="button" onClick={() => void jobAction('resume')}>
+                    {words.carryOn}
+                  </button>
+                )}
+                {status !== 'failed' && (
+                  <button type="button" onClick={() => void jobAction('stop')}>
+                    {words.stop}
+                  </button>
+                )}
+              </div>
+            </article>
+          )}
+          <Questions {...questions} />
+        </div>
+
+        {(problem ?? chat.problem) && (
+          <p className="notice" role="alert">
+            {problem ?? chat.problem}
+          </p>
+        )}
+        {main && intro && !chatId && <Offer done={reloadState} />}
+        {main && !intro && !live && <TipCard name={agent.name} />}
+        {asking && <Answer key={asking.step} intro={asking} done={answered} />}
+        <form hidden={asking !== undefined} onSubmit={(event) => void send(event)}>
+          {files.length > 0 && (
+            <div className="files">
+              {files.map((file) => (
+                <button
+                  key={file.id}
+                  type="button"
+                  className="file"
+                  aria-label={words.remove(file.name)}
+                  onClick={() => setFiles(files.filter(({ id }) => id !== file.id))}
+                >
+                  {file.name} <Icon name="close" />
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea
+            aria-label={words.typeHere(agent.name)}
+            placeholder={words.typeHere(agent.name)}
+            rows={1}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void send();
+              }
             }}
           />
-        </label>
-        {running && (
-          <button type="button" disabled={!text.trim()} onClick={() => void redirect()}>
-            {words.redirect}
+          <label className="attach" title={words.attach}>
+            <Icon name="attach" />
+            <input
+              type="file"
+              aria-label={words.attach}
+              multiple
+              onChange={(event) => {
+                const chosen = [...(event.target.files ?? [])];
+                event.target.value = '';
+                void act(async () => {
+                  const added = await Promise.all(chosen.map(upload));
+                  setFiles((before) => [...before, ...added]);
+                });
+              }}
+            />
+          </label>
+          {running && (
+            <button type="button" disabled={!text.trim()} onClick={() => void redirect()}>
+              {words.redirect}
+            </button>
+          )}
+          <button
+            type="submit"
+            className="send"
+            aria-label={words.send}
+            title={words.send}
+            disabled={!text.trim() || !agent.model}
+          >
+            <Icon name="send" />
           </button>
-        )}
-        <button
-          type="submit"
-          className="send"
-          aria-label={words.send}
-          title={words.send}
-          disabled={!text.trim() || !agent.model}
-        >
-          <Icon name="send" />
-        </button>
-      </form>
+        </form>
+      </div>
+      {pane === 'agent' && <AgentPane agent={agent} reload={reloadState} close={closePane} />}
+      {typeof pane === 'object' && (
+        <FilePane files={chatFiles} id={pane.fileId} close={closePane} />
+      )}
     </section>
   );
 }

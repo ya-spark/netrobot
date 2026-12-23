@@ -1,0 +1,60 @@
+import { type ReactNode, useEffect, useRef } from 'react';
+import { Icon } from './Icon.js';
+
+interface Props {
+  icon: Parameters<typeof Icon>[0]['name'];
+  label: string;
+  /** Shows only the icon. */
+  compact?: boolean;
+  onOpen?(): void;
+  children: ReactNode;
+}
+
+/** A button with a list that opens over the page and moves nothing. A press on a link closes it. */
+export function Drop({ icon, label, compact = false, onOpen, children }: Props) {
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: Event) => {
+      const list = box.current;
+      if (!list?.open) return;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+        // Only the list closes, and not the pane that it is in.
+        event.preventDefault();
+        list.querySelector('summary')?.focus();
+      } else if (list.contains(event.target as Node)) return;
+      list.open = false;
+    };
+    // Before the page's own listeners.
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('keydown', close, true);
+    };
+  }, []);
+  return (
+    <details
+      className="past"
+      ref={box}
+      onToggle={(event) => {
+        if (event.currentTarget.open) onOpen?.();
+      }}
+    >
+      <summary
+        className={compact ? 'button plain' : 'button'}
+        {...(compact && { 'aria-label': label, title: label })}
+      >
+        <Icon name={icon} /> {!compact && label}
+      </summary>
+      <div
+        className="list"
+        onClick={(event) => {
+          if ((event.target as Element).closest('a')) box.current?.removeAttribute('open');
+        }}
+      >
+        {children}
+      </div>
+    </details>
+  );
+}

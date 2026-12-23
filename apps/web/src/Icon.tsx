@@ -25,6 +25,15 @@ const paths = {
   sidebar: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9.5 4v16',
   compose:
     'M12 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6M10 14l.6-2.8L18 3.8l2.2 2.2-7.4 7.4Z',
+  copy: 'M9 9h10v11H9ZM15 9V4H5v11h4',
+  tick: 'M5 12.5 10 17.5 19 7',
+  dots: 'M6 12h.01M12 12h.01M18 12h.01',
+  down: 'M6 9.5l6 6 6-6',
+  up: 'M6 14.5l6-6 6 6',
+  again: 'M20 5v5h-5M19.3 10A8 8 0 1 0 20 13.5',
+  download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
+  document: 'M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6',
+  source: 'M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5',
   menu: 'M4 7h16M4 12h16M4 17h16',
 };
 

@@ -1,3 +1,6 @@
+const duration = (seconds: number) =>
+  seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+
 /** Everything the web app says, in one place, so that it can be translated later. */
 export const words = {
   name: 'NetroBot',
@@ -30,8 +33,29 @@ export const words = {
   attach: 'Attach a file',
   remove: (name: string) => `Remove ${name}`,
   attached: 'Attached file',
+  copy: 'Copy',
+  copied: 'Copied',
   you: 'You',
-  thinking: 'Working…',
+  thinking: (seconds: number) => `Thinking… ${duration(seconds)}`,
+  thought: (seconds: number) => `Thought for ${duration(Math.max(1, seconds))}`,
+  stepCount: (count: number) => (count === 1 ? '1 step' : `${count} steps`),
+  /** What a tool is doing, and what it did. */
+  steps: {
+    search_web: ['Searching the web', 'Searched the web'],
+    read_page: ['Reading a web page', 'Read a web page'],
+    write_file: ['Writing a file', 'Wrote a file'],
+    read_file: ['Reading a file', 'Read a file'],
+    save_memory: ['Remembering this', 'Remembered this'],
+    forget_memory: ['Forgetting this', 'Forgot this'],
+    search_documents: ['Searching the libraries', 'Searched the libraries'],
+    list_documents: ['Looking through the libraries', 'Looked through the libraries'],
+    read_document: ['Reading a document', 'Read a document'],
+    save_document: ['Saving a document', 'Saved a document'],
+    change_document: ['Changing a document', 'Changed a document'],
+    ask_agent: ['Asking another agent', 'Asked another agent'],
+  } as Record<string, [doing: string, done: string]>,
+  using: (tool: string) => `Using ${tool}`,
+  didNotWork: 'did not work',
   queued: 'Waiting for its turn…',
   waiting: 'Waiting for your answer on the Approvals screen.',
   waitingHere: 'Waiting for your answer.',
@@ -45,6 +69,22 @@ export const words = {
   pastChats: 'Past chats',
   noChats: 'No chats yet.',
   editAgent: 'Edit agent',
+  agentSettings: 'What it is connected to',
+  connectedTo: (name: string) => `What ${name} is connected to`,
+  manage: 'Manage',
+  gatewaysAbout: 'The tools it can use.',
+  librariesAbout: 'The documents it can search and read.',
+  skillsAbout: 'Written instructions for certain jobs.',
+  noSkills: 'No skills yet.',
+
+  openFile: (name: string) => `Open ${name}`,
+  version: 'Version',
+  versionNumber: (version: number) => `Version ${version}`,
+  showSource: 'Show the plain text',
+  downloadFile: 'Download',
+  saveToLibrary: 'Save to a library',
+  savedTo: (name: string) => `Saved to ${name}.`,
+  moreRows: (count: number) => `The file has ${count} rows. Download it to see them all.`,
   deleteChat: 'Delete chat',
   confirmDeleteChat: 'Delete this chat? This cannot be undone.',
 
