@@ -1,0 +1,20 @@
+{
+  "id": "example-tools",
+  "type": "tools",
+  "name": "Example tools",
+  "description": "Only for tests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "command": "node",
+      "args": ["server.mjs"]
+    }
+  },
+  "permissions": {},
+  "dataVersion": 1
+}

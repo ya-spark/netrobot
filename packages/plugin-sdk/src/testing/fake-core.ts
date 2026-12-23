@@ -202,15 +202,16 @@ export function fakeCore(options: FakeCoreOptions = {}): FakeCore {
       return done.get(key) as never;
     },
 
-    get manage(): never {
-      throw new PluginFailure('not_allowed', 'This plugin may not change NetroBot.');
-    },
+    manage: { plugins: notManager, activity: notManager, change: notManager },
     log(level, message) {
       core.logs.push({ level, message });
     },
   };
   return core;
 }
+
+const notManager = () =>
+  Promise.reject(new PluginFailure('not_allowed', 'This plugin may not change NetroBot.'));
 
 function describeScope({ workspaceId, userId, agentId, jobId }: Omit<Scope, 'token'>): string {
   return JSON.stringify([workspaceId, userId ?? null, agentId ?? null, jobId ?? null]);

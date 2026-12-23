@@ -1,0 +1,17 @@
+{
+  "id": "example-gateways",
+  "type": "gateways",
+  "name": "Example gateways",
+  "description": "Only for tests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./index.js",
+  "permissions": {
+    "use": ["agents", "tools"]
+  },
+  "dataVersion": 1
+}

@@ -1,0 +1,17 @@
+{
+  "id": "circle-memory",
+  "type": "memory",
+  "name": "Circle memory",
+  "description": "Only for tests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./index.js",
+  "permissions": {
+    "use": ["agents"]
+  },
+  "dataVersion": 1
+}

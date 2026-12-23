@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/contracts" },
     { "path": "packages/plugin-sdk" },
+    { "path": "packages/core" },
     { "path": "apps/server" },
     { "path": "apps/cli" }
   ]
