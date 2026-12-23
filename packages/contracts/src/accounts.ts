@@ -15,9 +15,17 @@ export interface Workspace {
 
 export interface Accounts extends Base, Movable<{ kind: 'user' | 'workspace'; value: Json }> {
   /** What the sign-in page asks for, as a JSON Schema. */
-  signInForm(): Promise<Json>;
-  /** The core turns a successful sign-in into a session. Gives seconds to wait, if any. */
-  signIn(details: Json): Promise<{ user: User } | { refused: string; retryAfter?: number }>;
+  signInForm(scope: Scope): Promise<Json>;
+  /**
+   * The core turns a successful sign-in into a session. Gives seconds to wait, if any. With
+   * `mustChange`, nothing but a new password is allowed.
+   */
+  signIn(
+    scope: Scope,
+    details: Json,
+  ): Promise<{ user: User; mustChange?: boolean } | { refused: string; retryAfter?: number }>;
+  /** Refuses a password that is too weak. The core has checked who is asking. */
+  setPassword(scope: Scope, userId: Id, password: string): Promise<void>;
   user(id: Id): Promise<User | undefined>;
   workspaces(userId: Id): Promise<Workspace[]>;
   can(

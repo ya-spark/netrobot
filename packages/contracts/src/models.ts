@@ -18,6 +18,8 @@ export interface ModelInfo {
   contextTokens: number;
   /** Missing if it is not known. */
   price?: Price;
+  /** The one to start with, if the user has not chosen. */
+  suggested?: boolean;
 }
 
 export interface ModelToolCall {

@@ -27,7 +27,8 @@
         "minimum": 2048,
         "default": 32768
       }
-    }
+    },
+    "help": "Free, and nothing leaves your computer. Install Ollama from ollama.com, then run \"ollama pull qwen3.5:4b\". It needs about 8 GB of memory and a 4 GB download. With 16 GB, \"ollama pull qwen3.5:9b\" answers better."
   },
   "dataVersion": 1
 }

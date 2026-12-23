@@ -19,7 +19,8 @@
       "apiKey": {
         "type": "string",
         "title": "API key",
-        "writeOnly": true
+        "writeOnly": true,
+        "help": "https://aistudio.google.com/apikey"
       }
     },
     "required": ["apiKey"]

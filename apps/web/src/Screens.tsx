@@ -207,6 +207,7 @@ interface Field {
   title?: string;
   writeOnly?: boolean;
   default?: unknown;
+  help?: string;
 }
 
 function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<void> }) {
@@ -240,6 +241,9 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
         <small>{words.state[plugin.state as keyof typeof words.state] ?? plugin.state}</small>
       </h2>
       <p>{plugin.description}</p>
+      {(plugin.settings?.schema as { help?: string } | undefined)?.help && (
+        <p className="quiet">{(plugin.settings!.schema as { help: string }).help}</p>
+      )}
       <Problem text={plugin.problem} />
       {fields.length === 0 ? (
         <p className="quiet">{words.noSettings}</p>

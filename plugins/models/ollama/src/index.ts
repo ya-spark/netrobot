@@ -57,6 +57,7 @@ export function ollama(request: typeof fetch = (...args) => fetch(...args)) {
               id: name,
               name,
               local: true,
+              ...(/^qwen3\.5:(4b|9b)$/.test(name) && { suggested: true }),
               tools: shown.capabilities?.includes('tools') ?? false,
               contextTokens: reads(shown, contextTokens),
             });

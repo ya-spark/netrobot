@@ -37,6 +37,7 @@ import { Jobs } from './services/jobs.js';
 import { Pause } from './services/pause.js';
 import { Scopes } from './services/scopes.js';
 import { Settings } from './services/settings.js';
+import { type Session, Sessions } from './services/sessions.js';
 import { PluginStore } from './services/store.js';
 import type { Limits } from './supervisor.js';
 
@@ -67,6 +68,7 @@ export class NetroBot {
   readonly replacer: Replacer;
   readonly recovery: Recovery;
   private readonly tidying: NodeJS.Timeout;
+  private readonly sessions: Sessions;
 
   private constructor(
     private readonly options: NetroBotOptions,
@@ -91,6 +93,7 @@ export class NetroBot {
       safety: () => this.plugins.use('safety'),
     });
     this.costs = new Costs(db, scopes);
+    this.sessions = new Sessions(db);
     this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
     this.jobs = new Jobs({
       db,
@@ -149,6 +152,33 @@ export class NetroBot {
     }
   }
 
+  /**
+   * For the command line, to set a forgotten password. Only the sign-in plugin is started, so
+   * it is safe while NetroBot runs. Everyone is signed out, and nothing else changes.
+   */
+  static async resetPassword(options: NetroBotOptions, password: string): Promise<void> {
+    const { folder } = options;
+    await prepareFolder(folder);
+    const db = await openDatabase(folder.database);
+    try {
+      const secrets = await Secrets.open(db, folder.key);
+      const clean = (text: string) => secrets.redactor.clean(text);
+      const log = openLog({ folder: folder.logs, clean });
+      const activity = new ActivityLog(db, clean);
+      const netrobot = new NetroBot(options, db, secrets, await Pause.open(db), activity, log);
+      clearInterval(netrobot.tidying);
+      try {
+        const chosen = await netrobot.replacer.chosen();
+        await netrobot.plugins.start(chosen.filter(({ manifest }) => manifest.type === 'accounts'));
+        await netrobot.changePassword(netrobot.ownerScope(), password, 'password.reset');
+      } finally {
+        await netrobot.plugins.stop();
+      }
+    } finally {
+      await db.destroy();
+    }
+  }
+
   async stop(): Promise<void> {
     clearInterval(this.tidying);
     await this.replacer.stop();
@@ -167,6 +197,87 @@ export class NetroBot {
         reason: (error as Error).message,
       });
     }
+  }
+
+  private ownerScope(): Scope {
+    return this.scopes.make({ workspaceId: 'home', userId: 'owner' });
+  }
+
+  private accounts() {
+    return this.plugins.use('accounts');
+  }
+
+  /** What the sign-in page says above the password. */
+  async signInHint(): Promise<string | undefined> {
+    const scope = this.scopes.make({ workspaceId: 'home' });
+    const form = await (await this.accounts()).signInForm(scope);
+    return (form as { description?: string }).description;
+  }
+
+  async signIn(
+    details: Json,
+  ): Promise<{ token: string } | { refused: string; retryAfter?: number }> {
+    const scope = this.scopes.make({ workspaceId: 'home' });
+    const result = await (await this.accounts()).signIn(scope, details);
+    if ('refused' in result) return result;
+    return { token: await this.sessions.create(result.user.id, result.mustChange === true) };
+  }
+
+  session(token: string): Promise<Session | undefined> {
+    return this.sessions.find(token);
+  }
+
+  signOut(token: string): Promise<void> {
+    return this.sessions.end(token);
+  }
+
+  /** For the person. Every session ends, so they sign in again with the new one. */
+  async changePassword(scope: Scope, password: string, action = 'password.changed') {
+    const { userId } = this.scopes.check(scope);
+    if (userId === undefined) {
+      throw new PluginFailure('not_allowed', 'A person must change the password.');
+    }
+    await (await this.accounts()).setPassword(scope, userId, password);
+    await this.sessions.endAll(userId);
+    await this.activity.add(scope, {
+      by: { type: 'user', id: userId },
+      action,
+      summary: action === 'password.reset' ? 'Reset the password' : 'Changed the password',
+      result: 'done',
+      decidedBy: { userId },
+    });
+  }
+
+  /** Signs in the one who has just chosen a password. */
+  newSession(userId: Id): Promise<string> {
+    return this.sessions.create(userId, false);
+  }
+
+  async needsSetup(scope: Scope): Promise<boolean> {
+    const { workspaceId } = this.scopes.check(scope);
+    return (await getOption(this.db, workspaceId, 'setup')) === undefined;
+  }
+
+  /**
+   * Gives every agent that has no AI model one from the plugin the owner chose. Asking for the
+   * list of models also shows that the key works.
+   */
+  async finishSetup(scope: Scope, pluginId: string): Promise<string> {
+    const { workspaceId } = this.scopes.check(scope);
+    const models = await (await this.plugins.use('models', pluginId)).list(scope);
+    const chosen =
+      models.find(({ suggested }) => suggested) ?? models.find(({ tools }) => tools) ?? models[0];
+    if (!chosen) {
+      throw new PluginFailure('not_found', 'No model was found. Add one and try again.');
+    }
+    const agents = await this.plugins.use('agents');
+    for (const agent of await agents.list(scope)) {
+      if (!agent.model) {
+        await agents.update(scope, agent.id, { model: { pluginId, model: chosen.id } });
+      }
+    }
+    await setOption(this.db, workspaceId, 'setup', true);
+    return chosen.id;
   }
 
   status(): PluginStatus[] {

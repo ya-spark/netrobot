@@ -1,0 +1,15 @@
+{
+  "id": "local-accounts",
+  "type": "accounts",
+  "name": "Password sign-in",
+  "description": "One owner, with a password.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {},
+  "dataVersion": 1
+}

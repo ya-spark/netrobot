@@ -96,6 +96,29 @@ export const words = {
   plugin: 'Plugin',
   anyPlugin: 'Any plugin',
 
+  signIn: 'Sign in',
+  signOut: 'Sign out',
+  password: 'Password',
+  forgot:
+    'Forgot it? Run "npm start -- reset-password" on the computer that runs NetroBot. Nothing is lost.',
+  choosePassword: 'Choose your password',
+  passwordRule: 'Use at least 8 characters. Only you should know it.',
+  newPassword: 'New password',
+  again: 'The same again',
+  notTheSame: 'The two passwords are not the same.',
+  recoveryCode: 'Your recovery code',
+  keepCode:
+    'If NetroBot ever stops working, this code opens its recovery page. Keep it somewhere safe. It is not shown again.',
+  codeKept: 'I have saved it',
+  chooseAi: 'Choose an AI model',
+  whatIsKey:
+    'An AI key is like a password that lets NetroBot use a provider’s AI, billed to you. Make one on the provider’s page and paste it here. Or use a free model on your own computer.',
+  getKey: (name: string) => `Get your key from ${name}`,
+  free: 'NetroBot is free. You pay your AI provider on your own key, and models on this computer cost nothing.',
+  use: (name: string) => `Use ${name}`,
+  checking: 'Checking…',
+  capOptional: 'Monthly limit for AI costs in US dollars (optional)',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',

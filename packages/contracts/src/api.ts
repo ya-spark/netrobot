@@ -27,6 +27,8 @@ export interface AppState {
   version: string;
   paused: boolean;
   agents: Agent[];
+  /** True until the owner has chosen an AI model to start with. */
+  setup: boolean;
   /** The month's limit for AI costs, once 80% of it is spent. */
   nearCap?: { spent: number; cap: number };
 }
@@ -65,4 +67,12 @@ export type JobEvent = Step | { type: 'ended'; status: JobStatus };
 export interface SentMessage {
   jobId: Id;
   chatId: Id;
+}
+
+export interface SignInState {
+  signedIn: boolean;
+  /** A new password must be chosen before anything else. */
+  mustChange: boolean;
+  /** What to say above the sign-in form. */
+  hint?: string;
 }

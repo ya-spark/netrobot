@@ -291,3 +291,22 @@ td {
     z-index: 1;
   }
 }
+
+.welcome {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+  overflow-y: auto;
+}
+
+.code {
+  font:
+    1.3rem ui-monospace,
+    monospace;
+  user-select: all;
+}
+
+.welcome > label {
+  display: block;
+  margin-bottom: 1rem;
+}

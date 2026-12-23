@@ -3,10 +3,10 @@ import { all, assert, fails, type Kit, same, stream, within } from './kit.js';
 
 export function accountsKit(kit: Kit<'accounts'>, signIn: { good: Json; bad: Json }) {
   kit.with('lets the owner in, and nobody else', async ({ core, plugin }) => {
-    same(typeof (await plugin.signInForm()), 'object', 'signInForm()');
-    const bad = await plugin.signIn(signIn.bad);
+    same(typeof (await plugin.signInForm(core.scope())), 'object', 'signInForm()');
+    const bad = await plugin.signIn(core.scope(), signIn.bad);
     assert('refused' in bad && bad.refused !== '', 'Wrong details must be refused with a reason');
-    const good = await plugin.signIn(signIn.good);
+    const good = await plugin.signIn(core.scope(), signIn.good);
     assert('user' in good, 'The right details were refused');
     const { user } = good;
     same(await plugin.user(user.id), user, 'user()');
@@ -21,9 +21,9 @@ export function accountsKit(kit: Kit<'accounts'>, signIn: { good: Json; bad: Jso
     const stranger = core.scope({ workspaceId: workspace.id, userId: 'nobody' });
     same(await plugin.can(stranger, 'use', target), false, 'can() for a stranger');
   });
-  kit.with('slows down repeated wrong passwords', async ({ plugin }) => {
+  kit.with('slows down repeated wrong passwords', async ({ core, plugin }) => {
     for (let i = 0; i < 20; i++) {
-      const result = await plugin.signIn(signIn.bad);
+      const result = await plugin.signIn(core.scope(), signIn.bad);
       if ('retryAfter' in result && result.retryAfter! > 0) return;
     }
     throw new Error('20 wrong sign-ins in a row were not slowed down');
@@ -33,7 +33,10 @@ export function accountsKit(kit: Kit<'accounts'>, signIn: { good: Json; bad: Jso
     await kit.start(async (to) => {
       const { left } = await to.plugin.import(to.core.scope(), stream(items));
       same(left, [], 'What could not move');
-      assert('user' in (await to.plugin.signIn(signIn.good)), 'The owner cannot sign in');
+      assert(
+        'user' in (await to.plugin.signIn(to.core.scope(), signIn.good)),
+        'The owner cannot sign in',
+      );
     });
   });
 }

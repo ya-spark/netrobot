@@ -14,6 +14,7 @@ export async function exampleAccounts(_core: Core, password: string): Promise<Ac
   const owner: User = { id: 'owner', name: 'Owner', role: 'owner' };
   const workspace: Workspace = { id: 'workspace-1', name: 'Home', ownerId: owner.id };
   let wrong = 0;
+  let mustChange = true;
 
   return {
     ...healthy,
@@ -22,15 +23,19 @@ export async function exampleAccounts(_core: Core, password: string): Promise<Ac
       properties: { password: { type: 'string', format: 'password' } },
       required: ['password'],
     }),
-    async signIn(details) {
+    async signIn(_scope, details) {
       const given = (details as { password?: Json } | null)?.password;
       const tried = await hash(typeof given === 'string' ? given : '', secret.salt, 32);
       if (timingSafeEqual(tried, secret.hash)) {
         wrong = 0;
-        return { user: owner };
+        return { user: owner, ...(mustChange && { mustChange }) };
       }
       wrong++;
       return { refused: 'That password is not right.', ...(wrong > 4 && { retryAfter: 30 }) };
+    },
+    async setPassword(_scope, _userId, password) {
+      secret = { salt, hash: await hash(password, salt, 32) };
+      mustChange = false;
     },
     user: async (id) => (id === owner.id ? owner : undefined),
     workspaces: async (userId) => (userId === owner.id ? [workspace] : []),

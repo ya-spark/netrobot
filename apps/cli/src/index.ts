@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { newRecoveryCode, restoreOriginals, startServer } from '@netrobot/server';
+import { newRecoveryCode, resetPassword, restoreOriginals, startServer } from '@netrobot/server';
+import { askPassword } from './password.js';
 
 const help = `Usage: netrobot <command> [--data <folder>]
 
   start              Start NetroBot on this computer. Add --port to use another port than 4310
+  reset-password     Set a new password if you forgot yours
   recovery-code      Make a new code for the recovery page. The one before stops working
   restore-originals  Use only the plugins that came with NetroBot, from the next start
 
@@ -55,6 +57,12 @@ async function start() {
 
 const commands: Record<string, () => Promise<void>> = {
   start,
+  'reset-password': async () => {
+    const password = await askPassword('New password: ');
+    if ((await askPassword('The same again: ')) !== password) fail('The two were not the same.');
+    await resetPassword(password, data);
+    console.log('The password is changed, and every browser is signed out.');
+  },
   'recovery-code': async () => {
     console.log(`Your new recovery code is ${await newRecoveryCode(data)}
 
