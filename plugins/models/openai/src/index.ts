@@ -73,6 +73,7 @@ export function openai(request: typeof fetch = (...args) => fetch(...args)) {
               tools: true,
               contextTokens: reads.find(([pattern]) => pattern.test(id))?.[1] ?? 128_000,
               ...priceOf(id),
+              ...(id === 'gpt-6.2-sol' && { suggested: true }),
             }));
         },
         async connect(scope, model) {

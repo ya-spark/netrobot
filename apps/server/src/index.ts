@@ -77,6 +77,15 @@ async function startCore(options: StartOptions): Promise<NetroBot> {
   return core;
 }
 
+/** Sets a forgotten password, and signs every browser out. Nothing else changes. */
+export async function resetPassword(
+  password: string,
+  options: Pick<StartOptions, 'data' | 'bundled'> = {},
+) {
+  const { folder, packages } = await findPlugins(options);
+  await NetroBot.resetPassword({ folder, packages }, password);
+}
+
 /** Makes a new recovery code. The one before stops working. */
 export async function newRecoveryCode(options: Pick<StartOptions, 'data' | 'bundled'> = {}) {
   const { folder, packages } = await findPlugins(options);

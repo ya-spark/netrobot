@@ -7,6 +7,14 @@ import { startServer } from './index.js';
 
 let data: string;
 let server: Awaited<ReturnType<typeof startServer>>;
+/** The cookie a browser would keep. */
+let session = '';
+
+const json = { 'content-type': 'application/json' };
+
+async function signIn(password: string) {
+  await call('/api/auth/sign-in', 'POST', { password });
+}
 
 beforeAll(async () => {
   data = await mkdtemp(join(tmpdir(), 'netrobot-api-'));
@@ -23,15 +31,52 @@ afterAll(async () => {
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`${server.url}${path}`, {
     method,
-    ...(body !== undefined && {
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
+    headers: { cookie: session, ...(body !== undefined && json) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
   });
+  const set = response.headers.get('set-cookie');
+  if (set) session = set.split(';')[0]!;
   const reply = (await response.json()) as T;
   if (!response.ok) throw Object.assign(new Error(), { status: response.status, reply });
   return reply;
 }
+
+test('nothing works until the first password is changed', async () => {
+  await expect(call('/api/state')).rejects.toMatchObject({ status: 401 });
+  await expect(call('/api/auth/sign-in', 'POST', { password: 'guess' })).rejects.toMatchObject({
+    status: 401,
+  });
+  await signIn('open sesame');
+  expect(await call('/api/auth')).toMatchObject({ signedIn: true, mustChange: true });
+  await expect(call('/api/state')).rejects.toMatchObject({ status: 401 });
+  await expect(call('/api/plugins')).rejects.toMatchObject({ status: 401 });
+});
+
+test('a new owner gets a reply after a password and an AI model, and nothing else', async () => {
+  const changed = await call('/api/auth/password', 'POST', { password: 'my own password' });
+  expect(changed).toHaveProperty('recoveryCode');
+  const before = await call<{ setup: boolean; agents: { id: string }[] }>('/api/state');
+  expect(before.setup).toBe(true);
+  await call('/api/setup', 'POST', { pluginId: 'example-models' });
+  expect(await call('/api/state')).toMatchObject({ setup: false });
+  const sent = await call<{ chatId: string }>(
+    `/api/agents/${before.agents[0]!.id}/messages`,
+    'POST',
+    { text: 'hello' },
+  );
+  await vi.waitFor(async () => {
+    const chat = await call<{ messages: unknown[] }>(`/api/chats/${sent.chatId}`);
+    expect(chat.messages).toHaveLength(2);
+  });
+});
+
+test('signing out ends the session', async () => {
+  const mine = session;
+  await call('/api/auth/sign-out', 'POST');
+  session = mine;
+  await expect(call('/api/state')).rejects.toMatchObject({ status: 401 });
+  await signIn('my own password');
+});
 
 test('a message is answered, live and in the chat', async () => {
   const { agents } = await call<{ agents: { id: string; name: string }[] }>('/api/state');
@@ -45,7 +90,9 @@ test('a message is answered, live and in the chat', async () => {
     'POST',
     { text: 'slowly say this' },
   );
-  const events = await (await fetch(`${server.url}/api/jobs/${sent.jobId}/events`)).text();
+  const events = await (
+    await fetch(`${server.url}/api/jobs/${sent.jobId}/events`, { headers: { cookie: session } })
+  ).text();
   expect(events).toContain('"type":"text"');
   expect(events).toContain('{"type":"ended","status":"done"}');
   const chat = await call<{ messages: { text: string }[]; jobs: unknown[] }>(
@@ -74,7 +121,7 @@ test('a job that failed says why, even to one who looks later', async () => {
 test('refuses a page from another website', async () => {
   const response = await fetch(`${server.url}/api/pause`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin: 'https://example.com' },
+    headers: { ...json, cookie: session, origin: 'https://example.com' },
     body: '{"paused":true}',
   });
   expect(response.status).toBe(403);
@@ -84,12 +131,12 @@ test('refuses a page from another website', async () => {
 test('keeps an added file, and never shows a web page as one', async () => {
   const added = await fetch(`${server.url}/api/files?name=a.html&type=text/html`, {
     method: 'POST',
-    headers: { 'content-type': 'application/octet-stream' },
+    headers: { 'content-type': 'application/octet-stream', cookie: session },
     body: '<script>alert(1)</script>',
   });
   const { id, bytes } = (await added.json()) as { id: string; bytes: number };
   expect(bytes).toBe(25);
-  const shown = await fetch(`${server.url}/api/files/${id}`);
+  const shown = await fetch(`${server.url}/api/files/${id}`, { headers: { cookie: session } });
   expect(shown.headers.get('content-type')).toBe('application/octet-stream');
   expect(shown.headers.get('content-disposition')).toContain('attachment');
 });

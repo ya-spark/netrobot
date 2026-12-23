@@ -19,7 +19,8 @@
       "apiKey": {
         "type": "string",
         "title": "API key",
-        "writeOnly": true
+        "writeOnly": true,
+        "help": "https://platform.openai.com/api-keys"
       }
     },
     "required": ["apiKey"]

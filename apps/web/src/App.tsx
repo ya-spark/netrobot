@@ -13,6 +13,7 @@ import {
   Settings,
   type Waiting,
 } from './Screens.js';
+import { Setup } from './SignIn.js';
 import { words } from './words.js';
 
 /** The part of the address after "#", which says which screen to show. */
@@ -49,7 +50,8 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused, nearCap } = state.value;
+  const { agents, paused, nearCap, setup } = state.value;
+  if (setup) return <Setup done={state.reload} />;
   const chatting = !screen || screen === 'chat';
   const current = agents.find(({ id }) => id === first) ?? agents[0];
   const link = (to: string, label: string) => (
@@ -98,6 +100,12 @@ export function App() {
           }
         >
           {paused ? words.resume : words.pause}
+        </button>
+        <button
+          type="button"
+          onClick={() => void call('/api/auth/sign-out', 'POST').then(() => location.reload())}
+        >
+          {words.signOut}
         </button>
       </nav>
       <main>

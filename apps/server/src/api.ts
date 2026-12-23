@@ -10,13 +10,14 @@ import {
   type ProviderModels,
   type Scope,
   type SentMessage,
+  type SignInState,
   toFailure,
 } from '@netrobot/contracts';
 import type { NetroBot } from '@netrobot/core';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { isLocal } from './recovery.js';
 
-/** One user on their own computer, until there is sign-in. */
+/** The one user, whose things these are. */
 export const owner = { workspaceId: 'home', userId: 'owner' };
 
 const largestFile = 20 * 1024 * 1024;
@@ -41,7 +42,25 @@ const body = (required: string[], properties: object) => ({
 
 type Params = { Params: { id: string } };
 
-/** What the web app asks for. It answers only a browser on this computer. */
+/** Named after the port, so that two copies on one computer do not sign each other out. */
+const cookieName = ({ headers }: FastifyRequest) =>
+  `netrobot_${/:(\d+)$/.exec(headers.host ?? '')?.[1] ?? '80'}`;
+
+function cookie(request: FastifyRequest): string {
+  const name = `${cookieName(request)}=`;
+  const found = (request.headers.cookie ?? '').split('; ').find((item) => item.startsWith(name));
+  return found?.slice(name.length) ?? '';
+}
+
+/** Kept from scripts, and never sent along from another website. */
+const keep = (request: FastifyRequest, token: string, seconds: number) =>
+  `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
+const month = 30 * 24 * 60 * 60;
+
+/**
+ * What the web app asks for. It answers only a browser on this computer, and only the owner
+ * once signed in.
+ */
 export function api(server: FastifyInstance, core: () => NetroBot, version: string) {
   const me = (): Scope => core().scopes.make(owner);
 
@@ -49,6 +68,11 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     routes.addHook('onRequest', async (request, reply) => {
       if (!isLocal(request)) {
         return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
+      }
+      if (request.url.startsWith('/api/auth')) return;
+      const session = await core().session(cookie(request));
+      if (!session || session.mustChange) {
+        return reply.code(401).send({ message: 'Sign in first.' });
       }
     });
     routes.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
@@ -64,6 +88,57 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
       done(null, payload);
     });
 
+    routes.get('/api/auth', async (request): Promise<SignInState> => {
+      const session = await core().session(cookie(request));
+      const hint = session ? undefined : await core().signInHint();
+      return {
+        signedIn: session !== undefined,
+        mustChange: session?.mustChange === true,
+        ...(hint && { hint }),
+      };
+    });
+    routes.post<{ Body: { password: string } }>(
+      '/api/auth/sign-in',
+      body(['password'], { password: { type: 'string', maxLength: 200 } }),
+      async (request, reply) => {
+        const result = await core().signIn({ password: request.body.password });
+        if ('refused' in result) {
+          if (result.retryAfter) reply.header('retry-after', result.retryAfter);
+          return reply.code(result.retryAfter ? 429 : 401).send({ message: result.refused });
+        }
+        reply.header('set-cookie', keep(request, result.token, month));
+        return {};
+      },
+    );
+    routes.post('/api/auth/sign-out', async (request, reply) => {
+      await core().signOut(cookie(request));
+      reply.header('set-cookie', keep(request, '', 0));
+      return {};
+    });
+    /** Only for the first password. A forgotten one is reset from the command line. */
+    routes.post<{ Body: { password: string } }>(
+      '/api/auth/password',
+      body(['password'], { password: { type: 'string', maxLength: 200 } }),
+      async (request, reply) => {
+        const session = await core().session(cookie(request));
+        if (!session?.mustChange) {
+          return reply.code(403).send({ message: 'The first password has already been changed.' });
+        }
+        const scope = core().scopes.make({ ...owner, userId: session.userId });
+        await core().changePassword(scope, request.body.password);
+        const token = await core().newSession(session.userId);
+        reply.header('set-cookie', keep(request, token, month));
+        // Shown once. It opens the recovery page if the sign-in itself ever breaks.
+        const { recovery } = core();
+        return (await recovery.hasCode()) ? {} : { recoveryCode: await recovery.newCode() };
+      },
+    );
+    routes.post<{ Body: { pluginId: string } }>(
+      '/api/setup',
+      body(['pluginId'], { pluginId: text }),
+      async (request) => ({ model: await core().finishSetup(me(), request.body.pluginId) }),
+    );
+
     routes.get('/api/state', async (): Promise<AppState> => {
       const agents = await (await core().plugins.use('agents')).list(me());
       const { total, cap } = await core().costs.summary(me());
@@ -71,6 +146,7 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
         version,
         paused: core().isPaused(me()),
         agents,
+        setup: await core().needsSetup(me()),
         ...(cap !== null && total >= cap * 0.8 && { nearCap: { spent: total, cap } }),
       };
     });

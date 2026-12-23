@@ -6,6 +6,13 @@ import type { Generated } from 'kysely';
  * user, so that others can be added without a rewrite. JSON is kept as text.
  */
 export interface Tables {
+  sessions: {
+    /** A hash of what the browser holds. */
+    id: string;
+    userId: Id;
+    mustChange: number;
+    expires: Time;
+  };
   /** One AI request. */
   usage: {
     workspaceId: Id;

@@ -16,6 +16,7 @@ export const calls: {
     ...movable,
     signInForm: 'call',
     signIn: 'call',
+    setPassword: 'call',
     user: 'call',
     workspaces: 'call',
     can: 'call',

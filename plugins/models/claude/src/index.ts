@@ -57,6 +57,7 @@ export function claude(request: typeof fetch = (...args) => fetch(...args)) {
             tools: true,
             contextTokens: model.max_input_tokens ?? 200_000,
             ...priceOf(model.id),
+            ...(model.id === 'claude-sonnet-5-6' && { suggested: true }),
           }));
         },
         async connect(scope, model) {
