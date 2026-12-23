@@ -114,6 +114,44 @@ function GatewayForm(props: { gateway?: Gateway; servers: ToolServer[]; reload()
   );
 }
 
+function KeyAccount({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
+  const [key, setKey] = useState('');
+  const { work, problem } = useWork();
+  const { connected, setupUrl } = server.signIn!;
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void work(async () => {
+          await call(`/api/servers/${server.id}/account-key`, 'PUT', { key });
+          setKey('');
+          await reload();
+        });
+      }}
+    >
+      {setupUrl && (
+        <p>
+          <a href={setupUrl} target="_blank" rel="noreferrer">
+            {words.freeKey}
+          </a>
+        </p>
+      )}
+      <label>
+        {connected ? words.newKey : words.accountKey}
+        <input
+          type="password"
+          autoComplete="off"
+          required
+          value={key}
+          onChange={(event) => setKey(event.target.value)}
+        />
+      </label>
+      <button type="submit">{words.save}</button>
+      {problem && <p className="notice">{problem}</p>}
+    </form>
+  );
+}
+
 function Account({ server, reload }: { server: ToolServer; reload(): Promise<void> }) {
   const { work, problem } = useWork();
   const { hasKey, connected, setupUrl } = server.signIn!;
@@ -234,7 +272,8 @@ export function Connections() {
           <h3>{server.name}</h3>
           <p className="quiet">{server.description}</p>
           {server.problem && <p className="notice">{server.problem}</p>}
-          {server.signIn && <Account server={server} reload={reload} />}
+          {server.signIn?.kind === 'oauth' && <Account server={server} reload={reload} />}
+          {server.signIn?.kind === 'key' && <KeyAccount server={server} reload={reload} />}
           {!server.added && !server.signIn && server.tools.length > 0 && (
             <p>{server.tools.map((tool) => tool.name).join(', ')}</p>
           )}

@@ -196,6 +196,10 @@ export const words = {
   signInAgain: 'Sign in again',
   disconnect: 'Disconnect',
 
+  freeKey: 'Get a free key',
+  accountKey: 'Key',
+  newKey: 'Key saved. Type another to replace it.',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',

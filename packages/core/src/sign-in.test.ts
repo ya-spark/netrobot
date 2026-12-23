@@ -45,7 +45,7 @@ beforeEach(async () => {
   };
   const real = await packages('../../../plugins/');
   gmail = real.find(({ manifest }) => manifest.id === 'gmail')!;
-  const spec = gmail.manifest.signIn!.oauth;
+  const spec = (gmail.manifest.signIn as { oauth: Record<string, string> }).oauth;
   spec.tokenUrl = `${address}/token`;
   spec.revokeUrl = `${address}/revoke`;
   netrobot = await NetroBot.start({
@@ -125,4 +125,28 @@ test('mail that is sent can be allowed only for the people it names', async () =
     recipient: ['sam@example.com'],
     message: ['m1'],
   });
+});
+
+test('a pasted key makes a Web gateway, and its server really starts', async () => {
+  const found = await readPackages(fileURLToPath(new URL('../../../plugins/', import.meta.url)), {
+    bundled: true,
+    version: '0.5.0',
+  });
+  const web = found.find((i) => 'manifest' in i && i.manifest.id === 'web') as PluginPackage;
+  const added = await NetroBot.start({
+    folder: dataFolder(join(folder.root, 'web')),
+    packages: [
+      ...found.filter((i): i is PluginPackage => 'manifest' in i && i.manifest.type === 'gateways'),
+      web,
+    ],
+  });
+  const scope = added.scopes.make({ workspaceId: 'home', userId: 'owner' });
+  await added.connections.setKey(scope, 'web', 'tvly-test');
+  const gateways = await added.plugins.use('gateways');
+  const [gateway] = await gateways.list(scope);
+  expect(gateway!.name).toBe('Web');
+  const { pluginId, signInId } = gateway!.tools[0]!;
+  const tools = await added.plugins.use('tools', pluginId, signInId);
+  expect((await tools.list()).map(({ name }) => name).sort()).toEqual(['read_page', 'search_web']);
+  await added.stop();
 });
