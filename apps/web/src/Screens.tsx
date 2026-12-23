@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Connections } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
+import { ImportAgent, ShareAgent } from './Packs.js';
 import { words } from './words.js';
 
 const Problem = ({ text }: { text: string | undefined }) =>
@@ -341,6 +342,13 @@ export function Settings({ agents }: { agents: Agent[] }) {
   );
 }
 
+/** What each starter agent uses, where it is already connected, and when it would work. */
+const starters: Record<string, { tools: string[]; cron?: string; task?: string }> = {
+  inbox: { tools: ['gmail'] },
+  'job-search': { tools: ['web'], cron: '0 9 * * 1', task: words.jobSearchTask },
+  'daily-briefing': { tools: ['gmail'], cron: '0 8 * * *', task: words.briefingTask },
+};
+
 export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<void> }) {
   const templates = useLoaded<Template[]>('/api/templates');
   const [templateId, setTemplateId] = useState('');
@@ -356,6 +364,12 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
 
   function start(id: string) {
     setTemplateId(id);
+    const uses = starters[id]?.tools ?? [];
+    setLinked(
+      (gateways.value ?? [])
+        .filter(({ tools }) => tools.some(({ pluginId }) => uses.includes(pluginId)))
+        .map((gateway) => gateway.id),
+    );
     const found = templates.value?.find((template) => template.templateId === id);
     setFields({
       name: found?.name ?? '',
@@ -377,6 +391,16 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
           gatewayIds: linked,
           ...(templateId && { templateId }),
         });
+        const { cron, task } = starters[templateId] ?? {};
+        if (cron && task) {
+          // Saved switched off, for the person to turn on.
+          await call('/api/schedules', 'PUT', {
+            name: made.name,
+            paused: true,
+            on: { type: 'time', cron, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+            start: { type: 'agent', agentId: made.id, text: task },
+          });
+        }
         await reload();
         location.hash = `#/chat/${made.id}`;
       }
@@ -461,6 +485,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
         {done && <span role="status">{words.saved}</span>}
         <Problem text={problem} />
       </form>
+      {agent ? <ShareAgent agentId={agent.id} /> : <ImportAgent reload={reload} />}
     </section>
   );
 }

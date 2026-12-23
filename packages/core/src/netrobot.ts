@@ -37,6 +37,7 @@ import { moveData } from './services/data-steps.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
+import { Packs } from './services/packs.js';
 import { Rules } from './services/rules.js';
 import { Scheduler } from './services/scheduler.js';
 import { Skills } from './services/skills.js';
@@ -68,6 +69,7 @@ export class NetroBot {
   readonly costs: Costs;
   readonly connections: Connections;
   readonly rules: Rules;
+  readonly packs: Packs;
   readonly scheduler: Scheduler;
   private clock: NodeJS.Timeout | undefined;
   readonly skills: Skills;
@@ -130,6 +132,14 @@ export class NetroBot {
       plugins: () => this.plugins,
       owner: () => this.ownerScope(),
     });
+    this.skills = new Skills({ scopes, plugins: () => this.plugins });
+    this.packs = new Packs({
+      scopes,
+      packages: options.packages,
+      plugins: () => this.plugins,
+      skills: this.skills,
+      scheduler: this.scheduler,
+    });
     this.learner = new Learner({
       db,
       scopes,
@@ -146,7 +156,6 @@ export class NetroBot {
       plugins: () => this.plugins,
       gate: () => this.gate,
     });
-    this.skills = new Skills({ scopes, plugins: () => this.plugins });
     this.connections = new Connections({
       db,
       scopes,

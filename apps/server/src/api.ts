@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream';
 import {
   type Agent,
+  type AgentPack,
   type AppState,
   type Gateway,
   type Permission,
@@ -603,6 +604,51 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
     routes.delete<Params>('/api/skills/:id', async (request) => {
       await core().skills.delete(me(), request.params.id);
       return {};
+    });
+
+    routes.post<{ Body: { link?: string; name?: string; file?: string } }>(
+      '/api/packs/read',
+      {
+        bodyLimit: 8 * 1024 * 1024,
+        ...body([], {
+          link: { type: 'string', maxLength: 2000 },
+          name: { type: 'string', maxLength: 300 },
+          file: { type: 'string' },
+        }),
+      },
+      async (request) => {
+        const { link, name = '', file } = request.body;
+        if (link !== undefined) return core().packs.fromLink(me(), link);
+        return core().packs.fromFile(me(), name, Buffer.from(file ?? '', 'base64'));
+      },
+    );
+    routes.post<{ Body: { pack: AgentPack; gatewayIds: string[]; timeZone: string } }>(
+      '/api/packs',
+      {
+        bodyLimit: 2 * 1024 * 1024,
+        ...body(['pack', 'gatewayIds', 'timeZone'], {
+          pack: {
+            type: 'object',
+            required: ['name', 'role', 'instructions', 'skills'],
+            properties: {
+              name: { type: 'string', minLength: 1, maxLength: 60 },
+              role: { type: 'string', maxLength: 200 },
+              instructions: { type: 'string', maxLength: 50_000 },
+              skills: { type: 'array', maxItems: 20, items: { type: 'object' } },
+            },
+          },
+          gatewayIds: { type: 'array', maxItems: 50, items: text },
+          timeZone: text,
+        }),
+      },
+      async (request) => {
+        const { pack, gatewayIds, timeZone } = request.body;
+        return { id: await core().packs.add(me(), pack, gatewayIds, timeZone) };
+      },
+    );
+    routes.get<Params>('/api/agents/:id/pack', async (request) => {
+      const { name, zip, files } = await core().packs.save(me(), request.params.id);
+      return { name, zip: Buffer.from(zip).toString('base64'), files };
     });
 
     routes.get('/api/schedules', () => core().scheduler.list(me()));

@@ -253,6 +253,22 @@ export const words = {
     missed: 'Did not run.',
   },
 
+  addAgentPack: 'Add an agent someone else made',
+  agentFile: 'An AGENT.md file or a ZIP',
+  withSkill: (name: string) => `Comes with the skill "${name}"`,
+  asksFor: (names: string[]) =>
+    `It asks for: ${names.join(', ')}. It gets none unless you give it a gateway below.`,
+  giveGateways: 'Gateways to give it',
+  scheduleOff: (task: string) =>
+    `It comes with a schedule, saved switched off. Turn it on under Schedules. The task: ${task}`,
+  share: 'Save as a package to share',
+  shareNote:
+    'This is everything that is shared. Keys, memory, chats and permissions are never in it. Check that your instructions hold nothing private.',
+  download: 'Download the ZIP',
+
+  jobSearchTask: 'Look for new openings that fit what I am after, and tell me the best ones.',
+  briefingTask: 'Tell me what needs my attention today, most urgent first.',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',
