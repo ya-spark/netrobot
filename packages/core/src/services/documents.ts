@@ -1,0 +1,824 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, open, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, extname, isAbsolute, join, parse, posix } from 'node:path';
+import {
+  type FolderList,
+  type Gateways,
+  type Id,
+  type Json,
+  type LibraryView,
+  PluginFailure,
+  type Safety,
+  type Scope,
+  toFailure,
+  type ToolCall,
+  type ToolInfo,
+} from '@netrobot/contracts';
+import type { ActivityLog } from '../data/activity.js';
+import type { Database } from '../data/database.js';
+import type { DataFolder } from '../data/folder.js';
+import type { Log } from '../data/log.js';
+import { getOption, setOption } from '../data/options.js';
+import { kinds, readable, writable } from '../documents/extract.js';
+import { type Place, plain, within } from '../documents/places.js';
+import { Shelf } from '../documents/shelf.js';
+import type { Gate } from './gate.js';
+import type { Scopes } from './scopes.js';
+
+export interface DocumentsOptions {
+  db: Database;
+  folder: DataFolder;
+  scopes: Scopes;
+  activity: ActivityLog;
+  log: Log;
+  gate: () => Gate;
+  safety: () => Promise<Safety>;
+  /** The main assistant, which gets the default library. */
+  main: (workspaceId: Id) => Promise<Id | undefined>;
+}
+
+/** What the actions here are called in rules and in the history. */
+export const librariesId = 'libraries';
+
+/** Which library came with NetroBot, and which main assistant was given it. */
+const option = 'defaultLibrary';
+type Default = { id: Id; givenTo?: Id };
+const defaultName = 'Default library';
+
+const pageLength = 20_000;
+const longestText = 200_000;
+const mostListed = 200;
+const mostHits = 8;
+/** How long an agent waits for documents that are still being read. */
+const patience = 10_000;
+
+const invalid = (message: string) => new PluginFailure('invalid', message);
+const gone = (what: string) => new PluginFailure('not_found', `That ${what} does not exist.`);
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+interface Shelved {
+  id: Id;
+  name: string;
+  places: (Place & { name?: string })[];
+}
+
+const text = (description: string) => ({ type: 'string', description });
+const fileAbout = 'The file, exactly as another of these tools shows it.';
+
+type Name = 'search' | 'list' | 'read' | 'save' | 'change';
+const names: Record<string, Name> = {
+  search_documents: 'search',
+  list_documents: 'list',
+  read_document: 'read',
+  save_document: 'save',
+  change_document: 'change',
+};
+
+function toolInfos(libraries: string[]): ToolInfo[] {
+  const list = libraries.map((name) => `"${name}"`).join(', ');
+  const make = (
+    name: string,
+    description: string,
+    properties: Record<string, Json>,
+    required: string[],
+  ): ToolInfo => ({
+    name,
+    description,
+    input: { type: 'object', properties, required },
+    effect: ['save', 'change'].includes(names[name]!) ? 'run' : 'read',
+  });
+  return [
+    make(
+      'search_documents',
+      `Searches the user's documents in these libraries: ${list}. Use it whenever the answer may be in one. Say which file an answer came from.`,
+      {
+        words: text('Words that would be in the document.'),
+        library: text('Only this library. Leave out for all of them.'),
+      },
+      ['words'],
+    ),
+    make(
+      'list_documents',
+      `Lists the files in the libraries: ${list}.`,
+      {
+        library: text('Only this library. Leave out for all of them.'),
+        after: text('The last file of the page before, to get the next page.'),
+      },
+      [],
+    ),
+    make(
+      'read_document',
+      'Reads a file from a library. A long one comes in parts.',
+      {
+        file: text(fileAbout),
+        from: { type: 'integer', description: 'Where to start, from "next" or a search.' },
+      },
+      ['file'],
+    ),
+    make(
+      'save_document',
+      `Saves a new text file in a library. The user is asked first.`,
+      {
+        file: text(
+          `The library or one of its folders, then a name ending in ${writable.join(', ')}. Such as "${libraries[0]}/notes.md".`,
+        ),
+        text: text('Everything in the file.'),
+      },
+      ['file', 'text'],
+    ),
+    make(
+      'change_document',
+      `Changes one passage of a text file (${writable.join(', ')}). The user is asked first. Read the file before.`,
+      {
+        file: text(fileAbout),
+        old: text('The passage to replace, word for word. It must be in the file only once.'),
+        new: text('What to put in its place.'),
+      },
+      ['file', 'old', 'new'],
+    ),
+  ];
+}
+
+/** On Windows, Linux programs live beside it, and see its drives in another place. */
+async function isWsl(): Promise<boolean> {
+  if (process.platform !== 'linux') return false;
+  return /microsoft/i.test(await readFile('/proc/version', 'utf8').catch(() => ''));
+}
+
+/** A folder as a person writes it, or copies it from Windows. */
+export function typedPath(typed: string, home = homedir(), platform = process.platform): string {
+  const path = typed.trim().replace(/^"(.*)"$/, '$1');
+  if (path === '~' || /^~[/\\]/.test(path))
+    return (platform === 'win32' ? join : posix.join)(home, path.slice(1));
+  if (platform === 'win32') return path;
+  const inside = /^\\\\wsl(?:\$|\.localhost)\\[^\\]+(.*)$/i.exec(path);
+  if (inside) return inside[1]!.replaceAll('\\', '/') || '/';
+  const drive = /^([a-z]):(?:[\\/](.*))?$/i.exec(path);
+  if (drive) {
+    return posix.join('/mnt', drive[1]!.toLowerCase(), (drive[2] ?? '').replaceAll('\\', '/'));
+  }
+  return path;
+}
+
+/**
+ * Libraries: documents the person adds, and folders on this computer, for the agents they choose.
+ * The core offers the tools and does the work itself, so no plugin can widen what an agent sees.
+ */
+export class Documents {
+  private readonly shelf: Shelf;
+  private settingUp: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly options: DocumentsOptions) {
+    const { root } = options.folder;
+    this.shelf = new Shelf({ secret: root, index: join(root, 'library-index.db') });
+  }
+
+  stop(): Promise<void> {
+    return this.shelf.stop();
+  }
+
+  // For the person.
+
+  async list(scope: Scope): Promise<LibraryView[]> {
+    const workspaceId = this.person(scope);
+    await this.setUp(workspaceId);
+    const grants = await this.grants(workspaceId);
+    return Promise.all(
+      (await this.libraries(workspaceId)).map(async ({ id, name, places }) => {
+        for (const place of places) void this.shelf.refresh(place);
+        const own = places.find((place) => place.own)!;
+        const { files } = await this.shelf.places.list(own);
+        const problems = (place: Place) =>
+          this.shelf.index
+            .all(place.id)
+            .flatMap(({ path, problem }) => (problem === null ? [] : [{ file: path, problem }]));
+        const unread = problems(own);
+        return {
+          id,
+          name,
+          agentIds: grants.filter((row) => row.libraryId === id).map((row) => row.agentId),
+          files: files
+            .sort((a, b) => a.path.localeCompare(b.path))
+            .map(({ path, size }) => {
+              const problem = unread.find(({ file }) => file === path)?.problem;
+              return { name: path, bytes: size, ...(problem !== undefined && { problem }) };
+            }),
+          folders: places
+            .filter((place) => !place.own)
+            .map((place) => ({
+              id: place.id,
+              name: place.name!,
+              path: place.root,
+              ...this.shelf.progress(place),
+              unread: problems(place).slice(0, 20),
+            })),
+        };
+      }),
+    );
+  }
+
+  async create(scope: Scope, name: string): Promise<Id> {
+    const workspaceId = this.person(scope);
+    const id = await this.make(workspaceId, await this.free(workspaceId, name));
+    await this.record(scope, `Made the library "${name.trim()}"`);
+    return id;
+  }
+
+  async rename(scope: Scope, id: Id, name: string): Promise<void> {
+    const workspaceId = this.person(scope);
+    const before = await this.one(workspaceId, id);
+    const to = await this.free(workspaceId, name, id);
+    await this.options.db.updateTable('libraries').set({ name: to }).where('id', '=', id).execute();
+    await this.record(scope, `Renamed the library "${before.name}" to "${to}"`);
+  }
+
+  /** The files added to it are deleted. Folders on the computer are left as they are. */
+  async delete(scope: Scope, id: Id): Promise<void> {
+    const workspaceId = this.person(scope);
+    const { name, places } = await this.one(workspaceId, id);
+    const { db } = this.options;
+    await db.deleteFrom('libraryAgents').where('libraryId', '=', id).execute();
+    await db.deleteFrom('libraryFolders').where('libraryId', '=', id).execute();
+    await db.deleteFrom('libraries').where('id', '=', id).execute();
+    for (const place of places) await this.shelf.forget(place);
+    await rm(this.home(id), { recursive: true, force: true });
+    await this.record(scope, `Deleted the library "${name}"`);
+  }
+
+  /** Says which agents can use a library. */
+  async give(scope: Scope, id: Id, agentIds: Id[]): Promise<void> {
+    const workspaceId = this.person(scope);
+    const { name } = await this.one(workspaceId, id);
+    await this.options.db.transaction().execute(async (db) => {
+      await db.deleteFrom('libraryAgents').where('libraryId', '=', id).execute();
+      for (const agentId of new Set(agentIds)) {
+        await db
+          .insertInto('libraryAgents')
+          .values({ workspaceId, libraryId: id, agentId })
+          .execute();
+      }
+    });
+    await this.record(scope, `Changed which agents can use the library "${name}"`);
+  }
+
+  /** Says which libraries an agent can use. */
+  async giveAgent(scope: Scope, agentId: Id, libraryIds: Id[]): Promise<void> {
+    const workspaceId = this.person(scope);
+    const has = await this.grants(workspaceId);
+    for (const { id } of await this.libraries(workspaceId)) {
+      const now = has.filter((row) => row.libraryId === id).map((row) => row.agentId);
+      if (now.includes(agentId) === libraryIds.includes(id)) continue;
+      const next = now.filter((item) => item !== agentId);
+      await this.give(scope, id, libraryIds.includes(id) ? [...next, agentId] : next);
+    }
+  }
+
+  /** For an agent that is deleted. */
+  async forgetAgent(workspaceId: Id, agentId: Id): Promise<void> {
+    await this.options.db
+      .deleteFrom('libraryAgents')
+      .where((is) => is.and({ workspaceId, agentId }))
+      .execute();
+  }
+
+  /** Takes a file the person uploads. Gives the name it was kept under. */
+  async add(
+    scope: Scope,
+    id: Id,
+    given: string,
+    content: AsyncIterable<Uint8Array>,
+  ): Promise<string> {
+    const workspaceId = this.person(scope);
+    const { name: library, places } = await this.one(workspaceId, id);
+    const name = given.trim();
+    if (!plain(name) || name.length > 200) throw invalid('That file name cannot be used.');
+    if (!readable(name)) throw invalid(`NetroBot can read these: ${kinds.join(', ')}.`);
+    const part = join(this.home(id), `.${randomUUID()}.part`);
+    let kept: string;
+    try {
+      const file = await open(part, 'wx', 0o600);
+      try {
+        for await (const bytes of content) await file.write(bytes);
+        await file.sync();
+      } finally {
+        await file.close();
+      }
+      const taken = (await readdir(this.home(id))).map((item) => item.toLowerCase());
+      const { name: stem, ext } = parse(name);
+      kept = name;
+      for (let n = 2; taken.includes(kept.toLowerCase()); n++) kept = `${stem} (${n})${ext}`;
+      await rename(part, join(this.home(id), kept));
+    } catch (error) {
+      await rm(part, { force: true });
+      throw error;
+    }
+    void this.shelf.changed(places.find((place) => place.own)!);
+    await this.record(scope, `Added "${kept}" to the library "${library}"`);
+    return kept;
+  }
+
+  async download(scope: Scope, id: Id, name: string): Promise<Uint8Array> {
+    const { places } = await this.one(this.person(scope), id);
+    const { bytes } = await this.shelf.places.read(
+      places.find((place) => place.own)!,
+      name,
+    );
+    if (!bytes) throw invalid('That file is too large.');
+    return bytes;
+  }
+
+  async remove(scope: Scope, id: Id, name: string): Promise<void> {
+    const { name: library, places } = await this.one(this.person(scope), id);
+    const own = places.find((place) => place.own)!;
+    const { files } = await this.shelf.places.list(own);
+    if (!files.some(({ path }) => path === name)) throw gone('file');
+    await rm(join(this.home(id), name), { force: true });
+    void this.shelf.changed(own);
+    await this.record(scope, `Deleted "${name}" from the library "${library}"`);
+  }
+
+  /** Links a folder on this computer. Nothing in it is moved or copied elsewhere. */
+  async link(scope: Scope, id: Id, typed: string): Promise<void> {
+    const workspaceId = this.person(scope);
+    const { name: library, places } = await this.one(workspaceId, id);
+    const path = await this.folder(typed);
+    if (path === parse(path).root) throw invalid('That is the whole disk. Choose a folder in it.');
+    if (process.platform === 'linux' && /^\/(proc|sys|dev)(\/|$)/.test(path)) {
+      throw invalid('That folder belongs to the system. Choose another.');
+    }
+    if (await within(path, this.options.folder.root)) {
+      throw invalid('That is where NetroBot keeps its own data. Choose another folder.');
+    }
+    if (places.some(({ root }) => root === path)) {
+      throw invalid('That folder is in this library already.');
+    }
+    const taken = places.flatMap((place) => place.name ?? []);
+    const base = basename(path).replace(/[/\\]/g, ' ');
+    let name = base;
+    for (let n = 2; taken.some((item) => same(item, name)); n++) name = `${base} (${n})`;
+    await this.options.db
+      .insertInto('libraryFolders')
+      .values({ workspaceId, id: randomUUID(), libraryId: id, name, path })
+      .execute();
+    await this.record(scope, `Added the folder ${path} to the library "${library}"`);
+  }
+
+  async unlink(scope: Scope, id: Id, folderId: Id): Promise<void> {
+    const { name, places } = await this.one(this.person(scope), id);
+    const place = places.find((item) => !item.own && item.id === folderId);
+    if (!place) throw gone('folder');
+    await this.options.db.deleteFrom('libraryFolders').where('id', '=', folderId).execute();
+    await this.shelf.forget(place);
+    await this.record(scope, `Took the folder ${place.root} out of the library "${name}"`);
+  }
+
+  /** The folders in a folder, for the person to choose one. */
+  async browse(scope: Scope, typed = '~'): Promise<FolderList> {
+    this.person(scope);
+    const path = await this.folder(typed);
+    const entries = await readdir(path, { withFileTypes: true }).catch(() => {
+      throw new PluginFailure('not_allowed', 'NetroBot may not open that folder.');
+    });
+    const starts = [{ name: 'Home', path: homedir() }];
+    if (await isWsl()) {
+      for (const drive of await readdir('/mnt').catch(() => [])) {
+        if (!/^[a-z]$/.test(drive)) continue;
+        const users = join('/mnt', drive, 'Users');
+        const found = await stat(users).catch(() => undefined);
+        if (found) starts.push({ name: 'Windows users', path: users });
+        starts.push({ name: `Drive ${drive.toUpperCase()}`, path: join('/mnt', drive) });
+      }
+    }
+    return {
+      path,
+      ...(dirname(path) !== path && { up: dirname(path) }),
+      folders: entries
+        .filter((entry) => entry.isDirectory() && plain(entry.name))
+        .map(({ name }) => ({ name, path: join(path, name) }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      starts,
+    };
+  }
+
+  /** The names of libraries, for the words of a rule. */
+  async names({ workspaceId }: Scope, ids: Id[]): Promise<string[]> {
+    const all = await this.libraries(workspaceId);
+    return ids.map((id) => all.find((library) => library.id === id)?.name ?? 'a deleted library');
+  }
+
+  // For agents.
+
+  /** An agent's own gateways, with the tools for its libraries beside them. */
+  beside(gateways: Gateways): Gateways {
+    const has = async (scope: Scope) =>
+      (await this.granted(scope).catch((error: unknown) => {
+        this.options.log('error', 'core', 'Could not open the libraries', {
+          reason: toFailure(error).message,
+        });
+        return [];
+      })) as Shelved[];
+    return {
+      ...gateways,
+      toolsFor: async (scope) => {
+        const others = await gateways.toolsFor(scope);
+        const granted = await has(scope);
+        if (granted.length === 0) return others;
+        const own = await this.allowed(scope, toolInfos(granted.map(({ name }) => name)));
+        return [...own, ...others.filter(({ name }) => !Object.hasOwn(names, name))];
+      },
+      call: async (scope, call) => {
+        if (!Object.hasOwn(names, call.tool) || (await has(scope)).length === 0) {
+          return gateways.call(scope, call);
+        }
+        return this.call(scope, call);
+      },
+    };
+  }
+
+  /** Without those a rule never allows. */
+  private async allowed(scope: Scope, tools: ToolInfo[]): Promise<ToolInfo[]> {
+    const safety = await this.options.safety();
+    const shown: ToolInfo[] = [];
+    for (const tool of tools) {
+      const action = { name: `${librariesId}.${tool.name}`, effect: tool.effect!, targets: {} };
+      if ((await safety.preview(scope, action)) !== 'deny') shown.push(tool);
+    }
+    return shown;
+  }
+
+  async call(scope: Scope, { id: callId, tool, input }: ToolCall): Promise<Json> {
+    const kind = Object.hasOwn(names, tool) ? names[tool] : undefined;
+    const granted = await this.granted(scope);
+    const given = (typeof input === 'object' && input !== null ? input : {}) as Record<
+      string,
+      unknown
+    >;
+    const word = (name: string) => {
+      const value = given[name];
+      if (typeof value !== 'string' || value.trim() === '') throw invalid(`Give "${name}".`);
+      return value;
+    };
+    const chosen = () => {
+      if (typeof given['library'] !== 'string' || given['library'].trim() === '') return granted;
+      return [this.library(granted, given['library'])];
+    };
+    const act = (
+      summary: string,
+      used: Shelved[],
+      details: Record<string, Json>,
+      run: (details: Json) => Promise<Json>,
+    ) =>
+      this.options.gate().act(
+        librariesId,
+        scope,
+        callId,
+        {
+          name: `${librariesId}.${tool}`,
+          effect: kind === 'save' || kind === 'change' ? 'run' : 'read',
+          summary,
+          details,
+          targets: { library: used.map(({ id }) => id).sort() },
+        },
+        run,
+      );
+
+    switch (kind) {
+      case 'search': {
+        const [words, used] = [word('words'), chosen()];
+        return act(`Search documents for "${words.slice(0, 100)}"`, used, { words }, () =>
+          this.search(used, words),
+        );
+      }
+      case 'list': {
+        const used = chosen();
+        const after = typeof given['after'] === 'string' ? given['after'] : '';
+        return act('List documents', used, { after }, () => this.page(used, after));
+      }
+      case 'read': {
+        const file = word('file');
+        const { library } = this.find(granted, file);
+        const from = Math.max(0, Math.floor(Number(given['from'] ?? 0)) || 0);
+        return act(`Read "${file}"`, [library], { file, from }, () =>
+          this.read(granted, file, from),
+        );
+      }
+      case 'save': {
+        const file = word('file');
+        const details = { file, text: word('text') };
+        const { library, place } = this.toWrite(granted, file, details.text);
+        const where = place.own ? '' : `, in the folder ${place.root}`;
+        return act(`Save the new file "${file}"${where}`, [library], details, async (final) => {
+          // The person may have changed it. It is checked again, and may still go only here.
+          const { file, text } = fields(final, ['file', 'text']);
+          const { place, path } = this.toWrite(await this.granted(scope), file!, text!);
+          await this.shelf.places.create(place, path, text!);
+          void this.shelf.changed(place);
+          return { saved: file! };
+        });
+      }
+      case 'change': {
+        const file = word('file');
+        const details = { file, old: word('old'), new: String(given['new'] ?? '') };
+        const { library, place } = this.toWrite(granted, file, details.new);
+        const where = place.own ? '' : `, in the folder ${place.root}`;
+        return act(`Change the file "${file}"${where}`, [library], details, async (final) => {
+          const { file, old, new: text } = fields(final, ['file', 'old', 'new']);
+          const { place, path } = this.toWrite(await this.granted(scope), file!, text!);
+          await this.shelf.places.replace(place, path, (before) => {
+            const parts = before.split(old!);
+            if (old === '' || parts.length !== 2) {
+              throw invalid(
+                parts.length < 2
+                  ? 'The old passage is not in the file. Read it again.'
+                  : 'The old passage is in the file more than once. Give a longer one.',
+              );
+            }
+            return parts.join(text!);
+          });
+          void this.shelf.changed(place);
+          return { changed: file! };
+        });
+      }
+      default:
+        throw gone('tool');
+    }
+  }
+
+  private async search(used: Shelved[], words: string): Promise<Json> {
+    const reading = await this.ready(used);
+    const places = used.flatMap((library) => library.places);
+    const hits = this.shelf.index.search(
+      places.map(({ id }) => id),
+      words,
+      mostHits,
+    );
+    return {
+      found: hits.map(({ place, path, part, from }) => {
+        const library = used.find((item) => item.places.some(({ id }) => id === place))!;
+        return { file: this.shown(library, place, path), from, part };
+      }),
+      ...reading,
+    };
+  }
+
+  private async page(used: Shelved[], after: string): Promise<Json> {
+    const reading = await this.ready(used);
+    const files = used
+      .flatMap((library) =>
+        library.places.flatMap(({ id }) =>
+          this.shelf.index.all(id).map(({ path, problem }) => ({
+            file: this.shown(library, id, path),
+            ...(problem !== null && { cannotBeRead: problem }),
+          })),
+        ),
+      )
+      .sort((a, b) => (a.file < b.file ? -1 : 1))
+      .filter(({ file }) => file > after);
+    const more = files.length > mostListed;
+    return {
+      files: files.slice(0, mostListed),
+      ...(more && { more: `Give "after" as "${files[mostListed - 1]!.file}" for the rest.` }),
+      ...reading,
+    };
+  }
+
+  private async read(granted: Shelved[], file: string, from: number): Promise<Json> {
+    const { place, path } = this.find(granted, file);
+    if (!readable(path)) throw invalid(`NetroBot can read these: ${kinds.join(', ')}.`);
+    const { text, cut, problem } = await this.shelf.text(place, path);
+    if (problem !== undefined) throw invalid(`This file cannot be read. ${problem}`);
+    const to = from + pageLength;
+    return {
+      file,
+      text: text.slice(from, to),
+      ...(to < text.length && { next: to, length: text.length }),
+      ...(cut && { note: 'The file is longer than NetroBot reads. The end is missing.' }),
+    };
+  }
+
+  /** Waits a while for new and changed documents. Says so if some are not read yet. */
+  private async ready(used: Shelved[]): Promise<Record<string, Json>> {
+    const places = used.flatMap((library) => library.places);
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(places.map((place) => this.shelf.refresh(place))),
+      new Promise((done) => (timer = setTimeout(done, patience))),
+    ]);
+    clearTimeout(timer);
+    const states = places.map((place) => this.shelf.progress(place));
+    const left = states.reduce((sum, state) => sum + state.left, 0);
+    const problems = states.flatMap(({ problem }) => problem ?? []);
+    return {
+      ...(left > 0 && { note: `${left} files are still being read, so some may be missing.` }),
+      ...(problems.length > 0 && { problems }),
+    };
+  }
+
+  private shown(library: Shelved, placeId: Id, path: string): string {
+    const { name } = library.places.find(({ id }) => id === placeId)!;
+    return [library.name, ...(name === undefined ? [] : [name]), path].join('/');
+  }
+
+  private library(granted: Shelved[], name: string): Shelved {
+    const found = granted.find((library) => same(library.name, name.trim()));
+    if (found) return found;
+    // Says only what this agent has, so that it learns nothing of the others.
+    const all = granted.map((library) => `"${library.name}"`).join(', ');
+    throw new PluginFailure('not_found', `You have no library called that. You have: ${all}.`);
+  }
+
+  /** Turns what an agent calls a file into where it is. */
+  private find(granted: Shelved[], file: string) {
+    const [name, ...rest] = file.trim().split('/');
+    const library = this.library(granted, name!);
+    const linked = library.places.find(
+      (place) => place.name !== undefined && rest.length > 1 && same(place.name, rest[0]!),
+    );
+    const place = linked ?? library.places.find(({ own }) => own)!;
+    const path = (linked ? rest.slice(1) : rest).join('/');
+    if (path === '') throw invalid('Give the whole name of the file.');
+    return { library, place, path };
+  }
+
+  private toWrite(granted: Shelved[], file: string, text: string) {
+    const found = this.find(granted, file);
+    if (!writable.includes(extname(found.path).toLowerCase())) {
+      throw invalid(`Only these can be saved: ${writable.join(', ')}.`);
+    }
+    if (text.length > longestText) throw invalid('That is too long for one file.');
+    if (!found.path.split('/').every(plain) || (found.place.own && found.path.includes('/'))) {
+      const folders = found.library.places.flatMap(({ name }) => name ?? []);
+      throw invalid(
+        folders.length > 0
+          ? `Save it as "${found.library.name}/name.md", or in one of its folders: ${folders.join(', ')}.`
+          : `Save it as "${found.library.name}/name.md".`,
+      );
+    }
+    return found;
+  }
+
+  /** The libraries this agent may use, looked up each time so that a change counts at once. */
+  private async granted(scope: Scope): Promise<Shelved[]> {
+    const { workspaceId, agentId } = this.options.scopes.check(scope);
+    if (agentId === undefined) return [];
+    await this.setUp(workspaceId);
+    const mine = (await this.grants(workspaceId)).filter((row) => row.agentId === agentId);
+    return (await this.libraries(workspaceId)).filter(({ id }) =>
+      mine.some(({ libraryId }) => libraryId === id),
+    );
+  }
+
+  // Shared by both.
+
+  private grants(workspaceId: Id) {
+    return this.options.db
+      .selectFrom('libraryAgents')
+      .selectAll()
+      .where('workspaceId', '=', workspaceId)
+      .execute();
+  }
+
+  private async libraries(workspaceId: Id): Promise<Shelved[]> {
+    const { db } = this.options;
+    const folders = await db
+      .selectFrom('libraryFolders')
+      .selectAll()
+      .where('workspaceId', '=', workspaceId)
+      .orderBy('name')
+      .execute();
+    const rows = await db
+      .selectFrom('libraries')
+      .selectAll()
+      .where('workspaceId', '=', workspaceId)
+      .orderBy('at')
+      .execute();
+    return Promise.all(
+      rows.map(async ({ id, name }) => {
+        // Missing if a backup had no files in it.
+        await mkdir(this.home(id), { recursive: true, mode: 0o700 });
+        const root = await realpath(this.home(id));
+        return {
+          id,
+          name,
+          places: [
+            { id, root, own: true },
+            ...folders
+              .filter(({ libraryId }) => libraryId === id)
+              .map((folder) => ({
+                id: folder.id,
+                name: folder.name,
+                root: folder.path,
+                own: false,
+              })),
+          ],
+        };
+      }),
+    );
+  }
+
+  private async one(workspaceId: Id, id: Id): Promise<Shelved> {
+    const found = (await this.libraries(workspaceId)).find((library) => library.id === id);
+    if (!found) throw gone('library');
+    return found;
+  }
+
+  private home(id: Id): string {
+    return join(this.options.folder.libraries, id);
+  }
+
+  private async make(workspaceId: Id, name: string): Promise<Id> {
+    const id = randomUUID();
+    await this.options.db
+      .insertInto('libraries')
+      .values({ workspaceId, id, name, at: new Date().toISOString() })
+      .execute();
+    return id;
+  }
+
+  /** A name that no other library has, and that can be the first part of a file's. */
+  private async free(workspaceId: Id, given: string, id?: Id): Promise<string> {
+    const name = given.trim();
+    if (!plain(name) || name.length > 60) {
+      throw invalid('Give it a short name without a slash or a dot at the start.');
+    }
+    const others = (await this.libraries(workspaceId)).filter((library) => library.id !== id);
+    if (others.some((library) => same(library.name, name))) {
+      throw invalid('There is already a library with that name.');
+    }
+    return name;
+  }
+
+  /** Makes the default library once, and gives it once to each main assistant there is. */
+  setUp(workspaceId: Id): Promise<void> {
+    const work = this.settingUp.then(async () => {
+      const { db } = this.options;
+      const main = await this.options.main(workspaceId);
+      let known = await getOption<Default>(db, workspaceId, option);
+      if (known && (main === undefined || known.givenTo === main)) return;
+      if (!known) {
+        const before = (await this.libraries(workspaceId)).find(({ name }) =>
+          same(name, defaultName),
+        );
+        known = { id: before?.id ?? (await this.make(workspaceId, defaultName)) };
+      }
+      const { id } = known;
+      const there = (await this.libraries(workspaceId)).some((library) => library.id === id);
+      if (main !== undefined && there) {
+        await db
+          .insertInto('libraryAgents')
+          .values({ workspaceId, libraryId: id, agentId: main })
+          .onConflict((conflict) => conflict.doNothing())
+          .execute();
+      }
+      await setOption(db, workspaceId, option, {
+        id,
+        ...(main !== undefined && { givenTo: main }),
+      });
+    });
+    this.settingUp = work.catch(() => undefined);
+    return work;
+  }
+
+  /** The real path of a folder the person names. */
+  private async folder(typed: string): Promise<string> {
+    const path = typedPath(typed);
+    if (!isAbsolute(path)) throw invalid('Give the whole path of the folder.');
+    const real = await realpath(path).catch(() => undefined);
+    const found = await stat(path).catch(() => undefined);
+    if (!real || !found?.isDirectory()) {
+      throw new PluginFailure('not_found', 'There is no such folder on this computer.');
+    }
+    return real;
+  }
+
+  private record(scope: Scope, summary: string) {
+    const { userId } = this.options.scopes.check(scope);
+    return this.options.activity.add(scope, {
+      by: { type: 'user', id: userId! },
+      action: 'library.changed',
+      summary,
+      result: 'done',
+      decidedBy: { userId: userId! },
+    });
+  }
+
+  private person(scope: Scope): Id {
+    const { workspaceId, userId } = this.options.scopes.check(scope);
+    if (userId === undefined) {
+      throw new PluginFailure('not_allowed', 'Only you can change your libraries.');
+    }
+    return workspaceId;
+  }
+}
+
+/** The parts of an action, which the person may have edited. */
+function fields(details: Json, wanted: string[]): Record<string, string> {
+  const given = (typeof details === 'object' && details !== null ? details : {}) as object;
+  for (const name of wanted) {
+    if (typeof (given as Record<string, unknown>)[name] !== 'string') {
+      throw invalid(`"${name}" must be text.`);
+    }
+  }
+  return given as Record<string, string>;
+}

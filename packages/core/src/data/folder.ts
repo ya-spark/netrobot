@@ -9,6 +9,8 @@ export interface DataFolder {
   /** The main key. Never put in a backup beside the data it opens. */
   key: string;
   files: string;
+  /** Documents added to libraries, in one folder for each. */
+  libraries: string;
   plugins: string;
   pluginData: string;
   skills: string;
@@ -24,6 +26,7 @@ export function dataFolder(root = process.env.NETROBOT_DATA || join(homedir(), '
     database: at('netrobot.db'),
     key: at('key'),
     files: at('files'),
+    libraries: at('libraries'),
     plugins: at('plugins'),
     pluginData: at('plugin-data'),
     skills: at('skills'),
@@ -38,8 +41,8 @@ export function dataFolder(root = process.env.NETROBOT_DATA || join(homedir(), '
  */
 export async function prepareFolder(folder: DataFolder): Promise<void> {
   await mkdir(folder.root, { recursive: true, mode: 0o700 });
-  const { files, plugins, pluginData, skills, backups, logs } = folder;
-  for (const path of [files, plugins, pluginData, skills, backups, logs]) {
+  const { files, libraries, plugins, pluginData, skills, backups, logs } = folder;
+  for (const path of [files, libraries, plugins, pluginData, skills, backups, logs]) {
     await mkdir(path, { recursive: true, mode: 0o700 });
   }
   // SQLite gives the files it adds beside the database the same mode.

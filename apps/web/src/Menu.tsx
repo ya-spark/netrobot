@@ -123,6 +123,7 @@ export function Menu(props: Props) {
           <h2>{words.setUp}</h2>
           {link('profile', words.profile)}
           {link('permissions', words.permissions)}
+          {link('libraries', words.libraries)}
           {link('skills', words.skills)}
           {link('memory', words.memory)}
           {link('plugins', words.plugins)}
