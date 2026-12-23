@@ -440,16 +440,20 @@ export function api(
     }
     routes.get('/api/memories', async (): Promise<Memories> => {
       const { learner } = core();
+      const items = await remembered();
+      const corrected = new Set(items.map(({ corrects }) => corrects));
       return {
-        items: await remembered(),
+        // One that was corrected is no longer used, so it is not shown.
+        items: items.filter(({ id }) => !corrected.has(id)),
         waiting: await learner.waiting(me()),
         learning: await learner.learning(owner.workspaceId),
       };
     });
-    routes.patch<Params & { Body: { text: string } }>(
+    routes.patch<Params & { Body: { text: string; group?: string } }>(
       '/api/memories/:id',
-      body(['text'], { text }),
-      async (request) => (await memory()).update(me(), request.params.id, request.body.text),
+      body(['text'], { text, group: { type: 'string', maxLength: 40 } }),
+      async ({ params, body: { text, group } }) =>
+        (await memory()).update(me(), params.id, text, group?.trim()),
     );
     routes.delete<Params>('/api/memories/:id', async (request) => {
       await (await memory()).delete(me(), request.params.id);
@@ -480,7 +484,10 @@ export function api(
         `attachment; filename="memories.${plain ? 'txt' : 'json'}"`,
       );
       if (!plain) return reply.send(items);
-      const lines = items.map(({ text, savedAt }) => `- ${text} (saved ${savedAt.slice(0, 10)})`);
+      const lines = items.map(
+        ({ text, group, savedAt }) =>
+          `- ${text} (${group ? `${group}, ` : ''}saved ${savedAt.slice(0, 10)})`,
+      );
       return reply.type('text/plain; charset=utf-8').send(lines.join('\n') + '\n');
     });
     const short = { type: 'string', minLength: 1, maxLength: 200 };
@@ -506,6 +513,7 @@ export function api(
                   properties: { type: short, id: short },
                 },
                 corrects: short,
+                group: { type: 'string', maxLength: 40 },
                 sensitive: { type: 'boolean' },
                 savedAt: short,
               },

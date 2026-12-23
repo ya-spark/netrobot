@@ -11,6 +11,7 @@ import {
   type Step,
 } from '@netrobot/contracts';
 import type { Core } from '../index.js';
+import { memoryTools, useMemory } from './memory.js';
 
 /** What an engine is given to work on one job. */
 export interface Run {
@@ -61,18 +62,21 @@ export function actions(run: Run) {
   }
 
   async function untrusted(tool: string): Promise<boolean> {
+    if ((await memoryTools(run)).some(({ name }) => name === tool)) return false;
     const tools = await (await core.use('gateways')).toolsFor(scope);
     return tools.some(({ name, untrusted }) => name === tool && untrusted);
   }
 
-  async function call({ id, name, input }: ModelToolCall): Promise<Json> {
-    const gateways = await core.use('gateways');
+  async function call(asked: ModelToolCall): Promise<Json> {
+    const { id, name, input } = asked;
+    const own = (await memoryTools(run)).some((tool) => tool.name === name);
+    const gateways = own ? undefined : await core.use('gateways');
     // The same id each time this is tried, so that it never acts twice.
     const request = { id: `${job.id}/${id}`, tool: name, input };
     for (let attempt = 1; ; attempt++) {
       stop.throwIfAborted();
       try {
-        return await gateways.call(scope, request);
+        return gateways ? await gateways.call(scope, request) : await useMemory(run, asked);
       } catch (error) {
         if (!isPluginError(error) || error.code === 'needs_approval') throw error;
         if (!error.retry) return { error: error.message };
@@ -97,7 +101,9 @@ export async function ask(run: Run, messages: ModelMessage[]): Promise<ModelMess
   if (!agent?.model) throw new PluginFailure('invalid', 'This agent has no AI model.');
   const models = await core.use('models', agent.model.pluginId);
   const gateways = await core.use('gateways').catch(() => undefined);
-  const tools = gateways ? await gateways.toolsFor(scope) : [];
+  const own = await memoryTools(run);
+  const linked = gateways ? await gateways.toolsFor(scope) : [];
+  const tools = [...own, ...linked.filter(({ name }) => !own.some((tool) => tool.name === name))];
 
   let text = '';
   const toolCalls: ModelToolCall[] = [];

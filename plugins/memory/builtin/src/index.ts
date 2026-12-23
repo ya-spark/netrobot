@@ -63,10 +63,10 @@ function memory(core: Core): Memory {
       const all = await Array.fromAsync(each(scope));
       return { items: all.filter((item) => layer === undefined || item.layer === layer) };
     },
-    async update(scope, id, text) {
+    async update(scope, id, text, group) {
       const item = await get(scope, id);
       if (!item) throw new PluginFailure('not_found', 'That memory does not exist.');
-      return put(scope, { ...item, text });
+      return put(scope, { ...item, text, ...(group !== undefined && { group }) });
     },
     async delete(scope, id) {
       for (let next: Id | undefined = id; next !== undefined;) {
