@@ -10,6 +10,7 @@
     { "path": "plugins/agents/standard" },
     { "path": "plugins/gateways/builtin" },
     { "path": "plugins/memory/simple" },
+    { "path": "plugins/tools/web" },
     { "path": "plugins/safety/builtin" },
     { "path": "plugins/memory/builtin" },
     { "path": "plugins/models/claude" },

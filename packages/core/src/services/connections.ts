@@ -128,15 +128,20 @@ export class Connections {
       if (manifest.type !== 'tools') continue;
       const { id, name, description } = manifest;
       const server: ToolServer = { id, name, description, added: !bundled, tools: [] };
-      const spec = bundled ? manifestSignIn(this.options.packages, id) : undefined;
+      const spec = bundled ? manifest.signIn : undefined;
       if (spec) {
         const place = { workspaceId: scope.workspaceId, pluginId: id };
         const kept = await this.options.secrets.names(place);
+        const { setupUrl } = 'oauth' in spec ? spec.oauth : spec.key;
         server.signIn = {
+          kind: 'oauth' in spec ? 'oauth' : 'key',
           hasKey: kept.includes(clientName),
           connected: kept.some((name) => name.startsWith(signInName(''))),
-          ...(spec.setupUrl && { setupUrl: spec.setupUrl }),
+          ...(setupUrl && { setupUrl }),
         };
+      }
+      if (spec && 'oauth' in spec) {
+        // It cannot be started before someone has signed in.
         server.tools = Object.keys(manifest.tools ?? {}).map((name) => ({
           name,
           description: '',
@@ -328,14 +333,33 @@ export class Connections {
       JSON.stringify(tokens),
     );
 
+    await this.link(scope, pluginId, signInId);
+  }
+
+  /** For a server that takes a key the person pastes. */
+  async setKey(scope: Scope, pluginId: string, value: string): Promise<void> {
+    this.person(scope);
+    const spec = this.options.packages.find(
+      ({ manifest, bundled }) => bundled && manifest.id === pluginId,
+    )?.manifest.signIn;
+    if (!spec || !('key' in spec)) {
+      throw new PluginFailure('not_found', 'This server does not take a key.');
+    }
+    await this.forget(scope, pluginId);
+    const signInId = await this.signIn(scope, pluginId, { [spec.key.name]: value.trim() });
+    await this.link(scope, pluginId, signInId);
+  }
+
+  /** Puts an account into the gateway for this server, which is made if there is none. */
+  private async link(scope: Scope, pluginId: string, signInId: Id): Promise<void> {
     const gateways = await this.options.plugins().use('gateways');
     const before = (await gateways.list(scope)).find(({ tools }) =>
       tools.some((tool) => tool.pluginId === pluginId),
     );
-    const name = this.options.packages.find(({ manifest }) => manifest.id === pluginId)!;
+    const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId)!;
     await gateways.save(scope, {
       ...(before && { id: before.id }),
-      name: before?.name ?? name.manifest.name,
+      name: before?.name ?? found.manifest.name,
       tools: [
         ...(before?.tools.filter((tool) => tool.pluginId !== pluginId) ?? []),
         { pluginId, signInId },
@@ -345,9 +369,22 @@ export class Connections {
 
   /** Forgets the account, and tells the provider to as well. */
   async disconnect(scope: Scope, pluginId: string): Promise<void> {
-    const workspaceId = this.person(scope);
-    const { revokeUrl } = this.spec(pluginId);
-    const { secrets, plugins } = this.options;
+    this.person(scope);
+    await this.forget(scope, pluginId);
+    const gateways = await this.options.plugins().use('gateways');
+    for (const gateway of await gateways.list(scope)) {
+      const tools = gateway.tools.filter((tool) => tool.pluginId !== pluginId);
+      if (tools.length === gateway.tools.length) continue;
+      if (tools.length === 0) await gateways.delete(scope, gateway.id);
+      else await gateways.save(scope, { ...gateway, tools });
+    }
+  }
+
+  /** Removes the saved accounts, and tells the provider to forget them too. */
+  private async forget(scope: Scope, pluginId: string): Promise<void> {
+    const { workspaceId } = scope;
+    const revokeUrl = manifestSignIn(this.options.packages, pluginId)?.revokeUrl;
+    const { secrets } = this.options;
     for (const name of await secrets.names({ workspaceId, pluginId })) {
       if (!name.startsWith(signInName(''))) continue;
       const saved = await secrets.get({ workspaceId, pluginId, name });
@@ -358,13 +395,6 @@ export class Connections {
         await fetch(revokeUrl, { method: 'POST', body }).catch(() => undefined);
       }
       await secrets.delete({ workspaceId, pluginId, name });
-    }
-    const gateways = await plugins().use('gateways');
-    for (const gateway of await gateways.list(scope)) {
-      const tools = gateway.tools.filter((tool) => tool.pluginId !== pluginId);
-      if (tools.length === gateway.tools.length) continue;
-      if (tools.length === 0) await gateways.delete(scope, gateway.id);
-      else await gateways.save(scope, { ...gateway, tools });
     }
   }
 
@@ -441,5 +471,6 @@ export class Connections {
 
 function manifestSignIn(packages: PluginPackage[], pluginId: string) {
   const found = packages.find(({ manifest }) => manifest.id === pluginId);
-  return found?.bundled ? found.manifest.signIn?.oauth : undefined;
+  const spec = found?.bundled ? found.manifest.signIn : undefined;
+  return spec && 'oauth' in spec ? spec.oauth : undefined;
 }

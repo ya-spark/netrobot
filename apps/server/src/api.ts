@@ -363,6 +363,14 @@ export function api(server: FastifyInstance, core: () => NetroBot, version: stri
         return {};
       },
     );
+    routes.put<Params & { Body: { key: string } }>(
+      '/api/servers/:id/account-key',
+      body(['key'], { key: { type: 'string', minLength: 1, maxLength: 500 } }),
+      async (request) => {
+        await core().connections.setKey(me(), request.params.id, request.body.key);
+        return {};
+      },
+    );
     routes.post<Params>('/api/servers/:id/sign-in', async (request) => {
       const back = `http://${request.headers.host}/api/oauth/callback`;
       return { url: await core().connections.authorize(me(), request.params.id, back) };

@@ -39,7 +39,8 @@ export function mcpTools(
       client = started;
       if ('command' in server) {
         const transport = new StdioClientTransport({
-          command: server.command,
+          // The same Node that runs NetroBot, whether or not "node" can be found by name.
+          command: server.command === 'node' ? process.execPath : server.command,
           args: server.args ?? [],
           cwd: folder,
           env: { ...plainEnvironment(), ...(await environment()) },

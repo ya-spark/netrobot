@@ -73,17 +73,23 @@ const permissions = z.strictObject({
   manage: z.boolean().optional(),
 });
 
-const signIn = z.strictObject({
-  oauth: z.strictObject({
-    authorizeUrl: z.url({ protocol: /^https?$/ }),
-    tokenUrl: z.url({ protocol: /^https?$/ }),
-    revokeUrl: z.url({ protocol: /^https?$/ }).optional(),
-    scopes: z.array(text).min(1),
-    params: z.record(z.string(), z.string()).optional(),
-    /** Where the owner makes their key. */
-    setupUrl: z.url({ protocol: /^https$/ }).optional(),
-  }),
+const oauth = z.strictObject({
+  authorizeUrl: z.url({ protocol: /^https?$/ }),
+  tokenUrl: z.url({ protocol: /^https?$/ }),
+  revokeUrl: z.url({ protocol: /^https?$/ }).optional(),
+  scopes: z.array(text).min(1),
+  params: z.record(z.string(), z.string()).optional(),
+  /** Where the owner makes their key. */
+  setupUrl: z.url({ protocol: /^https$/ }).optional(),
 });
+
+const signIn = z.union([
+  z.strictObject({ oauth }),
+  z.strictObject({
+    /** A key the person pastes, given to the server under this name. */
+    key: z.strictObject({ name: text, setupUrl: z.url({ protocol: /^https$/ }).optional() }),
+  }),
+]);
 
 const names = z.array(text);
 const toolFacts = z.strictObject({

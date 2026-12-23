@@ -1,0 +1,38 @@
+{
+  "id": "web",
+  "type": "tools",
+  "name": "Web",
+  "description": "Searches the web and reads pages. Searching needs a key, reading does not.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "netrobot": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "command": "node",
+      "args": ["dist/server.js"]
+    }
+  },
+  "permissions": {
+    "commands": ["node"]
+  },
+  "signIn": {
+    "key": {
+      "name": "TAVILY_API_KEY",
+      "setupUrl": "https://tavily.com"
+    }
+  },
+  "tools": {
+    "search_web": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "read_page": {
+      "effect": "read",
+      "untrusted": true
+    }
+  },
+  "dataVersion": 1
+}
