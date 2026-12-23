@@ -14,6 +14,7 @@ import {
   type Message,
   isPluginError,
   type Price,
+  type Profile,
   type Rule,
   type ProviderModels,
   type Scope,
@@ -172,6 +173,7 @@ export function api(
         agents,
         mainMissing: core().main.possible() && !listed.some(({ id }) => id === main),
         setup: await core().needsSetup(me()),
+        intro: await core().intro.open(me()),
         ...(cap !== null && total >= cap * 0.8 && { nearCap: { spent: total, cap } }),
       };
     });
@@ -250,7 +252,12 @@ export function api(
         messages.push(...page.items);
         after = page.next;
       } while (after !== undefined);
-      return { messages, jobs: await core().jobs.inChat(me(), id) };
+      const intro = await core().intro.step(me(), id);
+      return {
+        messages,
+        jobs: await core().jobs.inChat(me(), id),
+        ...(intro && { intro }),
+      };
     });
     routes.delete<Params>('/api/chats/:id', async (request) => {
       for (const { job } of await core().jobs.inChat(me(), request.params.id)) {
@@ -970,6 +977,54 @@ export function api(
         return {};
       },
     );
+
+    const sentence = { type: 'string', maxLength: 2000 };
+    const zone = { type: 'string', minLength: 1, maxLength: 100 };
+    routes.get('/api/profile', async (): Promise<Profile> => ({
+      ...(await core().profile.get(me())),
+      tips: await core().tips.on(me()),
+    }));
+    routes.put<{ Body: Partial<Profile> & { timeZone: string } }>(
+      '/api/profile',
+      body(['timeZone'], {
+        timeZone: zone,
+        about: sentence,
+        name: sentence,
+        personality: sentence,
+        rules: sentence,
+        checkIn: { type: ['string', 'null'], maxLength: 5 },
+        tips: { type: 'boolean' },
+      }),
+      async (request) => {
+        const { timeZone, tips, ...change } = request.body;
+        await core().profile.save(me(), change, timeZone);
+        if (tips !== undefined) await core().tips.set(me(), tips);
+        return {};
+      },
+    );
+    routes.post('/api/intro', () => core().intro.start(me()));
+    routes.delete('/api/intro', async () => {
+      await core().intro.skip(me());
+      return {};
+    });
+    routes.post<{ Body: { step: number; answer: string | null; timeZone: string } }>(
+      '/api/intro/answer',
+      body(['step', 'answer', 'timeZone'], {
+        step: { type: 'integer', minimum: 0 },
+        answer: { type: ['string', 'null'], maxLength: 2000 },
+        timeZone: zone,
+      }),
+      async (request) => {
+        const { step, answer, timeZone } = request.body;
+        await core().intro.answer(me(), step, answer, timeZone);
+        return {};
+      },
+    );
+    routes.get('/api/tip', async () => ({ tip: (await core().tips.get(me())) ?? null }));
+    routes.delete<Params>('/api/tip/:id', async (request) => {
+      await core().tips.close(me(), request.params.id);
+      return {};
+    });
 
     const days = { type: ['integer', 'null'], minimum: 1 };
     routes.get('/api/settings', async () => ({
