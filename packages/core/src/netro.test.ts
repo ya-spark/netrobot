@@ -72,7 +72,11 @@ test('setup makes Netro, who says hello', async () => {
 });
 
 test('an agent is created only by a click on what was shown', async () => {
-  const asked = await use('create_agent', { name: 'Jobs', instructions: 'Find job openings.' });
+  const asked = await use('create_agent', {
+    name: 'Jobs',
+    instructions: 'Find job openings.',
+    skills: 'none',
+  });
   expect(asked).toHaveProperty('waiting');
   expect(await agents()).toHaveLength(1);
   const [change] = await netrobot.changes.waiting(person());
@@ -123,16 +127,16 @@ test('a change is shown in parts, in the chat it was asked for in', async () => 
 
 test('a new agent is given the skills that fit, and none is forgotten', async () => {
   const list = await netrobot.plugins.use('agents');
-  const skill = { description: 'Fits it to a job', text: 'Ask first.', files: [] };
-  const made = { ...skill, name: 'Resume writer', madeBy: 'person' } as const;
+  const skill = { description: 'Bakes to order', text: 'Ask first.', files: [] };
+  const made = { ...skill, name: 'Cake baker', madeBy: 'person' } as const;
   const { id } = await list.saveSkill(person(), made);
-  const asked = { name: 'Resumes', instructions: 'Write resumes.' };
-  await expect(use('create_agent', asked)).rejects.toThrow('Resume writer (Fits it to a job)');
-  await use('create_agent', { ...asked, skills: 'resume writer' });
+  const asked = { name: 'Bakery', instructions: 'Bake cakes.' };
+  await expect(use('create_agent', asked)).rejects.toThrow('Cake baker (Bakes to order)');
+  await use('create_agent', { ...asked, skills: 'cake baker' });
   const [change] = await netrobot.changes.waiting(person());
-  expect(change!.parts).toContainEqual({ label: 'Skills', text: 'Resume writer' });
+  expect(change!.parts).toContainEqual({ label: 'Skills', text: 'Cake baker' });
   await click();
-  expect((await agents()).find(({ name }) => name === 'Resumes')!.skillIds).toEqual([id]);
+  expect((await agents()).find(({ name }) => name === 'Bakery')!.skillIds).toEqual([id]);
 });
 
 test('holding back happens at once, and allowing more again takes a click', async () => {
@@ -162,7 +166,7 @@ test('adding and deleting plugins waits for a click', async () => {
 });
 
 test('passes a task to another agent and brings back the answer', async () => {
-  await use('create_agent', { name: 'Inbox', instructions: 'Sort email.' });
+  await use('create_agent', { name: 'Inbox', instructions: 'Sort email.', skills: 'none' });
   await click();
   const answer = await use('ask_agent', { agent: 'inbox', task: 'What needs me?' });
   expect(answer).toEqual({ status: 'done', reply: 'Three emails need you.' });
