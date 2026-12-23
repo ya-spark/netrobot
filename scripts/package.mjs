@@ -86,4 +86,10 @@ await cp(
   join(out, windows ? 'netrobot.cmd' : 'netrobot'),
 );
 if (!windows) await chmod(join(out, 'netrobot'), 0o755);
+await cp(join(root, 'installer', 'launch.mjs'), join(out, 'launch.mjs'));
+// Says which data this version understands, so that a newer one can convert back to it.
+const { migrations } = await import(
+  new URL('../packages/core/dist/data/migrations/index.js', import.meta.url).href
+);
+await writeFile(join(out, 'migrations.json'), JSON.stringify(Object.keys(migrations)));
 console.log(`Made ${out}`);

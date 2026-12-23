@@ -7,6 +7,7 @@ import { Library, RemovePlugin } from './Library.js';
 import { ImportAgent, ShareAgent } from './Packs.js';
 import { Senders } from './Senders.js';
 import { SharingCard } from './SharingCard.js';
+import { DataCards } from './DataCard.js';
 import { words } from './words.js';
 
 const Problem = ({ text }: { text: string | undefined }) =>
@@ -351,6 +352,7 @@ export function Settings({ agents }: { agents: Agent[] }) {
       <CostsCard agents={agents} />
       {value && <SettingsForm saved={value} />}
       <SharingCard />
+      <DataCards />
     </section>
   );
 }

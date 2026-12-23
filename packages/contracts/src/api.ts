@@ -217,3 +217,32 @@ export interface Sharing {
   on: boolean;
   links: string[];
 }
+
+export interface BackupSettings {
+  every: 'off' | 'day' | 'week';
+  /** The folder they are saved in. */
+  to: string;
+  /** How many to keep. */
+  keep: number;
+}
+
+export interface Backups extends BackupSettings {
+  /** Newest first. */
+  found: string[];
+  last?: { at: string; problem?: string };
+}
+
+export interface UpdateState {
+  check: boolean;
+  channel: 'stable' | 'beta';
+  version: string;
+  /** Whether this copy was installed from a download, and can update itself. */
+  canInstall: boolean;
+  newer?: string;
+  previous?: string;
+  /** A version is in place, and starts when NetroBot is opened again. */
+  restart?: boolean;
+  /** Added plugins the newer version would not run. */
+  breaks: string[];
+  problem?: string;
+}

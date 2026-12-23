@@ -20,3 +20,5 @@ export { type Jobs, type Request } from './services/jobs.js';
 export { type Session } from './services/sessions.js';
 export { Recovery, withRecovery } from './recovery.js';
 export { type Plan, Replacer } from './replacer.js';
+export { restore, snapshot, snapshots } from './data/snapshot.js';
+export { type Installed } from './services/updates.js';

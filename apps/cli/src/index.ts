@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { newRecoveryCode, resetPassword, restoreOriginals, startServer } from '@netrobot/server';
+import {
+  backUpNow,
+  newRecoveryCode,
+  resetPassword,
+  restoreBackup,
+  restoreOriginals,
+  startServer,
+} from '@netrobot/server';
 import { askPassword } from './password.js';
 
 const help = `Usage: netrobot <command> [--data <folder>]
@@ -10,6 +17,8 @@ const help = `Usage: netrobot <command> [--data <folder>]
                      and --open to open it in the browser
   reset-password     Set a new password if you forgot yours
   recovery-code      Make a new code for the recovery page. The one before stops working
+  backup [folder]    Make a backup file of your data
+  restore <file>     Put a backup in place of your data. Stop NetroBot first
   restore-originals  Use only the plugins that came with NetroBot, from the next start
 
   --data   Keep your data in another folder than .netrobot in your home folder
@@ -96,6 +105,16 @@ const commands: Record<string, () => Promise<void>> = {
 
 Keep it somewhere safe, and not on this computer. It is not shown again.`);
   },
+  backup: async () => {
+    console.log(`Backed up to ${await backUpNow(more[0], values.data)}`);
+  },
+  restore: async () => {
+    const [file] = more;
+    if (!file) fail('Say which backup file to restore.');
+    const { lostKeys } = await restoreBackup(file, values.data);
+    console.log('Your data is as it was in the backup.');
+    if (lostKeys) console.log('Saved passwords and keys could not be opened. Enter them again.');
+  },
   'restore-originals': async () => {
     await restoreOriginals(data);
     console.log(
@@ -106,7 +125,10 @@ Keep it somewhere safe, and not on this computer. It is not shown again.`);
 
 if (values.help || command === undefined) {
   console.log(help);
-} else if (!Object.hasOwn(commands, command) || more.length > 0) {
+} else if (
+  !Object.hasOwn(commands, command) ||
+  more.length > (command === 'backup' || command === 'restore' ? 1 : 0)
+) {
   fail(`Unknown command: ${positionals.join(' ')}\n\n${help}`);
 } else {
   try {

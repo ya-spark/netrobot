@@ -30,6 +30,12 @@ The program and your data are apart. Your data is in the folder `.netrobot` in y
 
 To move to a new computer, stop NetroBot, copy the folder, and install NetroBot on the new one.
 
+## Updates and backups
+
+In **Settings**, NetroBot shows when a new version is out. It installs one only when you press the button, and backs everything up first. **Go back** returns to the version before, and keeps your data.
+
+Backups are off until you turn them on there. A backup holds your chats, memory, files and settings, but not the key that opens your saved passwords, so you type those again on a new computer. From a terminal, `netrobot backup <folder>` makes one, and `netrobot restore <file>` puts one back while NetroBot is stopped.
+
 ## Agents that never stop
 
 Agents work only while the computer is on and awake. For ones that never stop, install NetroBot on a small home server or a cloud machine, with the command or Docker above. Keep it closed to the internet, and reach it through a private connection such as SSH:
