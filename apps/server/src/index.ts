@@ -87,6 +87,8 @@ async function startCore(options: StartOptions): Promise<NetroBot> {
   await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the first agent', { reason: String(error) });
   });
+  // For those who set NetroBot up before there were any.
+  await core.starterSkills(core.scopes.make(owner));
   for (const item of bad) {
     core.log('error', 'core', `The plugin in ${item.folder} cannot be used`, item.problems);
   }
