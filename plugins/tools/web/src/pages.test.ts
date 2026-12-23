@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from 'vitest';
-import { isPublic, readPage } from './pages.js';
+import { isPublic } from '@netrobot/plugin-sdk/web';
+import { readPage } from './pages.js';
 import { searchWeb } from './search.js';
 
 test('knows the public web from your own computer and network', () => {

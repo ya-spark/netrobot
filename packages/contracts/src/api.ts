@@ -115,3 +115,17 @@ export interface Waiting {
   action: Action;
   suggested: (Pick<Permission, 'agentId' | 'action' | 'only'> & { text: string })[];
 }
+
+/** A skill as read from a file or a link, before the person has added it. */
+export interface SkillPreview {
+  name: string;
+  description: string;
+  author?: string;
+  text: string;
+  files: { path: string; text?: string }[];
+  warnings: string[];
+  /** The text of SKILL.md and then of each file, with hidden characters made visible. */
+  shown: string[];
+  /** The skill of the same name that this would replace. */
+  replaces?: { id: Id; shown: string };
+}

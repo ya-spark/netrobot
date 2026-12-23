@@ -200,6 +200,23 @@ export const words = {
   accountKey: 'Key',
   newKey: 'Key saved. Type another to replace it.',
 
+  skills: 'Skills',
+  skillsNote:
+    'A skill is written instructions for a job. It gives an agent no extra permissions, and nothing in it is ever run.',
+  addSkill: 'Add a skill someone else wrote',
+  skillFile: 'A SKILL.md file or a ZIP',
+  skillLink: 'Or a link, such as a folder on GitHub',
+  readIt: 'Read it first',
+  writtenBy: (author?: string) =>
+    author ? `Written by ${author}` : 'It does not say who wrote it.',
+  notText: 'Not a text file. It is kept by name only.',
+  replaces: 'You already have a skill with this name. See what yours says now.',
+  givenTo: 'Which agents use it',
+  writeSkill: 'Write your own',
+  skillName: 'Skill name',
+  skillAbout: 'What it is for',
+  skillText: 'Instructions',
+
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',
