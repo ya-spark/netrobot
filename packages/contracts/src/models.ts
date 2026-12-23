@@ -1,0 +1,50 @@
+import type { Id, Json, Scope } from './basics.js';
+import type { ToolInfo } from './gateways.js';
+import type { Base } from './plugin.js';
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  /** Runs on the user's own computer, so it costs nothing. */
+  local: boolean;
+  /** Can ask for tools. */
+  tools: boolean;
+  contextTokens: number;
+  /** In US dollars for a million tokens. Missing if it is not known. */
+  price?: { input: number; output: number };
+}
+
+export interface ModelToolCall {
+  id: string;
+  name: string;
+  input: Json;
+}
+
+export interface ModelMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  text: string;
+  files?: Id[];
+  /** What an assistant message asked for. */
+  toolCalls?: ModelToolCall[];
+  /** Which of those a tool message answers. */
+  toolCallId?: string;
+}
+
+export type ModelPart =
+  | { type: 'text'; text: string }
+  | { type: 'tool'; call: ModelToolCall }
+  | {
+      type: 'end';
+      reason: 'done' | 'tool' | 'length' | 'refused';
+      inputTokens: number;
+      outputTokens: number;
+    };
+
+export interface Models extends Base {
+  list(): Promise<ModelInfo[]>;
+  /** Always finishes with an "end" part. A caller that stops reading ends the request. */
+  run(
+    scope: Scope,
+    request: { model: string; messages: ModelMessage[]; tools: ToolInfo[]; maxTokens?: number },
+  ): AsyncIterable<ModelPart>;
+}

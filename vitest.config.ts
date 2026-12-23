@@ -1,5 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  test: { include: ['{apps,packages,plugins}/**/*.test.ts', '{eslint,tests}/**/*.test.{js,ts}'] },
+  test: {
+    include: ['{apps,packages,plugins,eslint,tests}/**/*.test.{js,ts}'],
+    exclude: [...configDefaults.exclude, '**/dist/**'],
+  },
 });

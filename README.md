@@ -29,9 +29,11 @@ This installs what it needs, builds NetroBot and shows the address to open. Only
 
 ```
 apps/        the server, web app and command-line tool
-packages/    code the apps and plugins share
+packages/    code the apps and plugins share, and the plugin SDK
 plugins/     one folder per type, then one per plugin (coming next)
 ```
+
+To write a plugin, start with the [plugin SDK](packages/plugin-sdk/README.md).
 
 `npm run check` builds everything and runs the type, lint and test checks that every pull request must pass. Plugins never import each other, and a lint rule enforces it.
 
