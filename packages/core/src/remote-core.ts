@@ -37,6 +37,7 @@ export function coreHandlers(core: Core, plugin: () => Peer): AnyCalls {
       }),
     act: (scope: Scope, callId: Id, action: Action, run: number) =>
       core.act(scope, callId, action, () => plugin().call('run', run) as Promise<Json>),
+    memories: (scope: Scope) => core.memories(scope),
     log: (level: 'info' | 'warn' | 'error', message: string, data?: Json) =>
       core.log(level, message, data),
     findPlugin: async (type: PluginType, pluginId?: string, signInId?: Id) => {
@@ -88,6 +89,7 @@ export function remoteCore(peer: () => Peer, about: { pluginId: string; folder: 
     manage: forward(parts.manage, 'manage'),
     settings: (scope: Scope) => peer().call('settings', scope),
     secret: (scope: Scope, name: string) => peer().call('secret', scope, name),
+    memories: (scope: Scope) => peer().call('memories', scope),
     profile: (scope: Scope) => peer().call('profile', scope),
     log: (level: string, message: string, data?: Json) =>
       void peer()

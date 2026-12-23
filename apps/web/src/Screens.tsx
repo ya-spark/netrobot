@@ -3,6 +3,7 @@ import type {
   Agent,
   GatewayView,
   LibraryView,
+  Memories,
   Page,
   PluginForm,
   Template,
@@ -460,6 +461,8 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
     avatar: agent?.avatar ?? '',
     instructions: agent?.instructions ?? '',
   });
+  const memories = useLoaded<Memories>('/api/memories');
+  const [remembers, setRemembers] = useState<string[]>(agent?.memoryIds ?? ['own', 'shared']);
   const { act, problem, done } = useAct();
 
   function start(id: string) {
@@ -483,13 +486,18 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
     event.preventDefault();
     void act(async () => {
       if (agent) {
-        await call(`/api/agents/${agent.id}`, 'PATCH', { ...fields, gatewayIds: linked });
+        await call(`/api/agents/${agent.id}`, 'PATCH', {
+          ...fields,
+          gatewayIds: linked,
+          memoryIds: remembers,
+        });
         await give(agent.id);
         await reload();
       } else {
         const made = await call<Agent>('/api/agents', 'POST', {
           ...fields,
           gatewayIds: linked,
+          memoryIds: remembers,
           ...(templateId && { templateId }),
         });
         await give(made.id);
@@ -575,6 +583,29 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
                 onChange={(event) =>
                   setLinked(
                     event.target.checked ? [...linked, id] : linked.filter((item) => item !== id),
+                  )
+                }
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>{words.memories}</legend>
+          <p className="quiet">{words.memoriesNote}</p>
+          {[
+            { id: 'own', name: words.ownMemory },
+            ...(memories.value?.places ?? []).filter(({ id }) => id !== agent?.id),
+          ].map(({ id, name }) => (
+            <label key={id} className="check">
+              <input
+                type="checkbox"
+                checked={remembers.includes(id)}
+                onChange={(event) =>
+                  setRemembers(
+                    event.target.checked
+                      ? [...remembers, id]
+                      : remembers.filter((item) => item !== id),
                   )
                 }
               />

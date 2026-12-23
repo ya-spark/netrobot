@@ -1,4 +1,12 @@
-import type { Agent, ChatFile, Gateway, LibraryView, PluginForm, Skill } from '@netrobot/contracts';
+import type {
+  Agent,
+  ChatFile,
+  Gateway,
+  LibraryView,
+  Memories,
+  PluginForm,
+  Skill,
+} from '@netrobot/contracts';
 import { type ReactNode, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Copy } from './Copy.js';
@@ -296,6 +304,7 @@ export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(
   const gateways = useLoaded<Gateway[]>('/api/gateways');
   const plugins = useLoaded<PluginForm[]>('/api/plugins');
   const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  const memories = useLoaded<Memories>('/api/memories');
   const skills = useLoaded<Skill[]>('/api/skills');
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -317,8 +326,15 @@ export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(
   const having = (ids: string[], all: { id: string }[] | undefined) =>
     all ? ids.filter((id) => all.some((one) => one.id === id)) : ids;
 
+  /** Its own memory first, which has the same id for every agent. */
+  const places = memories.value && [
+    { id: 'own', name: words.ownMemory },
+    ...memories.value.places.filter(({ id }) => id !== agent.id),
+  ];
+
   const pluginName = (id: string) => plugins.value?.find((plugin) => plugin.id === id)?.name ?? id;
-  const failed = problem ?? gateways.problem ?? libraries.problem ?? skills.problem;
+  const failed =
+    problem ?? gateways.problem ?? libraries.problem ?? memories.problem ?? skills.problem;
   return (
     <Pane title={words.connectedTo(agent.name)} close={close}>
       {failed && (
@@ -330,7 +346,7 @@ export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(
         title={words.gateways}
         about={words.gatewaysAbout}
         link="#/gateways"
-        none={words.noGateways}
+        none={words.noGateway}
         all={gateways.value?.map(({ id, name, tools }) => ({
           id,
           name,
@@ -360,6 +376,16 @@ export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(
         choose={(libraryIds) =>
           void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds }))
         }
+      />
+      <Choices
+        title={words.memories}
+        about={words.memoriesNote}
+        link="#/memory"
+        none=""
+        all={places}
+        chosen={having(agent.memoryIds ?? ['own', 'shared'], places)}
+        disabled={busy}
+        choose={(memoryIds) => change({ memoryIds })}
       />
       <Choices
         title={words.skills}

@@ -183,7 +183,10 @@ export const words = {
   profileNote:
     'Who you are, and how your main assistant should be. Changes count from the next message.',
   aboutYou: 'About you',
-  aboutYouNote: 'All your agents are told this.',
+  aboutYouNote:
+    'This is also at the top of the Shared memory. Every agent that uses that memory follows it.',
+  aboutYouInShared:
+    'Who you are and what you prefer. Every agent that uses this memory always knows it, and adds to it as you chat.',
   yourAssistant: 'Your assistant',
   personality: 'Personality',
   rules: 'Rules',
@@ -210,6 +213,21 @@ export const words = {
   dontSave: 'Don’t save',
   nothingRemembered: 'Nothing is remembered yet.',
   group: 'Group',
+  inMemory: 'Memory',
+  memories: 'Memories',
+  memoriesNote: 'What it knows, and where it can save what you tell it.',
+  ownMemory: 'Its own',
+  sharedMemory: 'Shared',
+  addMemory: 'Add a memory',
+  addMemoryNote:
+    'A memory of its own for a client, a project or anything else. Then choose which agents use it, on the page of each agent.',
+  memoryName: 'Name',
+  rename: 'Rename',
+  deleteMemory: 'Delete memory',
+  confirmDeleteMemory: (name: string, count: number) =>
+    `Delete the memory "${name}" and everything in it (${count})?`,
+  memoryUsedBy: (names: string[]) => `Used by ${names.join(', ')}`,
+  usedByNone: 'No agent uses this memory. Choose it on the page of an agent.',
   memoryCount: (count: number) => (count === 1 ? '1 memory' : `${count} memories`),
   notSorted: 'Not sorted yet',
   savedOn: (date: string) => `Saved ${date}`,

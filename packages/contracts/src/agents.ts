@@ -12,6 +12,8 @@ export interface Agent {
   /** What it can reach. The safety plugin's rules say what it may do there. */
   gatewayIds: Id[];
   skillIds: Id[];
+  /** The memories it uses, "own" being its own. Without any choice, its own and the shared one. */
+  memoryIds?: Id[];
 }
 
 export type Template = Omit<Agent, 'id'> & { templateId: string };

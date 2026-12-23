@@ -126,6 +126,7 @@ export function Menu(props: Props) {
           {link('libraries', words.libraries)}
           {link('skills', words.skills)}
           {link('memory', words.memory)}
+          {link('gateways', words.gateways)}
           {link('plugins', words.plugins)}
         </div>
 

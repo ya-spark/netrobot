@@ -1,12 +1,19 @@
 import {
   groupName,
+  groupsForModel,
+  type Job,
   type Json,
   type Memory,
   type MemoryItem,
+  type MemoryPlace,
   type ModelToolCall,
+  placeIn,
+  placesLine,
   type Scope,
   type ToolInfo,
+  usualMemory,
 } from '@netrobot/contracts';
+import type { Core } from '../index.js';
 import type { Run } from './tools.js';
 
 const save = 'save_memory';
@@ -15,7 +22,7 @@ const longest = 500;
 
 const text = (description: string) => ({ type: 'string', description });
 
-const tools: ToolInfo[] = [
+const tools = (places: MemoryPlace[]): ToolInfo[] => [
   {
     name: save,
     description:
@@ -26,13 +33,13 @@ const tools: ToolInfo[] = [
         text: text(
           'One short sentence that makes sense by itself. Write "The user", never "I" or "my", such as "The user\'s name is Bob".',
         ),
-        about: {
+        memory: {
           type: 'string',
-          enum: ['user', 'job'],
-          description: '"user" for a fact about the user. "job" for how you alone should work.',
+          enum: [...new Set(places.map((place) => place.name))],
+          description: `Leave out, for "${usualMemory(places).name}". Give another only if the user names it, or the fact is only about it.`,
         },
         group: text(
-          'What it is about, in one or two words, such as "About me", "Family", "Work" or "Food". Use a group there already if it fits.',
+          'What it is about, in one or two words, such as "Family", "Work" or "Food". Use "About the user" for who the user is and what they like or prefer. Use a group there already if it fits, and never the name of a memory.',
         ),
         replaces: text('The memory this corrects, word for word. Leave out if there is none.'),
         sensitive: {
@@ -40,7 +47,7 @@ const tools: ToolInfo[] = [
           description: 'True for health, money, identity numbers, religion, politics or the like.',
         },
       },
-      required: ['text', 'about', 'group'],
+      required: ['text', 'group'],
     },
     effect: 'change',
   },
@@ -70,13 +77,31 @@ export async function memoryGroups(memory: Memory, scope: Scope): Promise<string
 }
 
 /** Without these, a model guesses that it forgets everything when a chat ends. */
-export const memoryRules = `You have a memory that lasts from one chat to the next. The user can see and change it on the Memory screen.
+const memoryRules = `You have a memory that lasts from one chat to the next. The user can see and change it on the Memory screen.
 When the user asks you to remember something, call ${save}, and say it is saved only once the tool says so. To forget something, call ${forget}. Never say that you cannot save things, whatever was said earlier in the chat.`;
 
+/** What the agent is told about its memories. */
+export async function aboutMemory(core: Core, scope: Scope, job: Job): Promise<string[]> {
+  const places = await usable({ core, scope, job });
+  if (places.length === 0) return [];
+  // Only a help with choosing one, so the job goes on without it.
+  const groups = await memoryGroups(await core.use('memory'), scope).catch(() => []);
+  return [
+    memoryRules,
+    `${placesLine(places, job.agentId)}\nUse "${usualMemory(places).name}", unless the user names another or it is only about another.`,
+    `Memories are in these groups: ${groupsForModel(groups)}.`,
+  ];
+}
+
 /** Only for the person's own messages, so that nobody else decides what is remembered. */
-export async function memoryTools({ core, job }: Pick<Run, 'core' | 'job'>): Promise<ToolInfo[]> {
+async function usable({ core, scope, job }: Pick<Run, 'core' | 'scope' | 'job'>) {
   if (job.from.type !== 'person') return [];
-  return (await core.use('memory').catch(() => undefined)) ? tools : [];
+  return (await core.use('memory').catch(() => undefined)) ? core.memories(scope) : [];
+}
+
+export async function memoryTools(run: Run): Promise<ToolInfo[]> {
+  const places = await usable(run);
+  return places.length > 0 ? tools(places) : [];
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -107,22 +132,30 @@ export async function useMemory(run: Run, { name, input }: ModelToolCall): Promi
 
   // Also when this is tried again after a restart.
   if (found) return { saved: found.text };
-  let corrects: string | undefined;
+  let before: MemoryItem | undefined;
   if (typeof given['replaces'] === 'string' && given['replaces'].trim() !== '') {
     const old = await find(given['replaces']);
     if (!old.found) return missing(old.close);
-    corrects = old.found.id;
+    before = old.found;
   }
-  const own = given['about'] === 'job';
-  const group = groupName(given['group'], await memoryGroups(memory, scope));
+  const places = await core.memories(scope);
+  const named = places.find((place) => same(place.name, String(given['memory'] ?? '')));
+  if (!named && given['memory'] !== undefined && !before) {
+    return { error: `Choose a memory: ${places.map((place) => place.name).join(', ')}.` };
+  }
+  const place = named ?? usualMemory(places);
+  // Some models give the memory's name again, which would sort nothing.
+  const group = places.some((one) => same(one.name, String(given['group'] ?? '')))
+    ? undefined
+    : groupName(given['group'], await memoryGroups(memory, scope), before ?? placeIn(place));
   const item = await memory.save(scope, {
     text: wanted,
-    layer: own ? 'agent' : 'user',
-    ownerId: own ? job.agentId : 'owner',
+    // A correction stays where the memory it corrects is, for all who use that one.
+    ...(before ? { layer: before.layer, ownerId: before.ownerId } : placeIn(place)),
     source: { type: 'chat', id: `${job.agentId}/${job.chatId}` },
     sensitive: given['sensitive'] === true,
     ...(group !== undefined && { group }),
-    ...(corrects !== undefined && { corrects }),
+    ...(before && { corrects: before.id }),
   });
-  return { saved: item.text };
+  return { saved: item.text, ...(!before && { in: place.name }) };
 }

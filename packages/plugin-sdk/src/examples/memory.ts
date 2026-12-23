@@ -1,5 +1,5 @@
 import type { Core, Memory, MemoryItem } from '../index.js';
-import { healthy, PluginFailure } from '../index.js';
+import { healthy, memoryOf, PluginFailure } from '../index.js';
 import { records } from './records.js';
 
 const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
@@ -10,7 +10,7 @@ export async function exampleMemory(core: Core): Promise<Memory> {
   return {
     ...healthy,
     save: (scope, item) => memories.save(scope, { ...item, savedAt: new Date().toISOString() }),
-    async recall(scope, about, limit) {
+    async recall(scope, about, limit, from) {
       const all = await memories.all(scope);
       const corrected = new Set(all.map(({ corrects }) => corrects));
       const wanted = words(about);
@@ -18,8 +18,10 @@ export async function exampleMemory(core: Core): Promise<Memory> {
         all
           .filter(({ id }) => !corrected.has(id))
           // One agent's own notes are not for another.
-          .filter(
-            (item) => item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
+          .filter((item) =>
+            from
+              ? from.includes(memoryOf(item))
+              : item.layer !== 'agent' || item.ownerId === (scope.agentId ?? item.ownerId),
           )
           .map((item) => ({ item, score: words(item.text).intersection(wanted).size }))
           .filter(({ score }) => score > 0)

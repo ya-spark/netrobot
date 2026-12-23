@@ -2,6 +2,7 @@ import { type Id, PluginFailure, type Profile, type Rule, type Scope } from '@ne
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { Plugins } from '../plugins.js';
+import type { Memories } from './memories.js';
 import type { MainAgent } from './main-agent.js';
 import type { Scheduler } from './scheduler.js';
 import type { Scopes } from './scopes.js';
@@ -24,6 +25,7 @@ export interface ProfileOptions {
   scopes: Scopes;
   plugins: () => Plugins;
   main: () => MainAgent;
+  memories: () => Memories;
   scheduler: () => Scheduler;
 }
 
@@ -67,14 +69,23 @@ export class ProfileService {
   }
 
   /**
-   * What an agent is told at the start of a job. Every agent knows who the person is. The
-   * personality and the rules are for the main assistant alone.
+   * What an agent is told at the start of a job. Every agent that uses the shared memory knows
+   * who the person is, as that is a part of it. The personality and the rules are for the main assistant alone.
    */
   async tell(scope: Scope): Promise<string> {
     const { workspaceId, agentId } = this.options.scopes.check(scope);
     const { about, personality, rules } = await this.kept(workspaceId);
     const isMain = agentId !== undefined && agentId === (await this.options.main().id(workspaceId));
-    const parts = about ? [`About the user, in their own words:\n${about}`] : [];
+    const memories = this.options.memories();
+    const parts: string[] = [];
+    if ((await memories.forAgent(scope)).some(({ kind }) => kind === 'shared')) {
+      // Without the memory plugin, there is still what the person wrote.
+      const learned = await memories.aboutUser(scope).catch(() => []);
+      const known = [...(about ? [about] : []), ...learned.map((text) => `- ${text}`)];
+      if (known.length > 0) {
+        parts.push(`About the user. Act on what they prefer:\n${known.join('\n')}`);
+      }
+    }
     if (isMain && personality) parts.push(`How the user wants you to talk:\n${personality}`);
     if (isMain && rules) {
       parts.push(
