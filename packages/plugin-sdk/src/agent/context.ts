@@ -1,5 +1,5 @@
-import type { Core, Job, ModelMessage, Scope } from '@netrobot/plugin-sdk';
-import { PluginFailure } from '@netrobot/plugin-sdk';
+import { type Job, type ModelMessage, PluginFailure, type Scope } from '@netrobot/contracts';
+import type { Core } from '../index.js';
 
 /** How many characters a model is assumed to read in one token. */
 const perToken = 4;

@@ -9,7 +9,8 @@
     "./testing": "./dist/testing/index.js",
     "./examples": "./dist/examples/index.js",
     "./ai-sdk": "./dist/ai-sdk.js",
-    "./web": "./dist/web.js"
+    "./web": "./dist/web.js",
+    "./agent": "./dist/agent/index.js"
   },
   "dependencies": {
     "@netrobot/contracts": "0.0.0"

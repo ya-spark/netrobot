@@ -262,6 +262,16 @@ export class NetroBot {
         return 'token' in result;
       },
       version: options.version ?? '0.5.0',
+      describe: async (scope, { chatId, messageId }) => {
+        let after: string | undefined;
+        do {
+          const page = await this.chats.messages(scope, chatId, after);
+          const found = page.items.find(({ id }) => id === messageId);
+          if (found) return found.text.slice(0, 200);
+          after = page.next;
+        } while (after !== undefined);
+        return 'A job';
+      },
     });
     this.recovery = new Recovery(db, options.packages);
     this.tidying = setInterval(() => void this.tidy(), day);

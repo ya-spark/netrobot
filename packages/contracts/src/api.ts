@@ -193,6 +193,19 @@ export interface PluginPreview {
 export interface PluginShelf {
   removed: { id: string; name: string; type: PluginType }[];
   back: { slot: PluginType; name: string }[];
+  /** Installed and not in use, where only one can be on. */
+  others: { id: string; name: string; type: PluginType }[];
+}
+
+/** What using another plugin in place of the present one would do. */
+export interface PluginSwitch {
+  name: string;
+  replaces: string;
+  /** What will not move over, and why. */
+  left: string[];
+  /** Jobs that are not finished. They are cancelled if the change is made now. */
+  jobs: string[];
+  needsPassword: boolean;
 }
 
 /** Someone who has written to NetroBot on a channel. */

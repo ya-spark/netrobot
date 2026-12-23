@@ -8,6 +8,8 @@ import {
   PluginFailure,
   type PluginPreview,
   type PluginShelf,
+  type PluginSwitch,
+  type Job,
   type Scope,
   singleTypes,
 } from '@netrobot/contracts';
@@ -18,7 +20,7 @@ import type { Secrets } from '../data/secrets.js';
 import { type PluginPackage, readPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
 import { offOption, turnedOff } from '../recovery.js';
-import type { Replacer } from '../replacer.js';
+import type { Plan, Replacer } from '../replacer.js';
 import type { Scopes } from './scopes.js';
 import { filesAt, folderWith, unzip } from './skills.js';
 
@@ -33,6 +35,8 @@ export interface LibraryOptions {
   /** Whether this is the owner's password. */
   password: (typed: string) => Promise<boolean>;
   version: string;
+  /** What a job was asked to do, for showing it to the owner. */
+  describe: (scope: Scope, job: Job) => Promise<string>;
 }
 
 /** These protect everything else, so replacing one needs the password again. */
@@ -45,6 +49,9 @@ const bad = (message: string) => new PluginFailure('invalid', message);
 export class Library {
   /** What has been read and shown, waiting for the person to say yes. */
   private readonly read_ = new Map<string, PluginPackage>();
+
+  /** The changes that have been shown, waiting for the person to say yes. */
+  private readonly plans = new Map<string, Plan>();
 
   constructor(private readonly options: LibraryOptions) {}
 
@@ -145,6 +152,42 @@ export class Library {
     await this.options.replacer().goBack(scope, slot);
   }
 
+  /** Shows what using an installed plugin in place of the present one would do. */
+  async plan(scope: Scope, id: string): Promise<PluginSwitch> {
+    this.person(scope);
+    const item = this.find(id);
+    const plan = await this.options.replacer().plan(item);
+    this.plans.set(id, plan);
+    const jobs = await Promise.all(plan.jobs.map((job) => this.options.describe(scope, job)));
+    return {
+      name: item.manifest.name,
+      replaces: this.find(plan.from).manifest.name,
+      left: [
+        ...(plan.unreadable ? [plan.unreadable] : []),
+        ...plan.left.map(({ reason }) => reason),
+      ],
+      jobs,
+      needsPassword: guards.includes(item.manifest.type),
+    };
+  }
+
+  /** Makes the change that was shown. */
+  async use(
+    scope: Scope,
+    id: string,
+    { password, stopJobs = false }: { password?: string; stopJobs?: boolean } = {},
+  ): Promise<void> {
+    this.person(scope);
+    const item = this.find(id);
+    const plan = this.plans.get(id);
+    if (!plan) throw bad('Look at what will change first.');
+    if (guards.includes(item.manifest.type) && !(await this.options.password(password ?? ''))) {
+      throw new PluginFailure('not_allowed', 'Type your password to change this one.');
+    }
+    await this.options.replacer().replace(scope, item, plan, { stopJobs });
+    this.plans.delete(id);
+  }
+
   /** What was switched off, and where there is something to go back to. */
   async shelf(scope: Scope): Promise<PluginShelf> {
     this.person(scope);
@@ -159,7 +202,19 @@ export class Library {
       const name = this.find(before.pluginId).manifest.name;
       back.push({ slot, name });
     }
-    return { removed, back };
+    const running = this.options.plugins().live();
+    const inUse = new Set(running.map((loaded) => loaded.package.manifest.id));
+    const others = this.options.packages
+      .map(({ manifest }) => manifest)
+      .filter(
+        ({ id, type, name }) =>
+          singleTypes.includes(type) &&
+          !inUse.has(id) &&
+          !hidden.includes(id) &&
+          !back.some((one) => one.slot === type && one.name === name),
+      )
+      .map(({ id, name, type }) => ({ id, name, type }));
+    return { removed, back, others };
   }
 
   /** Writes what was sent into a waiting folder, and checks it without running any of it. */
