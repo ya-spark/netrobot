@@ -27,3 +27,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+        # Shorter than the job's limit, so that the log of a check that hangs is kept.
+        timeout-minutes: 10
