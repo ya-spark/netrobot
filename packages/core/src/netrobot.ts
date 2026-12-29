@@ -18,7 +18,7 @@ import {
   type Product,
   setOption,
 } from '@netro-runtime/core';
-import type { ActivityEntry } from '@netrobot/api';
+import type { ActivityEntry, WorkflowRun } from '@netrobot/api';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
 import { Changes } from './services/changes.js';
@@ -34,6 +34,7 @@ import { type Session, Sessions } from './services/sessions.js';
 import { Starters } from './services/starters.js';
 import { Tips } from './services/tips.js';
 import { type Installed, Updates } from './services/updates.js';
+import { failure, isWorkflowTask, Workflows, workflowWords } from './services/workflows.js';
 
 const ownVersion = '0.5.0';
 
@@ -55,6 +56,7 @@ export class NetroBot {
   readonly gate: NetroRuntime['gate'];
   readonly costs: NetroRuntime['costs'];
   readonly connections: NetroRuntime['connections'];
+  readonly origins: NetroRuntime['origins'];
   readonly rules: NetroRuntime['rules'];
   readonly library: NetroRuntime['library'];
   readonly backups: NetroRuntime['backups'];
@@ -78,6 +80,7 @@ export class NetroBot {
   readonly log: NetroRuntime['log'];
   readonly packs: Packs;
   readonly scheduler: Scheduler;
+  readonly workflows: Workflows;
   readonly channels: Channels;
   readonly changes: Changes;
   readonly updates: Updates;
@@ -105,6 +108,7 @@ export class NetroBot {
     this.gate = runtime.gate;
     this.costs = runtime.costs;
     this.connections = runtime.connections;
+    this.origins = runtime.origins;
     this.rules = runtime.rules;
     this.library = runtime.library;
     this.backups = runtime.backups;
@@ -135,7 +139,25 @@ export class NetroBot {
       log,
       jobs: this.jobs,
       plugins: () => this.plugins,
+      workflows: () => this.workflows,
       owner: () => this.ownerScope(),
+    });
+    this.workflows = new Workflows({
+      db,
+      scopes,
+      chats: this.chats,
+      events: this.events,
+      pause,
+      log,
+      jobs: this.jobs,
+      costs: this.costs,
+      origins: this.origins,
+      gate: () => this.gate,
+      rules: () => this.rules,
+      plugins: () => this.plugins,
+      owner: () => this.ownerScope(),
+      said: (scope, chatId, jobId) => this.said(scope, chatId, jobId),
+      ended: (run) => this.workflowEnded(run),
     });
     this.channels = new Channels({
       db,
@@ -252,8 +274,8 @@ export class NetroBot {
       steps: migrations,
       oneAtATime: true,
       profile: (scope) => netrobot.profile.tell(scope),
-      beside: (gateways) => netrobot.documents.beside(gateways),
-      toolWords: libraryWords,
+      beside: (gateways) => netrobot.workflows.beside(netrobot.documents.beside(gateways)),
+      toolWords: (id, tool) => libraryWords(id, tool) ?? workflowWords(id),
       libraries: (scope, ids) => netrobot.documents.names(scope, ids),
       manage: {
         change: (scope, change) => netrobot.changes.ask(scope, change),
@@ -283,8 +305,9 @@ export class NetroBot {
     try {
       await netrobot.runtime.start();
       await netrobot.scheduler.tick();
+      await netrobot.workflows.tick();
       netrobot.channels.watch();
-      netrobot.clock = setInterval(() => void netrobot.scheduler.tick(), 20_000);
+      netrobot.clock = setInterval(() => netrobot.look(), 20_000);
       netrobot.clock.unref();
       netrobot.listening = setInterval(() => netrobot.channels.watch(), 3_000);
       netrobot.listening.unref();
@@ -320,10 +343,18 @@ export class NetroBot {
     clearInterval(this.listening);
     this.channels.stop();
     await this.scheduler.stop();
+    await this.workflows.stop();
     await this.documents.stop();
     await this.runtime.stop();
     await this.channels.ended();
     await this.runtime.close();
+  }
+
+  private look(): void {
+    void this.scheduler.tick();
+    this.workflows.tick().catch((error: unknown) => {
+      this.log('error', 'core', 'Could not look at the workflows', { reason: String(error) });
+    });
   }
 
   private ownerScope(): Scope {
@@ -492,6 +523,8 @@ export class NetroBot {
       }
       if (status === 'done' || status === 'failed' || status === 'stopped') {
         const reply = await this.said(owner, job.chatId, job.id);
+        // The answer may hold something from an account, so this chat is marked like that one.
+        await this.origins.carry(scope, job.chatId);
         return { status: status === 'done' ? ('done' as const) : ('failed' as const), reply };
       }
       await new Promise((done) => setTimeout(done, 200));
@@ -544,10 +577,12 @@ export class NetroBot {
     const main = await this.main.id(workspaceId);
     const job = await this.runtime.db
       .selectFrom('jobs')
-      .select(['agentId', 'chatId', 'fromType'])
+      .select(['agentId', 'chatId', 'fromType', 'fromId'])
       .where((is) => is.and({ workspaceId, id: jobId }))
       .executeTakeFirst();
     if (!main || !job || job.fromType !== 'schedule' || job.agentId === main) return;
+    // Told once, when the whole workflow has ended.
+    if (isWorkflowTask(job.fromId)) return;
     const agents = await this.plugins.use('agents');
     const agent = await agents.get(owner, job.agentId);
     if (!agent) return;
@@ -557,6 +592,17 @@ export class NetroBot {
         ? `${agent.name} finished its scheduled work:\n\n${reply}`
         : `${agent.name} could not finish its scheduled work. Its chat says why.`;
     await this.tell(text, `report/${jobId}`);
+  }
+
+  private async workflowEnded(run: WorkflowRun): Promise<void> {
+    await this.scheduler.workflowEnded(run.id);
+    // The person sees one they started themselves on its screen.
+    if (run.from === 'person' || run.state === 'stopped') return;
+    const text =
+      run.state === 'done'
+        ? `The workflow "${run.name}" finished:\n\n${run.steps.at(-1)?.output ?? ''}`.slice(0, 1000)
+        : `The workflow "${run.name}" stopped. ${failure(run) ?? ''}`;
+    await this.tell(text.trim(), `workflow/${run.id}`);
   }
 
   /** The main assistant says something in its newest chat. */

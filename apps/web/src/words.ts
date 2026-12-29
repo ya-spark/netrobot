@@ -363,6 +363,20 @@ export const words = {
   } as Record<string, string>,
   signInAgain: 'Sign in again',
   disconnect: 'Disconnect',
+  cameFrom: (name: string, chats: number, memories: number) =>
+    `${[
+      chats > 0 && (chats === 1 ? '1 chat' : `${chats} chats`),
+      memories > 0 && (memories === 1 ? '1 memory' : `${memories} memories`),
+    ]
+      .filter(Boolean)
+      .join(
+        ' and ',
+      )} may hold something from ${name}. Google’s rules ask that it is deleted when you disconnect Gmail.`,
+  showThem: 'Show them',
+  cameFromNote:
+    'Deleting cannot be undone. Files written in those chats go too. Backups, and copies you made yourself, stay.',
+  disconnectKeep: 'Disconnect and keep them',
+  disconnectDelete: 'Disconnect and delete them',
 
   freeKey: 'Get a free key',
   accountKey: 'Key',
@@ -440,6 +454,46 @@ export const words = {
   addTask: 'Add a task',
   addTaskFor: (name: string) => `A task for ${name}`,
 
+  workflows: 'Workflows',
+  workflowsNote:
+    'Steps that run in the same order every time. Start one here, from a schedule, or by asking an agent. If a step does not work, the workflow stops and says why.',
+  newWorkflow: 'New workflow',
+  yourWorkflows: 'Your workflows',
+  workflowName: 'Name of the workflow',
+  passOn:
+    'An agent always gets what the step before gave. Elsewhere, write {{before}} for that, {{1}} for what step 1 gave, or {{start}} for what the workflow was started with.',
+  stepNumber: (n: number) => `Step ${n}`,
+  stepKind: 'What happens',
+  stepKinds: {
+    agent: 'Give an agent a task',
+    tool: 'Use one tool',
+    approval: 'Ask me before going on',
+  },
+  tool: 'Tool',
+  chooseTool: 'Choose a tool',
+  noToolsYet: 'This agent has no tools. Give it a gateway first.',
+  askYou: 'What to ask you',
+  deletedAgent: 'A deleted agent',
+  optional: 'optional',
+  addStep: 'Add a step',
+  changeSteps: 'Change it',
+  stepUp: (n: number) => `Move step ${n} up`,
+  stepDown: (n: number) => `Move step ${n} down`,
+  stepOff: (n: number) => `Remove step ${n}`,
+  startWith: 'Start with (optional)',
+  asksYou: (text: string) => `Asks you: ${text}`,
+  usesTool: (tool: string) => `uses “${tool}”`,
+  whatItGave: 'What it gave',
+  stepIs: { waiting: '', doing: 'now', asking: '', done: '', failed: 'did not work' },
+  runIs: { running: 'Running', done: 'Done', failed: 'Did not work', stopped: 'Stopped' },
+  startedBy: {
+    person: 'You started it',
+    schedule: 'From a schedule',
+    agent: 'An agent started it',
+    event: 'Something happened',
+  },
+  runWorkflow: (name: string) => `Workflow: ${name}`,
+
   schedules: 'Schedules',
   schedulesNote:
     'Work that starts by itself, while NetroBot is running. What an agent may do is the same as when you ask it.',
@@ -514,6 +568,7 @@ export const words = {
   block: 'Block',
   changeAsked: 'Waiting for your OK',
   confirmChange: 'Make this change',
+  goOn: 'Go on',
   refuseChange: 'No',
   made: (title: string) => `Done: ${title}`,
   bringNetroBack: 'Bring back Netro Assistant',

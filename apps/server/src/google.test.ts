@@ -116,7 +116,10 @@ test.each(['localhost', '127.0.0.1'])('Google sends the browser back to %s', asy
   expect(done).toMatchObject({ status: 302, to: '/#/gateways' });
   expect(asked.at(-1)!.get('redirect_uri')).toBe(told.get('redirect_uri'));
   expect(await gmail()).toMatchObject({ connected: true });
-  await call('POST', '/api/servers/gmail/disconnect');
+  const saved = await call('GET', '/api/servers/gmail/saved');
+  expect(JSON.parse(saved.body)).toEqual({ chats: [], memories: [] });
+  await call('POST', '/api/servers/gmail/disconnect', { forget: true });
+  expect(await gmail()).toMatchObject({ connected: false });
 });
 
 test('sign-ins cannot be started without end', async () => {

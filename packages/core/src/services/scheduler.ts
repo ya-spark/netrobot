@@ -5,6 +5,7 @@ import type { Run, Schedule } from '@netrobot/api';
 import { Cron } from 'croner';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
+import type { Workflows } from './workflows.js';
 
 export interface SchedulerOptions {
   db: NetroBotDatabase;
@@ -15,6 +16,7 @@ export interface SchedulerOptions {
   log: Log;
   jobs: Jobs;
   plugins: () => Plugins;
+  workflows: () => Workflows;
   /** Whose schedules these are. */
   owner: () => Scope;
   now?: () => Date;
@@ -151,36 +153,56 @@ export class Scheduler {
 
   /** Starts the work, in the schedule's own chat. */
   private async start(rule: Rule): Promise<void> {
-    if (rule.start.type !== 'agent') {
-      throw new PluginFailure('invalid', 'Only agents can be started for now.');
-    }
     const scope = this.options.owner();
+    if (rule.start.type === 'workflow') {
+      const { workflowId } = rule.start;
+      const runId = await this.options.workflows().run(scope, workflowId, { from: 'schedule' });
+      await this.began(rule, runId);
+      // It may have ended before the run was written down.
+      return this.workflowEnded(runId);
+    }
     const { agentId, text } = rule.start;
     const chatId = await this.chat(scope, rule, agentId);
-    const id = randomUUID();
     const job = await this.options.jobs.send(scope, {
       agentId,
       chatId,
       text,
       from: { type: 'schedule', id: rule.id },
     });
+    await this.began(rule, job.id);
+    // It may have ended before the run was written down.
+    const status = await this.options.jobs.status(scope, job.id).catch(() => undefined);
+    if (status === 'done' || status === 'failed') await this.finished(scope, job.id, status);
+  }
+
+  /** With the job or the run of a workflow that it started. */
+  private async began(rule: Rule, jobId: Id): Promise<void> {
     await this.options.db
       .insertInto('runs')
       .values({
-        workspaceId: scope.workspaceId,
-        id,
+        workspaceId: this.options.owner().workspaceId,
+        id: randomUUID(),
         ruleId: rule.id,
         at: this.now().toISOString(),
-        jobId: job.id,
+        jobId,
         state: 'started',
         attempts: 0,
         nextTry: null,
         note: null,
       })
       .execute();
-    // It may have ended before the run was written down.
-    const status = await this.options.jobs.status(scope, job.id).catch(() => undefined);
-    if (status === 'done' || status === 'failed') await this.finished(scope, job.id, status);
+  }
+
+  /** Writes down how a workflow that a schedule started ended, if it has. */
+  async workflowEnded(runId: Id): Promise<void> {
+    const outcome = await this.options.workflows().outcome(runId);
+    if (!outcome || outcome.state === 'running') return;
+    const note = outcome.note ?? (outcome.state === 'stopped' ? 'It was stopped.' : null);
+    await this.options.db
+      .updateTable('runs')
+      .set({ state: outcome.state === 'done' ? 'done' : 'failed', note })
+      .where((is) => is.and({ jobId: runId, state: 'started' as const }))
+      .execute();
   }
 
   private async finished(scope: Scope, jobId: Id, status: string): Promise<void> {

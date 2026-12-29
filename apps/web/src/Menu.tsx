@@ -119,6 +119,7 @@ export function Menu(props: Props) {
           <h2>{words.work}</h2>
           {link('approvals', words.approvals, count)}
           {link('tasks', words.tasks)}
+          {link('workflows', words.workflows)}
           {link('schedules', words.schedules)}
           {link('activity', words.activity)}
           <h2>{words.setUp}</h2>

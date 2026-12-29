@@ -222,3 +222,38 @@ test('memories can be taken in, changed, downloaded and deleted', async () => {
   await call('/api/memories/memory-1', 'DELETE');
   expect(await call('/api/memories')).toMatchObject({ items: [] });
 });
+
+test('a workflow is made, run and removed, and a wrong step is refused', async () => {
+  const { agents } = await call<{ agents: { id: string }[] }>('/api/state');
+  const agentId = agents[0]!.id;
+  const steps = [
+    { type: 'agent', agentId, text: 'say hi' },
+    { type: 'approval', text: 'Good?' },
+  ];
+  for (const wrong of [
+    { type: 'agent', text: 'x' },
+    { type: 'magic', text: 'x' },
+  ]) {
+    await expect(
+      call('/api/workflows', 'PUT', { name: 'Hi', steps: [wrong] }),
+    ).rejects.toMatchObject({ status: 400 });
+  }
+  const { id } = await call<{ id: string }>('/api/workflows', 'PUT', { name: 'Hi', steps });
+  await call(`/api/workflows/${id}/run`, 'POST', {});
+  const asked = await vi.waitFor(async () => {
+    const [found] = await call<{ id: string; shown: string }[]>('/api/changes');
+    expect(found!.shown).toContain('Good?');
+    return found!;
+  });
+  await call(`/api/changes/${encodeURIComponent(asked.id)}`, 'POST', {
+    yes: true,
+    shown: asked.shown,
+  });
+  await vi.waitFor(async () => {
+    const [view] = await call<{ runs: { state: string }[] }[]>('/api/workflows');
+    expect(view!.runs[0]!.state).toBe('done');
+  });
+  expect(await call(`/api/agents/${agentId}/tools`)).toBeInstanceOf(Array);
+  await call(`/api/workflows/${id}`, 'DELETE');
+  expect(await call('/api/workflows')).toEqual([]);
+});

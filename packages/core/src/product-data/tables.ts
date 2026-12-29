@@ -1,5 +1,6 @@
 import type { Id, Time } from '@netro-runtime/contracts';
 import type { Tables } from '@netro-runtime/core';
+import type { WorkflowRun } from '@netrobot/api';
 
 /** The runtime's tables, and those that only NetroBot has. */
 export interface NetroBotTables extends Tables {
@@ -51,6 +52,22 @@ export interface NetroBotTables extends Tables {
     attempts: number;
     nextTry: Time | null;
     note: string | null;
+  };
+
+  /** Steps that run the same way every time. They are kept as JSON. */
+  workflows: { workspaceId: Id; id: Id; name: string; steps: string };
+
+  /** Each time a workflow ran, with its steps as they were then. */
+  workflowRuns: {
+    workspaceId: Id;
+    id: Id;
+    workflowId: Id;
+    name: string;
+    at: Time;
+    from: WorkflowRun['from'];
+    input: string | null;
+    state: WorkflowRun['state'];
+    steps: string;
   };
 
   libraries: { workspaceId: Id; id: Id; name: string; at: Time };

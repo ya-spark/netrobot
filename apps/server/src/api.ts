@@ -26,9 +26,10 @@ import type {
   SentMessage,
   SignInState,
   Sharing as Sharing_,
+  Workflow,
 } from '@netrobot/api';
 import rateLimit from '@fastify/rate-limit';
-import type { NetroBot } from '@netrobot/core';
+import { isWorkflowTask, type NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { folderRoutes } from './folders.js';
 import { libraryRoutes } from './libraries.js';
@@ -442,10 +443,27 @@ export function api(
       const { gatewayId } = request.query;
       return { url: await core().connections.authorize(me(), id, back, gatewayId) };
     });
-    routes.post<InGateway>('/api/servers/:id/disconnect', async (request) => {
-      await core().connections.disconnect(me(), request.params.id, request.query.gatewayId);
-      return {};
+    /** The chats and memories that came from this server. */
+    routes.get<Params>('/api/servers/:id/saved', async (request) => {
+      const { chats, memories } = await core().origins.saved(me(), request.params.id);
+      return { chats: chats.map(({ title }) => title), memories: memories.map(({ text }) => text) };
     });
+    routes.post<InGateway & { Body: { forget?: boolean } | undefined }>(
+      '/api/servers/:id/disconnect',
+      {
+        schema: { body: { type: ['object', 'null'], properties: { forget: { type: 'boolean' } } } },
+      },
+      async (request) => {
+        const { id } = request.params;
+        // First, so that nothing more comes in while the rest is deleted.
+        await core().connections.disconnect(me(), id, request.query.gatewayId);
+        if (request.body?.forget) {
+          await core().workflows.forget(me(), id);
+          await core().origins.forget(me(), id);
+        }
+        return {};
+      },
+    );
     /**
      * Where the provider sends the person back. The sign-in cookie is not sent on the way from
      * another website, so this trusts only the one-time value that a signed-in person was given.
@@ -760,6 +778,11 @@ export function api(
     });
 
     routes.get('/api/schedules', () => core().scheduler.list(me()));
+    /** One of several forms. What else is allowed is said beside them, once for all. */
+    const kind = (type: string, ...needs: string[]) => ({
+      required: ['type', ...needs],
+      properties: { type: { const: type } },
+    });
     type NewRule = Omit<Rule, 'id'> & { id?: string };
     routes.put<{ Body: NewRule }>(
       '/api/schedules',
@@ -775,9 +798,9 @@ export function api(
         },
         start: {
           type: 'object',
-          required: ['type', 'agentId', 'text'],
           additionalProperties: false,
-          properties: { type: { const: 'agent' }, agentId: text, text },
+          properties: { type: text, agentId: text, text, workflowId: text },
+          oneOf: [kind('agent', 'agentId', 'text'), kind('workflow', 'workflowId')],
         },
       }),
       async (request) => ({ id: await core().scheduler.save(me(), request.body) }),
@@ -790,6 +813,60 @@ export function api(
       await core().scheduler.delete(me(), request.params.id);
       return {};
     });
+
+    routes.get('/api/workflows', () => core().workflows.list(me()));
+    /** The runs that are under way. */
+    routes.get('/api/workflows/active', () => core().workflows.active(me()));
+    routes.put<{ Body: Omit<Workflow, 'id'> & { id?: string } }>(
+      '/api/workflows',
+      body(['name', 'steps'], {
+        id: text,
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              type: text,
+              agentId: text,
+              text,
+              tool: text,
+              input: { type: 'object' },
+            },
+            oneOf: [
+              kind('agent', 'agentId', 'text'),
+              kind('tool', 'agentId', 'tool', 'input'),
+              kind('approval', 'text'),
+            ],
+          },
+        },
+      }),
+      async (request) => ({ id: await core().workflows.save(me(), request.body) }),
+    );
+    routes.post<Params & { Body: { input?: string } }>(
+      '/api/workflows/:id/run',
+      body([], { input: { type: 'string', maxLength: 100_000 } }),
+      async (request) => {
+        const { input } = request.body;
+        const start = { from: 'person' as const, ...(input && { input }) };
+        return { runId: await core().workflows.run(me(), request.params.id, start) };
+      },
+    );
+    routes.post<Params>('/api/workflows/runs/:id/stop', async (request) => {
+      await core().workflows.end(me(), request.params.id);
+      return {};
+    });
+    routes.delete<Params>('/api/workflows/:id', async (request) => {
+      await core().workflows.delete(me(), request.params.id);
+      return {};
+    });
+    /** The tools a step of a workflow can use, which are those of its agent. */
+    routes.get<Params>('/api/agents/:id/tools', async (request) =>
+      (await core().workflows.tools(me(), request.params.id)).map(
+        ({ name, description, input }) => ({ name, description, input }),
+      ),
+    );
 
     routes.get('/api/rules', () => core().rules.list(me()));
     routes.put<{ Body: { id?: string; answer: Permission['answer']; rule: Choice } }>(
@@ -925,13 +1002,18 @@ export function api(
       setTimeout(() => process.exit(0), 500);
       return {};
     });
-    routes.get('/api/changes', () => core().changes.waiting(me()));
+    routes.get('/api/changes', async () => [
+      ...(await core().workflows.waiting(me())),
+      ...(await core().changes.waiting(me())),
+    ]);
     routes.post<Params & { Body: { yes: boolean; shown: string } }>(
       '/api/changes/:id',
       body(['yes', 'shown'], { yes: { type: 'boolean' }, shown: { type: 'string' } }),
       async (request) => {
         const { shown, yes } = request.body;
-        await core().changes.answer(me(), request.params.id, shown, yes);
+        const { id } = request.params;
+        if (isWorkflowTask(id)) await core().workflows.answer(me(), id, shown, yes);
+        else await core().changes.answer(me(), id, shown, yes);
         return {};
       },
     );

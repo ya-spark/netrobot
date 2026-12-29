@@ -7,6 +7,7 @@ import type {
   Id,
   Job,
   JobStatus,
+  Json,
   MemoryItem,
   MemoryPlace,
   MemorySuggestion,
@@ -128,6 +129,55 @@ export interface Schedule {
   /** Where its work is written. */
   chatId?: Id;
   runs: Run[];
+}
+
+/** One step of a workflow. The words of a step can hold "{{before}}", for what the step before gave. */
+export type WorkflowStep =
+  /** An agent is given a task. */
+  | { type: 'agent'; agentId: Id; text: string }
+  /** One tool is used, just as written here, with what this agent may do. */
+  | { type: 'tool'; agentId: Id; tool: string; input: { [name: string]: Json } }
+  /** It goes on only once the person says yes. */
+  | { type: 'approval'; text: string };
+
+export interface Workflow {
+  id: Id;
+  name: string;
+  steps: WorkflowStep[];
+}
+
+export interface WorkflowStepRun {
+  step: WorkflowStep;
+  state: 'waiting' | 'doing' | 'asking' | 'done' | 'failed';
+  /** What it gave, for the steps after it. */
+  output?: string;
+  /** Why it did not work. */
+  note?: string;
+  /** The task it gave to an agent, and the chat of it. */
+  jobId?: Id;
+  chatId?: Id;
+  approvalId?: Id;
+  /** The plugin whose tool it used. */
+  pluginId?: string;
+}
+
+/** One time a workflow ran. */
+export interface WorkflowRun {
+  id: Id;
+  workflowId: Id;
+  name: string;
+  at: string;
+  from: 'person' | 'schedule' | 'agent' | 'event';
+  /** What it was started with. */
+  input?: string;
+  state: 'running' | 'done' | 'failed' | 'stopped';
+  steps: WorkflowStepRun[];
+}
+
+/** A workflow, with what happened last. */
+export interface WorkflowView {
+  workflow: Workflow;
+  runs: WorkflowRun[];
 }
 
 /** An agent as read from a file or a link, before the person has added it. */
