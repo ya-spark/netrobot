@@ -43,7 +43,7 @@ new RuleTester({ languageOptions: { parser: tseslint.parser } }).run('runtime-li
       errors,
     },
     {
-      filename: at('plugins/runtime/langgraph/src/index.ts'),
+      filename: at('plugins/framework/langgraph/src/index.ts'),
       code: "type A = import('@netrobot/core').NetroBot",
       errors,
     },

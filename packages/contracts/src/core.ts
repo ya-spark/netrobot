@@ -4,7 +4,7 @@ import type { Id, Json, Page, Scope, Time } from './basics.js';
 import type { EventName, PluginType } from './manifest.js';
 import type { MemoryPlace } from './memory.js';
 import type { Interfaces, PluginState } from './plugin.js';
-import type { JobStatus, Step } from './runtime.js';
+import type { JobStatus, Step } from './framework.js';
 import type { Action, Permission } from './safety.js';
 
 /** What the core gives a plugin when it starts. */
@@ -18,7 +18,7 @@ export interface Core {
   readonly folder: string;
   /** Uploads and documents, kept by the core and passed on by id. */
   readonly files: Files;
-  /** Chats and messages, kept by the core so that every runtime sees the same ones. */
+  /** Chats and messages, kept by the core so that every framework sees the same ones. */
   readonly chats: Chats;
   /**
    * The active plugin of a type. Refused unless listed in `permissions.use`. AI requests
@@ -28,7 +28,7 @@ export interface Core {
   /** The memories of the agent that a scope is for. */
   memories(scope: Scope): Promise<MemoryPlace[]>;
   /**
-   * For the runtime: what the agent of this scope is told about the person, how it should talk
+   * For the framework: what the agent of this scope is told about the person, how it should talk
    * and the rules they gave it. Empty for any other plugin.
    */
   profile(scope: Scope): Promise<string>;

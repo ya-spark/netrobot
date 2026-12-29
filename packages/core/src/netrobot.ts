@@ -36,7 +36,7 @@ export interface NetroBotOptions {
   limits?: Partial<Limits>;
   /** Milliseconds to wait for work under way before a plugin is replaced. */
   drain?: number;
-  /** NetroBot's own version, which an added plugin must work with. */
+  /** NetroBot's own version. */
   version?: string;
   /** Set when it was installed from a download, which can update itself. */
   installed?: Installed;
@@ -233,7 +233,7 @@ export class NetroBot {
 
   /** Opens the data, and sets everything up. No plugin runs yet. */
   private static async open(options: NetroBotOptions): Promise<NetroBot> {
-    const { folder, packages, limits, drain, version = ownVersion } = options;
+    const { folder, packages, limits, drain } = options;
     // The runtime asks for these only once it has started.
     const product: Product = {
       steps: migrations,
@@ -255,7 +255,6 @@ export class NetroBot {
     const runtime = await NetroRuntime.open({
       folder,
       packages,
-      version,
       product,
       ...(limits && { limits }),
       ...(drain !== undefined && { drain }),

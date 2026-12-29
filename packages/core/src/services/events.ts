@@ -15,7 +15,7 @@ import type { Scopes } from './scopes.js';
 
 /** What each type can announce. The core announces everything else, so nobody can pretend. */
 const announces: Partial<Record<PluginType, readonly EventName[]>> = {
-  runtime: ['job.started', 'job.step', 'job.finished'],
+  framework: ['job.started', 'job.step', 'job.finished'],
   memory: ['memory.saved'],
   agents: ['agent.changed', 'skill.changed'],
   safety: ['permission.changed'],

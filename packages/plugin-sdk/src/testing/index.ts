@@ -4,7 +4,7 @@ import { agentsKit, automationKit, gatewaysKit, memoryKit } from './data-kits.js
 import type { FakeCoreOptions } from './fake-core.js';
 import { type Check, Kit, type Make } from './kit.js';
 import { accountsKit, channelsKit, type ChannelPeer, modelsKit, toolsKit } from './other-kits.js';
-import { runtimeCore, runtimeKit } from './runtime-kit.js';
+import { frameworkCore, frameworkKit } from './framework-kit.js';
 import { safetyKit } from './safety-kit.js';
 
 export { fakeCore, type FakeCore, type FakeCoreOptions } from './fake-core.js';
@@ -47,9 +47,9 @@ export function pluginChecks<T extends PluginType>(type: T, options: KitOptions<
       agentsKit(kit);
       return kit.checks;
     }
-    case 'runtime': {
-      const kit = make('runtime', runtimeCore);
-      runtimeKit(kit);
+    case 'framework': {
+      const kit = make('framework', frameworkCore);
+      frameworkKit(kit);
       return kit.checks;
     }
     case 'models': {

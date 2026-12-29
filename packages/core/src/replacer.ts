@@ -49,7 +49,7 @@ export interface Plan {
   left: LeftBehind[];
   /** Why nothing can be moved, when the present plugin is broken. */
   unreadable?: string;
-  /** Jobs that have to be stopped, because another runtime cannot carry on with them. */
+  /** Jobs that have to be stopped, because another framework cannot carry on with them. */
   jobs: Job[];
 }
 
@@ -341,11 +341,13 @@ export class Replacer {
   }
 
   private async jobs(old: Loaded): Promise<Job[]> {
-    if (old.package.manifest.type !== 'runtime' || !this.isActive(old.package.manifest.id)) {
+    if (old.package.manifest.type !== 'framework' || !this.isActive(old.package.manifest.id)) {
       return [];
     }
-    const runtime = this.core.plugins.direct<'runtime'>(old);
-    const all = await Promise.all((await this.scopes()).map((scope) => runtime.unfinished(scope)));
+    const framework = this.core.plugins.direct<'framework'>(old);
+    const all = await Promise.all(
+      (await this.scopes()).map((scope) => framework.unfinished(scope)),
+    );
     return all.flat().map(({ job }) => job);
   }
 
@@ -359,9 +361,9 @@ export class Replacer {
         `${jobs.length} ${one ? 'job is' : 'jobs are'} not finished. Finish or stop ${one ? 'it' : 'them'} first.`,
       );
     }
-    const runtime: Interfaces['runtime'] = this.core.plugins.direct<'runtime'>(old);
+    const framework: Interfaces['framework'] = this.core.plugins.direct<'framework'>(old);
     for (const scope of await this.scopes()) {
-      for (const { job } of await runtime.unfinished(scope)) await runtime.stop(scope, job.id);
+      for (const { job } of await framework.unfinished(scope)) await framework.stop(scope, job.id);
     }
   }
 

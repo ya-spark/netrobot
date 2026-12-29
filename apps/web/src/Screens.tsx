@@ -306,7 +306,7 @@ const tabs: [string, string][] = [
   ['automation', words.types.automation],
   ['safety', words.types.safety],
   ['agents', words.types.agents],
-  ['runtime', words.types.runtime],
+  ['framework', words.types.framework],
   ['accounts', words.types.accounts],
   ['add', words.addPlugin],
 ];

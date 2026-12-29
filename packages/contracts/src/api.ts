@@ -9,7 +9,7 @@ import type { Message } from './core.js';
 import type { Gateway } from './gateways.js';
 import type { MemoryItem, MemoryPlace, MemorySuggestion } from './memory.js';
 import type { ModelInfo } from './models.js';
-import type { Job, JobStatus } from './runtime.js';
+import type { Job, JobStatus } from './framework.js';
 import type { ChatFile, Trail } from './views.js';
 
 export interface AppState {

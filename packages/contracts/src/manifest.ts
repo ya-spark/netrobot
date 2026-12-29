@@ -5,7 +5,7 @@ import type { Json } from './basics.js';
 export const pluginTypes = [
   'accounts',
   'agents',
-  'runtime',
+  'framework',
   'models',
   'memory',
   'gateways',
@@ -20,7 +20,7 @@ export type PluginType = (typeof pluginTypes)[number];
 export const singleTypes: readonly PluginType[] = [
   'accounts',
   'agents',
-  'runtime',
+  'framework',
   'memory',
   'gateways',
   'safety',
@@ -29,7 +29,13 @@ export const singleTypes: readonly PluginType[] = [
 /** The current major version of each type's interface. */
 export const interfaceVersion = 1;
 
-export const manifestFile = 'netrobot.plugin.json';
+/**
+ * The version of the runtime, which a plugin must work with. It goes up with every change that a
+ * plugin or a product can notice.
+ */
+export const runtimeVersion = '0.1.0';
+
+export const manifestFile = 'netro.plugin.json';
 
 export const eventNames = [
   'message.received',
@@ -131,7 +137,7 @@ export interface Permissions {
   manage?: boolean | undefined;
 }
 
-/** What `netrobot.plugin.json` holds. The core reads it without running any plugin code. */
+/** What `netro.plugin.json` holds. The core reads it without running any plugin code. */
 export interface Manifest {
   /** Such as "memory-simple". Never changes. */
   id: string;
@@ -140,8 +146,8 @@ export interface Manifest {
   description: string;
   author: { name: string; url?: string | undefined };
   version: string;
-  /** NetroBot versions it works with, such as ">=1.2 <3". */
-  netrobot: string;
+  /** Versions of the runtime it works with, such as ">=1.2 <3". */
+  runtime: string;
   /** Major version of its type's interface. */
   interface: number;
   /** The file to start. A tool plugin gives an MCP server instead. */
@@ -170,11 +176,11 @@ const manifest = z
     description: text,
     author: z.strictObject({ name: text, url: z.url({ protocol: /^https?$/ }).optional() }),
     version: z.string().refine((v) => semver.valid(v) === v, 'must be a version such as "1.0.0"'),
-    netrobot: z
+    runtime: z
       .string()
       .refine(
         (v) => v.trim() !== '' && semver.validRange(v) !== null,
-        'must say which NetroBot versions it works with, such as ">=1.2 <3"',
+        'must say which versions of the runtime it works with, such as ">=1.2 <3"',
       ),
     interface: z.int().min(1),
     entry: z.union(

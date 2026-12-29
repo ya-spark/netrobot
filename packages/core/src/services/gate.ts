@@ -320,7 +320,7 @@ class Work {
 
   private refuseIfPaused() {
     if (!this.core.pause.isOn(this.place.workspaceId)) return;
-    // Not kept in the history, because the runtime tries again until the pause is over.
+    // Not kept in the history, because the framework tries again until the pause is over.
     throw new PluginFailure('unavailable', 'Everything is paused.', { retry: true });
   }
 

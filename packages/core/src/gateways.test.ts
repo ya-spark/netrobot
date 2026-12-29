@@ -82,7 +82,7 @@ test('a new search key reaches every gateway with web tools', async () => {
 test('an agent uses the tools of a loaded tool pack through any of its gateways', async () => {
   const at = new URL('../test-plugins/good/tools/example-tools/', import.meta.url);
   const text = async (name: string) => readFile(new URL(name, at), 'utf8');
-  const manifest = { ...JSON.parse(await text('netrobot.plugin.json')), id: 'my-pack' };
+  const manifest = { ...JSON.parse(await text('netro.plugin.json')), id: 'my-pack' };
   // On its own disk it has no libraries, so it is given the way to this one's.
   const library = (name: string) => import.meta.resolve(name);
   const code = (await text('server.mjs')).replaceAll(
@@ -90,7 +90,7 @@ test('an agent uses the tools of a loaded tool pack through any of its gateways'
     (_, name: string) => `from '${library(name)}'`,
   );
   const zip = zipSync({
-    'netrobot.plugin.json': strToU8(JSON.stringify(manifest)),
+    'netro.plugin.json': strToU8(JSON.stringify(manifest)),
     'server.mjs': strToU8(code),
   });
   const read = await netrobot.library.fromFile(person(), zip);

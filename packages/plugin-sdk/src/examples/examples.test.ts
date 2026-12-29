@@ -10,7 +10,7 @@ const kits: Record<keyof typeof examples, Check[]> = {
     signIn: { good: { password: 'open sesame' }, bad: { password: 'guess' } },
   }),
   agents: pluginChecks('agents', { plugin: examples.agents }),
-  runtime: pluginChecks('runtime', { plugin: examples.runtime }),
+  framework: pluginChecks('framework', { plugin: examples.framework }),
   models: pluginChecks('models', { plugin: examples.models }),
   memory: pluginChecks('memory', { plugin: examples.memory }),
   gateways: pluginChecks('gateways', { plugin: examples.gateways }),

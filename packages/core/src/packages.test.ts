@@ -11,7 +11,7 @@ const good = {
   description: 'For tests',
   author: { name: 'Sam' },
   version: '1.0.0',
-  netrobot: '>=1.0.0 <2',
+  runtime: '>=1.0.0 <2',
   interface: 1,
   entry: './index.js',
   permissions: {},
@@ -31,7 +31,7 @@ afterEach(() => rm(root, { recursive: true }));
 
 const write = (content: object | string) =>
   writeFile(
-    join(folder, 'netrobot.plugin.json'),
+    join(folder, 'netro.plugin.json'),
     typeof content === 'string' ? content : JSON.stringify(content),
   );
 const read = (version = '1.4.0') => readPackage(folder, { bundled: false, version });
@@ -43,9 +43,9 @@ test('reads a plugin without running it', async () => {
 });
 
 test.each([
-  ['{', 'netrobot.plugin.json is not valid JSON.'],
+  ['{', 'netro.plugin.json is not valid JSON.'],
   [{ ...good, id: 'No' }, '"id": can use only'],
-  [{ ...good, netrobot: '>=2' }, 'Simple works with NetroBot >=2, and this is 1.4.0.'],
+  [{ ...good, runtime: '>=2' }, 'Simple works with version >=2 of the runtime, and this is 1.4.0.'],
   [{ ...good, interface: 2 }, 'Simple uses version 2 of the plugin interface'],
   [{ ...good, entry: './missing.js' }, './missing.js does not exist.'],
 ])('refuses %j', async (content, problem) => {
@@ -54,7 +54,7 @@ test.each([
 });
 
 test('refuses a folder with no manifest, or in the wrong place', async () => {
-  expect(await read()).toMatchObject({ problems: ['netrobot.plugin.json cannot be read.'] });
+  expect(await read()).toMatchObject({ problems: ['netro.plugin.json cannot be read.'] });
   await write({ ...good, type: 'safety' });
   expect(await readPackages(root, { bundled: false, version: '1.4.0' })).toMatchObject([
     { problems: ['It is a plugin of type "safety" in the "memory" folder.'] },

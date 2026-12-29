@@ -6,7 +6,7 @@ import {
   type JobEvent,
   type JobStatus,
   PluginFailure,
-  type Runtime,
+  type Framework,
   type Scope,
   toFailure,
 } from '@netrobot/contracts';
@@ -29,7 +29,7 @@ export interface JobsOptions {
   trails: Trails;
   /** Told that a person let a job go on, so that it may spend as much again. */
   goOn: (workspaceId: Id, jobId: Id) => Promise<void>;
-  runtime: () => Promise<Runtime>;
+  framework: () => Promise<Framework>;
 }
 
 export interface Request {
@@ -45,8 +45,8 @@ export interface Request {
 type Row = Tables['jobs'];
 
 /**
- * Hands work to the runtime, and sees that it is carried on: after a restart, after a person
- * answers, and after "Pause everything". The runtime does the work.
+ * Hands work to the framework, and sees that it is carried on: after a restart, after a person
+ * answers, and after "Pause everything". The framework does the work.
  */
 export class Jobs {
   constructor(private readonly options: JobsOptions) {
@@ -122,10 +122,10 @@ export class Jobs {
     return job;
   }
 
-  /** Has the runtime work on a job, and keeps what it does. */
+  /** Has the framework work on a job, and keeps what it does. */
   private async work(workspaceId: Id, job: Job): Promise<void> {
     const own = this.scopeOf(workspaceId, job);
-    await (await this.options.runtime()).start(own, job);
+    await (await this.options.framework()).start(own, job);
     this.options.trails.follow(own, job);
   }
 
@@ -164,7 +164,7 @@ export class Jobs {
       .set({ messageId: message.id })
       .where((is) => is.and({ workspaceId, id: jobId }))
       .execute();
-    await (await this.options.runtime()).redirect(own, jobId, message.id);
+    await (await this.options.framework()).redirect(own, jobId, message.id);
     this.options.trails.turned(jobId);
     this.options.trails.follow(own, job);
   }
@@ -177,18 +177,18 @@ export class Jobs {
 
   async status(scope: Scope, jobId: Id): Promise<JobStatus> {
     const { own } = await this.find(scope, jobId);
-    return (await this.options.runtime()).status(own, jobId);
+    return (await this.options.framework()).status(own, jobId);
   }
 
   /** The jobs of a chat that are not finished, oldest first. */
   async inChat(scope: Scope, chatId: Id): Promise<{ job: Job; status: JobStatus }[]> {
     const { workspaceId } = this.person(scope);
     const rows = await this.rows(workspaceId);
-    const runtime = await this.options.runtime();
+    const framework = await this.options.framework();
     const found: { job: Job; status: JobStatus }[] = [];
     for (const row of rows.filter((item) => item.chatId === chatId)) {
       const own = this.scopeOf(workspaceId, job(row));
-      const status = await runtime.status(own, row.id).catch(() => undefined);
+      const status = await framework.status(own, row.id).catch(() => undefined);
       if (status && status !== 'done' && status !== 'stopped') {
         found.push({ job: job(row), status });
       }
@@ -206,34 +206,34 @@ export class Jobs {
 
   async pause(scope: Scope, jobId: Id): Promise<void> {
     const { own } = await this.find(scope, jobId);
-    await (await this.options.runtime()).pause(own, jobId);
+    await (await this.options.framework()).pause(own, jobId);
   }
 
   async resume(scope: Scope, jobId: Id): Promise<void> {
     const { workspaceId, job, own } = await this.find(scope, jobId);
     this.refuseIfPaused(workspaceId);
     await this.options.goOn(workspaceId, jobId);
-    await (await this.options.runtime()).resume(own, jobId);
+    await (await this.options.framework()).resume(own, jobId);
     this.options.trails.follow(own, job);
   }
 
   async stop(scope: Scope, jobId: Id): Promise<void> {
     const { workspaceId, own } = await this.find(scope, jobId);
-    await (await this.options.runtime()).stop(own, jobId);
+    await (await this.options.framework()).stop(own, jobId);
     await this.mark(workspaceId, jobId, 'ended');
   }
 
   /** Holds every job, or lets those it held go on. */
   async hold(workspaceId: Id, held: boolean): Promise<void> {
     for (const row of await this.rows(workspaceId, held ? 'open' : 'paused')) {
-      await this.each(row, async (runtime, own) => {
-        const status = await runtime.status(own, row.id);
+      await this.each(row, async (framework, own) => {
+        const status = await framework.status(own, row.id);
         if (held && (status === 'running' || status === 'queued')) {
           await this.mark(workspaceId, row.id, 'paused');
-          await runtime.pause(own, row.id);
+          await framework.pause(own, row.id);
         } else if (!held) {
           await this.mark(workspaceId, row.id, 'open');
-          await runtime.resume(own, row.id);
+          await framework.resume(own, row.id);
           this.options.trails.follow(own, job(row));
         }
       });
@@ -244,14 +244,14 @@ export class Jobs {
   async carryOn(): Promise<void> {
     for (const row of await this.rows()) {
       if (this.options.pause.isOn(row.workspaceId)) continue;
-      await this.each(row, async (runtime, own) => {
-        const status = await runtime.status(own, row.id).catch((error: unknown) => {
-          // The runtime had not saved it yet.
+      await this.each(row, async (framework, own) => {
+        const status = await framework.status(own, row.id).catch((error: unknown) => {
+          // The framework had not saved it yet.
           if (isPluginError(error) && error.code === 'not_found') return 'queued' as const;
           throw error;
         });
         if (status === 'queued' || status === 'running') {
-          await runtime.start(own, job(row));
+          await framework.start(own, job(row));
           this.options.trails.follow(own, job(row));
         } else if (status === 'done' || status === 'stopped') {
           await this.mark(row.workspaceId, row.id, 'ended');
@@ -281,9 +281,9 @@ export class Jobs {
         .where('calls.approvalId', '=', answer.approvalId)
         .executeTakeFirst();
       if (!row) continue;
-      const runtime = await this.options.runtime();
+      const framework = await this.options.framework();
       const own = this.scopeOf(workspaceId, job(row));
-      await runtime.continue(own, row.id, [answer]);
+      await framework.continue(own, row.id, [answer]);
       this.options.trails.follow(own, job(row));
     }
   }
@@ -304,9 +304,9 @@ export class Jobs {
   }
 
   /** One job that cannot be carried on must not hold up the others. */
-  private async each(row: Row, work: (runtime: Runtime, own: Scope) => Promise<void>) {
+  private async each(row: Row, work: (framework: Framework, own: Scope) => Promise<void>) {
     try {
-      await work(await this.options.runtime(), this.scopeOf(row.workspaceId, job(row)));
+      await work(await this.options.framework(), this.scopeOf(row.workspaceId, job(row)));
     } catch (error) {
       this.options.log('error', 'core', 'Could not carry on with a job', {
         jobId: row.id,

@@ -451,7 +451,7 @@ export const words = {
   types: {
     accounts: 'Sign-in',
     agents: 'Agents',
-    runtime: 'Running the agents',
+    framework: 'Agent framework',
     models: 'AI providers',
     memory: 'Memory',
     gateways: 'Gateways',

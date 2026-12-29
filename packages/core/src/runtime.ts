@@ -86,8 +86,6 @@ export interface NetroRuntimeOptions {
   limits?: Partial<Limits>;
   /** Milliseconds to wait for work under way before a plugin is replaced. */
   drain?: number;
-  /** The version that an added plugin must work with. */
-  version: string;
   product?: Product;
 }
 
@@ -140,7 +138,7 @@ export class NetroRuntime {
     this.trails = new Trails({
       db,
       log,
-      runtime: () => this.plugins.use('runtime'),
+      framework: () => this.plugins.use('framework'),
       clean: (text) => secrets.redactor.clean(text),
       fileOf: (workspaceId, callId) => this.chatFiles.byCall(workspaceId, callId),
     });
@@ -167,7 +165,7 @@ export class NetroRuntime {
       log,
       trails: this.trails,
       goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
-      runtime: () => this.plugins.use('runtime'),
+      framework: () => this.plugins.use('framework'),
     });
     this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
     this.backups = new BackupService({
@@ -237,7 +235,6 @@ export class NetroRuntime {
       plugins: () => this.plugins,
       replacer: () => this.replacer,
       password: async (typed) => (await product.password?.(typed)) ?? false,
-      version: options.version,
       describe: async (scope, { chatId, messageId }) => {
         let after: string | undefined;
         do {
@@ -378,7 +375,7 @@ export class NetroRuntime {
       settings: (scope) => this.settings.get(scope, manifest),
       secret: (scope, name) => this.settings.secret(scope, manifest, name),
       profile: async (scope) =>
-        manifest.type === 'runtime' ? ((await this.options.product?.profile?.(scope)) ?? '') : '',
+        manifest.type === 'framework' ? ((await this.options.product?.profile?.(scope)) ?? '') : '',
       store: new PluginStore(db, scopes, { id: dataSet, dataVersion }),
       files: new PluginFiles(db, scopes, this.options.folder.files, id),
       chats: new PluginChats(db, scopes, id),

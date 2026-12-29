@@ -4,7 +4,7 @@ import type { FileInfo } from './core.js';
 import type { PluginType } from './manifest.js';
 import type { Price } from './models.js';
 import type { PluginState } from './plugin.js';
-import type { JobStatus, Step } from './runtime.js';
+import type { JobStatus, Step } from './framework.js';
 import type { Action, Permission } from './safety.js';
 
 export interface PluginForm {

@@ -34,7 +34,7 @@ export const calls: {
     saveSkill: 'call',
     deleteSkill: 'call',
   },
-  runtime: {
+  framework: {
     ...base,
     start: 'call',
     watch: 'stream',

@@ -21,7 +21,7 @@ beforeEach(async () => {
     const found = await readPackages(root, { bundled: true, version: '0.5.0' });
     return found.filter((item): item is PluginPackage => 'manifest' in item);
   };
-  const ours = ['runtime', 'memory'];
+  const ours = ['framework', 'memory'];
   netrobot = await NetroBot.start({
     folder,
     packages: [

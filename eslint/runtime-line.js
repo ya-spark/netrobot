@@ -34,10 +34,10 @@ const runtimeFolders = [
   'packages/plugin-sdk/src',
   'packages/core/src',
   'plugins/agents',
+  'plugins/framework',
   'plugins/gateways',
   'plugins/memory',
   'plugins/models',
-  'plugins/runtime',
   'plugins/safety',
 ];
 

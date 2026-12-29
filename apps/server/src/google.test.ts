@@ -35,7 +35,7 @@ beforeAll(async () => {
   const from = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
   await cp(from('packages/core/test-plugins/good'), bundled, { recursive: true });
   await cp(from('plugins/tools/gmail'), join(bundled, 'tools/gmail'), { recursive: true });
-  const file = join(bundled, 'tools/gmail/netrobot.plugin.json');
+  const file = join(bundled, 'tools/gmail/netro.plugin.json');
   const manifest = JSON.parse(await readFile(file, 'utf8'));
   const at = `http://127.0.0.1:${(google.address() as AddressInfo).port}`;
   manifest.signIn.oauth.tokenUrl = `${at}/token`;

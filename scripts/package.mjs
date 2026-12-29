@@ -24,7 +24,7 @@ for (const file of ['package.json', 'package-lock.json', 'LICENSE', 'README.md']
   await cp(join(root, file), join(out, file));
 }
 for (const workspace of workspaces) {
-  for (const part of ['package.json', 'netrobot.plugin.json', 'dist']) {
+  for (const part of ['package.json', 'netro.plugin.json', 'dist']) {
     await cp(join(root, workspace, part), join(out, workspace, part), {
       recursive: true,
       filter: (path) => !/\.(test\.js|d\.ts|map)$/.test(path),

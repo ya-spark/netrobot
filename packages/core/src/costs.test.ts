@@ -24,8 +24,8 @@ beforeEach(async () => {
   netrobot = await NetroBot.start({
     folder,
     packages: [
-      ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'runtime'),
-      ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'runtime'),
+      ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'framework'),
+      ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'framework'),
     ],
   });
 });

@@ -1,4 +1,4 @@
-import type { Core, Interfaces, Plugin, PluginType, Runtime, Safety } from '@netrobot/contracts';
+import type { Core, Interfaces, Plugin, PluginType, Framework, Safety } from '@netrobot/contracts';
 import { expect, test } from 'vitest';
 import { ExampleChatApp, examples } from '../examples/index.js';
 import { type Check, fakeCore, pluginChecks } from './index.js';
@@ -101,17 +101,18 @@ const mistakes: [string, string, () => Check[]][] = [
   [
     'ignores stop',
     'stops, and does nothing more',
-    () => pluginChecks('runtime', { plugin: broken(examples.runtime, () => ({ stop: slip })) }),
+    () => pluginChecks('framework', { plugin: broken(examples.framework, () => ({ stop: slip })) }),
   ],
   [
     'ignores pause',
     'holds a paused job, and finishes it later',
-    () => pluginChecks('runtime', { plugin: broken(examples.runtime, () => ({ pause: slip })) }),
+    () =>
+      pluginChecks('framework', { plugin: broken(examples.framework, () => ({ pause: slip })) }),
   ],
   [
     'names a tool call differently each time',
     'waits for approval, through a restart',
-    () => pluginChecks('runtime', { plugin: changingCallIds }),
+    () => pluginChecks('framework', { plugin: changingCallIds }),
   ],
   [
     'sends again',
@@ -188,12 +189,12 @@ function tooTrusting(good: Safety): Partial<Safety> {
 }
 
 /** After a restart, the same tool call gets a new id, so the core cannot recognise it. */
-function changingCallIds(): Plugin<'runtime'> {
-  const plugin = examples.runtime();
+function changingCallIds(): Plugin<'framework'> {
+  const plugin = examples.framework();
   const copy = crypto.randomUUID();
   return {
     ...plugin,
-    start: (core): Promise<Runtime> =>
+    start: (core): Promise<Framework> =>
       plugin.start({
         ...core,
         use: async (type, ...rest) => {

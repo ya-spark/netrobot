@@ -80,7 +80,7 @@ async function start(runtime: string) {
     folder,
     packages: found
       .filter((item): item is PluginPackage => 'manifest' in item)
-      .filter(({ manifest }) => manifest.type !== 'runtime' || manifest.id === runtime),
+      .filter(({ manifest }) => manifest.type !== 'framework' || manifest.id === runtime),
   });
   await netrobot.firstAgent(person());
   await netrobot.finishSetup(person(), 'ollama');

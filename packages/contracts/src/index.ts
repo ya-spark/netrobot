@@ -23,7 +23,7 @@ export * from './manifest.js';
 export * from './memory.js';
 export * from './models.js';
 export * from './plugin.js';
-export * from './runtime.js';
+export * from './framework.js';
 export * from './safety.js';
 
 export * from './views.js';

@@ -34,7 +34,6 @@ export interface LibraryOptions {
   replacer: () => Replacer;
   /** Whether this is the owner's password. */
   password: (typed: string) => Promise<boolean>;
-  version: string;
   /** What a job was asked to do, for showing it to the owner. */
   describe: (scope: Scope, job: Job) => Promise<string>;
 }
@@ -231,7 +230,7 @@ export class Library {
       await mkdir(dirname(to), { recursive: true });
       await writeFile(to, bytes);
     }
-    const item = await readPackage(folder, { bundled: false, version: this.options.version });
+    const item = await readPackage(folder, { bundled: false });
     if (!('manifest' in item)) throw bad(item.problems.join(' '));
     const { id, type, name, description, author, version, permissions } = item.manifest;
     this.refuseIfHere(id);

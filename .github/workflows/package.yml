@@ -99,6 +99,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Read before an update, to say which added plugins would stop working.
+      - run: node -p "require('fs').readFileSync('packages/contracts/src/manifest.ts', 'utf8').match(/runtimeVersion = '(.+?)'/)[1]" > dist/RUNTIME_VERSION
       - run: cd dist && sha256sum * > SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}

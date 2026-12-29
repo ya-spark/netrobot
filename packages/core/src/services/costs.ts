@@ -43,7 +43,7 @@ function monthStart(now = new Date()): string {
 
 /**
  * Counts what AI requests cost, and stops them at the month's limit. The core does this, so that
- * it works the same whatever runtime or models plugin is used.
+ * it works the same whatever framework or models plugin is used.
  */
 export class Costs {
   private readonly listed = new Map<string, { at: number; models: Promise<ModelInfo[]> }>();

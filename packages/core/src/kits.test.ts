@@ -14,7 +14,7 @@ type Place = <T extends PluginType>(type: T) => () => Plugin<T>;
 
 /** The plugin's own code is the same in both. Only where it runs is different. */
 const inMain = await Promise.all(
-  (['accounts', 'agents', 'runtime', 'models', 'memory', 'gateways', 'channels'] as PluginType[])
+  (['accounts', 'agents', 'framework', 'models', 'memory', 'gateways', 'channels'] as PluginType[])
     .concat('automation', 'safety')
     .map(async (type) => [type, (await import(entry(type).href)).default as Plugin] as const),
 );
@@ -35,7 +35,7 @@ function kits(place: Place): Partial<Record<PluginType, Check[]>> {
       signIn: { good: { password: 'open sesame' }, bad: { password: 'guess' } },
     }),
     agents: pluginChecks('agents', { plugin: place('agents') }),
-    runtime: pluginChecks('runtime', { plugin: place('runtime') }),
+    framework: pluginChecks('framework', { plugin: place('framework') }),
     models: pluginChecks('models', { plugin: place('models') }),
     memory: pluginChecks('memory', { plugin: place('memory') }),
     gateways: pluginChecks('gateways', { plugin: place('gateways') }),
