@@ -19,7 +19,7 @@ const toText = (value: Json) =>
   typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 
 function ApprovalBox(props: { item: Waiting; who: string; answered(): Promise<void> }) {
-  const { approvalId, action, suggested } = props.item;
+  const { approvalId, action, names = [], suggested } = props.item;
   const parts = partsOf(action.details);
   const [choice, setChoice] = useState(0);
   /** What the person typed for each part, once they chose to edit. */
@@ -63,21 +63,27 @@ function ApprovalBox(props: { item: Waiting; who: string; answered(): Promise<vo
       lead={words.wants(props.who)}
       title={action.summary}
       problem={problem}
-      parts={parts.map(([label, value], at) => ({
-        label,
-        text: edited ? (
-          <textarea
-            aria-label={label}
-            rows={1}
-            value={edited[at]}
-            onChange={(event) =>
-              setEdited(edited.map((text, other) => (other === at ? event.target.value : text)))
-            }
-          />
-        ) : (
-          toText(value)
-        ),
-      }))}
+      parts={[
+        // A changed id would be of something else.
+        ...(edited
+          ? []
+          : names.map(({ kind, name }) => ({ label: words.nameOf(kind), text: name }))),
+        ...parts.map(([label, value], at) => ({
+          label,
+          text: edited ? (
+            <textarea
+              aria-label={label}
+              rows={1}
+              value={edited[at]}
+              onChange={(event) =>
+                setEdited(edited.map((text, other) => (other === at ? event.target.value : text)))
+              }
+            />
+          ) : (
+            toText(value)
+          ),
+        })),
+      ]}
       actions={
         <>
           <button
