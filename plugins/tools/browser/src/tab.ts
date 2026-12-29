@@ -50,6 +50,13 @@ export class Tab {
     });
     context.setDefaultTimeout(patience);
     const tab = new Tab(context, await context.newPage(), web);
+    // Calls between browsers go around the proxy. The program is told not to make them, and in case
+    // it does not know that word, pages do not have them either.
+    await context.addInitScript(() => {
+      for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+        Reflect.deleteProperty(globalThis, name);
+      }
+    });
     await context.route('**/*', (route) => tab.pass(route));
     await context.routeWebSocket('**/*', (socket) => void socket.close());
     tab.watch(tab.page);

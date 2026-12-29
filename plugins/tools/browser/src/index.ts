@@ -77,7 +77,10 @@ async function launch(proxy: string, program: string | undefined): Promise<Brows
     chromiumSandbox: process.getuid?.() !== 0,
     // Also for this computer, which would otherwise be reached without it.
     proxy: { server: proxy, bypass: '<-loopback>' },
-    args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+    // Two names for the same, because versions of Chrome differ in which one they know.
+    args: ['webrtc', 'force-webrtc'].map(
+      (name) => `--${name}-ip-handling-policy=disable_non_proxied_udp`,
+    ),
   };
   const ways = program
     ? [{ executablePath: program }]
