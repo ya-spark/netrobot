@@ -2,7 +2,7 @@
   "id": "gmail",
   "type": "tools",
   "name": "Gmail",
-  "description": "Reads, sorts, drafts and sends mail, through Google's own Gmail server.",
+  "description": "Reads, sorts, drafts and sends mail.",
   "author": {
     "name": "NetroBot"
   },
@@ -31,6 +31,7 @@
         "access_type": "offline",
         "prompt": "consent"
       },
+      "client": "google",
       "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
     }
   },
@@ -51,15 +52,15 @@
       "effect": "read",
       "untrusted": true
     },
+    "search_threads": {
+      "effect": "read",
+      "untrusted": true
+    },
     "list_filters": {
       "effect": "read"
     },
     "list_labels": {
       "effect": "read"
-    },
-    "search_threads": {
-      "effect": "read",
-      "untrusted": true
     },
     "create_draft": {
       "effect": "draft"
@@ -67,13 +68,10 @@
     "update_draft": {
       "effect": "draft"
     },
-    "apply_sensitive_message_label": {
-      "effect": "change"
-    },
-    "apply_sensitive_thread_label": {
-      "effect": "change"
-    },
     "create_label": {
+      "effect": "change"
+    },
+    "update_label": {
       "effect": "change"
     },
     "label_message": {
@@ -88,6 +86,9 @@
     "unlabel_thread": {
       "effect": "change"
     },
+    "update_message_labels": {
+      "effect": "change"
+    },
     "unmark_message_spam": {
       "effect": "change"
     },
@@ -98,12 +99,6 @@
       "effect": "change"
     },
     "untrash_thread": {
-      "effect": "change"
-    },
-    "update_label": {
-      "effect": "change"
-    },
-    "update_message_labels": {
       "effect": "change"
     },
     "trash_message": {
@@ -118,12 +113,18 @@
     "mark_thread_spam": {
       "effect": "delete"
     },
+    "apply_sensitive_message_label": {
+      "effect": "delete"
+    },
+    "apply_sensitive_thread_label": {
+      "effect": "delete"
+    },
     "send_message": {
       "effect": "send",
       "recipients": {
         "from": ["to", "cc", "bcc"],
-        "unless": ["draftId"],
-        "other": ["draftId"]
+        "unless": ["draftId", "replyToMessageId", "replyThreadId"],
+        "other": ["draftId", "replyToMessageId", "replyThreadId"]
       }
     },
     "reply": {

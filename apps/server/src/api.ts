@@ -5,6 +5,7 @@ import {
   type Gateway,
   type Permission,
   type ToolEffect,
+  type AskedValues,
   type Json,
   type MemoryItem,
   memoryOf,
@@ -432,6 +433,18 @@ export function api(
         return {};
       },
     );
+    routes.put<Params & { Body: { id: string; secret?: string } }>(
+      '/api/servers/:id/app',
+      body(['id'], {
+        id: { type: 'string', minLength: 1, maxLength: 500 },
+        secret: { type: 'string', maxLength: 500 },
+      }),
+      async (request) => {
+        const { id, secret } = request.body;
+        await core().connections.setApp(me(), request.params.id, id, secret);
+        return {};
+      },
+    );
     type InGateway = Params & { Querystring: { gatewayId?: string } };
     // Each one waits in memory for the provider's answer.
     const fewSignIns = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
@@ -468,14 +481,14 @@ export function api(
      * Where the provider sends the person back. The sign-in cookie is not sent on the way from
      * another website, so this trusts only the one-time value that a signed-in person was given.
      */
-    routes.get<{ Querystring: { state?: string; code?: string } }>(
+    routes.get<{ Querystring: { state?: string; code?: string; iss?: string } }>(
       '/api/oauth/callback',
       async (request, reply) => {
-        const { state = '', code } = request.query;
+        const { state = '', code, iss } = request.query;
         // Without a code, the person said no.
         if (!code) return reply.redirect('/#/gateways/sign-in-refused');
         try {
-          await core().connections.finish(state, code);
+          await core().connections.finish(state, code, iss);
         } catch (error) {
           const { code: why, message } = toFailure(error);
           core().log('warn', 'server', 'A sign-in did not finish', { reason: message });
@@ -665,6 +678,17 @@ export function api(
       async (request) => {
         const { answer, keep, edited } = request.body;
         await core().rules.answer(me(), request.params.id, answer, keep, edited as Json);
+        return {};
+      },
+    );
+
+    // What a service asks in the middle of a call. Without values, the answer is no.
+    routes.get('/api/questions', async () => core().questions.waiting(me()));
+    routes.post<Params & { Body: { values?: AskedValues } }>(
+      '/api/questions/:id',
+      body([], { values: { type: 'object' } }),
+      async (request) => {
+        core().questions.answer(me(), request.params.id, request.body.values);
         return {};
       },
     );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { words } from './words.js';
 
 /** Calls the server. A refusal comes back as an error with words for the user. */
@@ -33,13 +33,21 @@ export async function upload(file: File): Promise<{ id: string; name: string }> 
 export function useLoaded<T>(path: string | undefined, every?: number) {
   const [value, setValue] = useState<{ path: string; value: T }>();
   const [problem, setProblem] = useState<string>();
+  const asked = useRef(0);
+  const shown = useRef(0);
   const reload = useCallback(async () => {
     if (path === undefined) return;
+    const turn = ++asked.current;
+    // An answer that took longer than a later one is old news.
+    const isOld = () => turn < shown.current;
     try {
-      setValue({ path, value: await call<T>(path) });
+      const value = await call<T>(path);
+      if (isOld()) return;
+      shown.current = turn;
+      setValue({ path, value });
       setProblem(undefined);
     } catch (error) {
-      setProblem((error as Error).message);
+      if (!isOld()) setProblem((error as Error).message);
     }
   }, [path]);
   useEffect(() => {

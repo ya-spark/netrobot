@@ -24,7 +24,7 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 - **Thinking:** press the line above an answer to see what the agent did and what its model shares of its thinking. For Ollama, turn this on under **Plugins**.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
-- **Gateways:** the tools your agents can use, such as web search, Gmail or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.
+- **Gateways:** the tools your agents can use, such as web search, Gmail, Google Calendar, Google Drive, GitHub or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start. When a service needs you to fill something in during a task, its question shows in the chat and under **Approvals**, and waits five minutes.
 - **Browser:** under Gateways, let an agent open websites and fill in forms. It uses Chrome or Edge on the computer NetroBot runs on, in a window you do not see, and it is not signed in anywhere. Sending a form always shows you what is in it first, and buying something asks every time. It cannot add files, or type passwords and card numbers. In Docker there is no browser, so it does not work there.
 - **Plugins:** add tool packs with new tools, or chat from Telegram, Slack or Discord. In a channel that others can read, an agent answers only once you allow it, and it uses no private memory there.
 - **Backups:** off until you turn them on in **Settings**.

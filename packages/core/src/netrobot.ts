@@ -62,6 +62,8 @@ export class NetroBot {
   readonly connections: NetroRuntime['connections'];
   readonly origins: NetroRuntime['origins'];
   readonly rules: NetroRuntime['rules'];
+  /** What services ask in the middle of a call. */
+  readonly questions: NetroRuntime['questions'];
   readonly library: NetroRuntime['library'];
   readonly backups: NetroRuntime['backups'];
   readonly skills: NetroRuntime['skills'];
@@ -116,6 +118,7 @@ export class NetroBot {
     this.connections = runtime.connections;
     this.origins = runtime.origins;
     this.rules = runtime.rules;
+    this.questions = runtime.questions;
     this.library = runtime.library;
     this.backups = runtime.backups;
     this.skills = runtime.skills;
@@ -292,6 +295,7 @@ export class NetroBot {
     const product: Product = {
       steps: migrations,
       oneAtATime: true,
+      showsQuestions: true,
       profile: (scope) => netrobot.profile.tell(scope),
       memories: (scope) => netrobot.channels.memories(scope),
       forbid: async ({ scope, action }) =>

@@ -1,0 +1,137 @@
+{
+  "id": "github",
+  "type": "tools",
+  "name": "GitHub",
+  "description": "Reads code, issues and checks, and opens, reviews and merges pull requests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "X-MCP-Tools": "get_me,search_repositories,search_code,get_file_contents,get_repository_tree,list_branches,list_commits,get_commit,list_releases,search_issues,list_issues,issue_read,search_pull_requests,list_pull_requests,pull_request_read,actions_list,actions_get,get_job_logs,create_branch,update_pull_request_branch,add_comment_to_pending_review,push_files,issue_write,add_issue_comment,create_pull_request,update_pull_request,add_reply_to_pull_request_comment,pull_request_review_write,merge_pull_request"
+      }
+    }
+  },
+  "permissions": {
+    "network": ["api.githubcopilot.com"]
+  },
+  "signIn": {
+    "key": {
+      "name": "Authorization",
+      "prefix": "Bearer ",
+      "setupUrl": "https://github.com/settings/personal-access-tokens/new"
+    }
+  },
+  "tools": {
+    "get_me": {
+      "effect": "read"
+    },
+    "search_repositories": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "search_code": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_file_contents": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_repository_tree": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_branches": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_commits": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_commit": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_releases": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "search_issues": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_issues": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "issue_read": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "search_pull_requests": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_pull_requests": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "pull_request_read": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "actions_list": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "actions_get": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_job_logs": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "create_branch": {
+      "effect": "change"
+    },
+    "update_pull_request_branch": {
+      "effect": "change"
+    },
+    "add_comment_to_pending_review": {
+      "effect": "draft"
+    },
+    "push_files": {
+      "effect": "post"
+    },
+    "issue_write": {
+      "effect": "post"
+    },
+    "add_issue_comment": {
+      "effect": "post"
+    },
+    "create_pull_request": {
+      "effect": "post"
+    },
+    "update_pull_request": {
+      "effect": "post"
+    },
+    "add_reply_to_pull_request_comment": {
+      "effect": "post"
+    },
+    "pull_request_review_write": {
+      "effect": "post"
+    },
+    "merge_pull_request": {
+      "effect": "run"
+    }
+  },
+  "dataVersion": 1
+}

@@ -15,6 +15,8 @@ interface Props {
   title?: ReactNode;
   /** What it is about, each part under its own name. */
   parts?: { label: string; text: ReactNode }[];
+  /** What to fill in, above the buttons. */
+  fields?: ReactNode;
   /** The buttons, the main one first. */
   actions?: ReactNode;
   /** Anything else, under the buttons. */
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** One question or message from NetroBot itself, with its buttons. */
-export const Box = ({ lead, title, parts = [], children, actions, problem }: Props) => (
+export const Box = ({ lead, title, parts = [], fields, children, actions, problem }: Props) => (
   <div className="box" role="group">
     {lead && <p className="lead">{lead}</p>}
     {title && <h3>{title}</h3>}
@@ -37,6 +39,7 @@ export const Box = ({ lead, title, parts = [], children, actions, problem }: Pro
         ))}
       </dl>
     )}
+    {fields && <div className="fields">{fields}</div>}
     {actions && <div className="actions">{actions}</div>}
     {children}
     {problem && (
