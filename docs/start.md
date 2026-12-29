@@ -25,5 +25,5 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
 - **Gateways:** the tools your agents can use, such as web search, Gmail or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.
-- **Plugins:** add tool packs with new tools, or chat from your phone with Telegram.
+- **Plugins:** add tool packs with new tools, or chat from Telegram, Slack or Discord. In a channel that others can read, an agent answers only once you allow it, and it uses no private memory there.
 - **Backups:** off until you turn them on in **Settings**.

@@ -576,6 +576,13 @@ export const words = {
   sendersHelp: 'Mark your own account. Only it can answer approvals from the phone.',
   senderState: { waiting: 'waiting', allowed: 'let in', blocked: 'blocked', owner: 'you' },
   thisIsMe: 'This is me',
+  places: 'Shared channels',
+  placesHelp:
+    'Others can read these. Once you allow one, everyone in it can ask the agent you choose, and it can use its tools there. It never uses private memory there, only the shared one, and nothing about you.',
+  placeState: { waiting: 'waiting', allowed: 'answers here', blocked: 'blocked' },
+  allowPlace: 'Answer here',
+  whoAnswers: 'Who answers',
+  whereToGet: 'Where to get this',
   letIn: 'Let in',
   block: 'Block',
   changeAsked: 'Waiting for your OK',

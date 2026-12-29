@@ -31,6 +31,8 @@ export interface ProfileOptions {
   main: () => MainAgent;
   memories: () => Memories;
   scheduler: () => Scheduler;
+  /** Whether others can read what the job of a scope says. */
+  isShared: (scope: Scope) => Promise<boolean>;
 }
 
 /** What the person has said about themselves, and how their main assistant should be. */
@@ -82,7 +84,12 @@ export class ProfileService {
     const isMain = agentId !== undefined && agentId === (await this.options.main().id(workspaceId));
     const memories = this.options.memories();
     const parts: string[] = [];
-    if ((await memories.forAgent(scope)).some(({ kind }) => kind === 'shared')) {
+    const knows = (await memories.forAgent(scope)).some(({ kind }) => kind === 'shared');
+    if (await this.options.isShared(scope)) {
+      parts.push(
+        'Others can read this chat, such as in a channel of a team. Say nothing private about the user here. Each message starts with the name of who wrote it, and they may not be the user.',
+      );
+    } else if (knows) {
       // Without the memory plugin, there is still what the person wrote.
       const learned = await memories.aboutUser(scope).catch(() => []);
       const known = [...(about ? [about] : []), ...learned.map((text) => `- ${text}`)];

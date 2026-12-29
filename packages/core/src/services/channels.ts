@@ -1,10 +1,12 @@
 import {
+  type Agent,
   type Channel,
   type Id,
   type Incoming,
   type Job,
   PluginFailure,
   type Scope,
+  sharedMemory,
   toFailure,
 } from '@netro-runtime/contracts';
 import type {
@@ -17,7 +19,7 @@ import type {
   Rules,
   Scopes,
 } from '@netro-runtime/core';
-import type { Sender } from '@netrobot/api';
+import type { Place, Sender } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
 
@@ -35,6 +37,9 @@ export interface ChannelsOptions {
 }
 
 type Row = NetroBotTables['senders'];
+type PlaceRow = NetroBotTables['places'];
+/** Where to say something. */
+type Target = Pick<Row, 'workspaceId' | 'channelId' | 'externalId'>;
 
 /** Strangers cannot fill the list without end. */
 const mostWaiting = 20;
@@ -46,11 +51,13 @@ const help = [
   '/chats lists your chats',
   '/open and a number carries one on',
   '/new starts a new chat',
+  'You can also write ! in place of /, which Slack keeps for itself.',
 ].join('\n');
 
 /**
  * Carries messages between channels, such as Telegram, and agents. Only people the owner
- * let in reach an agent, and only the owner's own account answers approvals.
+ * let in reach an agent, and only the owner's own account answers approvals. In a channel that
+ * others can read, everyone may ask once the owner allowed it, and no private memory is used.
  */
 export class Channels {
   private readonly listening = new Map<string, Promise<void>>();
@@ -138,6 +145,102 @@ export class Channels {
     }
   }
 
+  async places(scope: Scope): Promise<Place[]> {
+    const workspaceId = this.person(scope);
+    return this.options.db
+      .selectFrom('places')
+      .select(['channelId', 'placeId', 'name', 'state', 'agentId'])
+      .where('workspaceId', '=', workspaceId)
+      .orderBy('name')
+      .execute();
+  }
+
+  /** Lets agents answer in a shared channel, or not, and says which one. Without either, forgets it. */
+  async setPlace(
+    scope: Scope,
+    channelId: string,
+    placeId: Id,
+    change: { state?: 'allowed' | 'blocked'; agentId?: Id },
+  ): Promise<void> {
+    const workspaceId = this.person(scope);
+    const where = { workspaceId, channelId, placeId };
+    const { db } = this.options;
+    if (!change.state && change.agentId === undefined) {
+      await db
+        .deleteFrom('places')
+        .where((is) => is.and(where))
+        .execute();
+      return;
+    }
+    if (change.agentId !== undefined) {
+      const agents = await this.options.plugins().use('agents');
+      if (!(await agents.get(scope, change.agentId))) {
+        throw new PluginFailure('not_found', 'That agent does not exist.');
+      }
+    }
+    const { numUpdatedRows } = await db
+      .updateTable('places')
+      .set({
+        ...(change.state && { state: change.state }),
+        ...(change.agentId !== undefined && { agentId: change.agentId }),
+      })
+      .where((is) => is.and(where))
+      .executeTakeFirst();
+    if (numUpdatedRows === 0n) {
+      throw new PluginFailure('not_found', 'Nobody has written to NetroBot there.');
+    }
+  }
+
+  /** Whether others can read what the job of a scope says. */
+  async isShared(scope: Scope): Promise<boolean> {
+    return (await this.sharedOf(scope)) !== undefined;
+  }
+
+  /** The only memories that a job may use, if others can read what it says. */
+  async memories(scope: Scope): Promise<Id[] | undefined> {
+    return (await this.isShared(scope)) ? [sharedMemory] : undefined;
+  }
+
+  /**
+   * A chat for a task that a job passes on, if what comes of it goes where others can read it. It
+   * is marked before any work starts.
+   */
+  async chatFor(scope: Scope, agentId: Id, text: string): Promise<Id | undefined> {
+    const shared = await this.sharedOf(scope);
+    return shared && this.newChat({ ...shared, externalId: '' }, agentId, text);
+  }
+
+  private async sharedOf(scope: Scope) {
+    const { workspaceId, jobId } = this.options.scopes.check(scope);
+    if (jobId === undefined) return undefined;
+    return this.options.db
+      .selectFrom('jobs')
+      .innerJoin('sharedChats', (join) =>
+        join
+          .onRef('sharedChats.chatId', '=', 'jobs.chatId')
+          .onRef('sharedChats.workspaceId', '=', 'jobs.workspaceId'),
+      )
+      .selectAll('sharedChats')
+      .where('jobs.workspaceId', '=', workspaceId)
+      .where('jobs.id', '=', jobId)
+      .executeTakeFirst();
+  }
+
+  private async newChat(
+    { workspaceId, channelId, placeId, externalId }: Target & Pick<PlaceRow, 'placeId'>,
+    agentId: Id,
+    text: string,
+  ): Promise<Id> {
+    const title = text.slice(0, 60);
+    const { id } = await this.options.chats.create(this.options.owner(), { agentId, title });
+    const at = new Date().toISOString();
+    await this.options.db
+      .insertInto('sharedChats')
+      .values({ workspaceId, chatId: id, channelId, placeId, externalId, agentId, at })
+      .execute();
+    return id;
+  }
+
   private async listen(channelId: string): Promise<void> {
     const scope = this.options.scopes.make({ workspaceId: 'home' });
     const channel = await this.options.plugins().use('channels', channelId);
@@ -153,6 +256,7 @@ export class Channels {
 
   private async handle(scope: Scope, channel: Channel, channelId: string, message: Incoming) {
     const { senderId, chatId: externalId } = message;
+    if (message.place) return this.handleShared(scope, channel, channelId, message, message.place);
     const { workspaceId } = this.options.scopes.check(scope);
     let row = await this.row({ workspaceId, channelId, senderId });
     if (!row) {
@@ -185,8 +289,10 @@ export class Channels {
     if (message.answer) return this.answer(row, message.answer, key);
 
     const owner = this.options.owner();
-    const reply = (text: string) => this.say(row, text, `reply/${key}/${text.slice(0, 20)}`);
-    const [command = '', number = ''] = message.text.trim().split(/\s+/);
+    // Where it was asked, which can be a thread beside the rest of the chat.
+    const target = { workspaceId, channelId, externalId };
+    const reply = (text: string) => this.say(target, text, `reply/${key}/${text.slice(0, 20)}`);
+    const [command, number] = words(message);
     const agents = await (await this.options.plugins().use('agents')).list(owner);
     const agent = agents.find(({ id }) => id === row.agentId) ?? agents[0];
     if (!agent) return reply('There is no agent yet. Make one in NetroBot.');
@@ -223,12 +329,7 @@ export class Channels {
       return reply(`Carrying on "${chosen.title}".`);
     }
 
-    const files: Id[] = [];
-    for (const attachment of message.attachments ?? []) {
-      const id = await channel.file(scope, attachment);
-      if (id !== undefined) files.push(id);
-      else await reply('That file is too large, so it was left out.');
-    }
+    const files = await this.files(scope, channel, message, reply);
     const kept = row.chatId ? await this.options.chats.get(owner, row.chatId) : undefined;
     const chatId = kept?.agentId === agent.id ? kept.id : undefined;
     try {
@@ -237,12 +338,119 @@ export class Channels {
         ...(chatId && { chatId }),
         text: message.text || 'Look at this file.',
         ...(files.length > 0 && { files }),
-        from: { type: 'channel', id: `${channelId}/${senderId}` },
+        from: { type: 'channel', id: `${channelId}/${senderId}/${externalId}` },
       });
       await this.update(row, { agentId: agent.id, chatId: job.chatId });
     } catch (error) {
       await reply(toFailure(error).message);
     }
+  }
+
+  /**
+   * A message where others can read along. Whether it is answered depends on the place, not on who
+   * asks. Each thread there has a chat of its own.
+   */
+  private async handleShared(
+    scope: Scope,
+    channel: Channel,
+    channelId: string,
+    message: Incoming,
+    { id: placeId, name }: NonNullable<Incoming['place']>,
+  ) {
+    const { senderId, chatId: externalId } = message;
+    const { workspaceId } = this.options.scopes.check(scope);
+    const { db } = this.options;
+    // An approval is answered only in the owner's own chat.
+    if (message.answer) return;
+    if ((await this.row({ workspaceId, channelId, senderId }))?.state === 'blocked') return;
+
+    const target = { workspaceId, channelId, placeId, externalId };
+    const key = `${senderId}/${message.at}/${message.text.slice(0, 40)}`;
+    const reply = (text: string) => this.say(target, text, `reply/${key}/${text.slice(0, 20)}`);
+    const place = await this.place(target);
+    if (!place) {
+      const waiting = await db
+        .selectFrom('places')
+        .select('placeId')
+        .where((is) => is.and({ workspaceId, channelId, state: 'waiting' as const }))
+        .execute();
+      if (waiting.length >= mostWaiting) return;
+      await db
+        .insertInto('places')
+        .values({
+          workspaceId,
+          channelId,
+          placeId,
+          name: name.slice(0, 120),
+          state: 'waiting',
+          agentId: null,
+        })
+        .execute();
+      return reply('I do not answer here yet. The owner can allow it under Plugins, in NetroBot.');
+    }
+    if (place.state !== 'allowed') return;
+
+    const [command] = words(message);
+    if (command === '/start' || command === '/help') {
+      return reply('Mention me with a question. /new starts again without what was said before.');
+    }
+    if (['/agents', '/use', '/chats', '/open'].includes(command)) {
+      return reply('The owner chooses who answers here, in NetroBot.');
+    }
+    if (command === '/new') {
+      await db
+        .updateTable('sharedChats')
+        .set({ externalId: '' })
+        .where((is) => is.and({ workspaceId, channelId, externalId }))
+        .execute();
+      return reply('A new chat.');
+    }
+    const agent = await this.agentOf(place);
+    if (!agent) return reply('Nobody answers here now. The owner can choose an agent in NetroBot.');
+    const files = await this.files(scope, channel, message, reply);
+    const text = `${message.senderName}: ${message.text || 'Look at this file.'}`;
+    const last = await db
+      .selectFrom('sharedChats')
+      .select('chatId')
+      .where((is) => is.and({ workspaceId, channelId, externalId, agentId: agent.id }))
+      .orderBy('at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const owner = this.options.owner();
+    const kept = last && (await this.options.chats.get(owner, last.chatId));
+    try {
+      await this.options.jobs.send(owner, {
+        agentId: agent.id,
+        // Marked as shared before the work starts, so that it never has what is private.
+        chatId: kept?.id ?? (await this.newChat(target, agent.id, message.text || text)),
+        text,
+        ...(files.length > 0 && { files }),
+        from: { type: 'channel', id: `${channelId}/${senderId}/${externalId}` },
+      });
+    } catch (error) {
+      await reply(toFailure(error).message);
+    }
+  }
+
+  /** The agent that was chosen for a place. If it was deleted, no other takes over. */
+  private async agentOf({ agentId }: PlaceRow): Promise<Agent | undefined> {
+    const agents = await (await this.options.plugins().use('agents')).list(this.options.owner());
+    return agentId === null ? agents[0] : agents.find(({ id }) => id === agentId);
+  }
+
+  private async files(
+    scope: Scope,
+    channel: Channel,
+    { attachments = [] }: Incoming,
+    reply: (text: string) => Promise<void>,
+  ): Promise<Id[]> {
+    const files: Id[] = [];
+    for (const attachment of attachments) {
+      const id = await channel.file(scope, attachment);
+      if (id !== undefined) files.push(id);
+      else await reply('That file is too large or is kept elsewhere, so it was left out.');
+    }
+    return files;
   }
 
   private async answer(row: Row, answer: NonNullable<Incoming['answer']>, key: string) {
@@ -261,6 +469,10 @@ export class Channels {
   /** Sends the owner everything about what waits, so it can be read before it is allowed. */
   private async ask(scope: Scope, approvalId: Id): Promise<void> {
     const { workspaceId } = this.options.scopes.check(scope);
+    const shared = await this.sharedOf(scope);
+    if (shared?.externalId) {
+      await this.say(shared, 'The owner has to allow this first.', `wait/${approvalId}`);
+    }
     const owners = await this.options.db
       .selectFrom('senders')
       .selectAll()
@@ -287,9 +499,12 @@ export class Channels {
       .where((is) => is.and({ workspaceId, id: jobId }))
       .executeTakeFirst();
     if (!job || (job.fromType as Job['from']['type']) !== 'channel') return;
-    const [channelId = '', senderId = ''] = job.fromId.split('/');
+    const [channelId = '', senderId = '', ...place] = job.fromId.split('/');
     const row = await this.row({ workspaceId, channelId, senderId });
-    if (!row || row.state === 'blocked') return;
+    const shared = await this.sharedOf(scope);
+    if (row?.state === 'blocked') return;
+    if (shared ? (await this.place(shared))?.state !== 'allowed' : !row) return;
+    const target = { workspaceId, channelId, externalId: place.join('/') || row!.externalId };
     const owner = this.options.owner();
     let after: string | undefined;
     let said = false;
@@ -298,22 +513,31 @@ export class Channels {
       for (const message of page.items) {
         if (message.jobId !== jobId || message.from !== 'agent') continue;
         said = true;
-        await this.say(row, message.text, `message/${message.id}`, undefined, message.files);
+        await this.say(target, message.text, `message/${message.id}`, undefined, message.files);
       }
       after = page.next;
     } while (after !== undefined);
-    if (!said) await this.say(row, 'That did not work. See NetroBot for why.', `failed/${jobId}`);
+    if (!said)
+      await this.say(target, 'That did not work. See NetroBot for why.', `failed/${jobId}`);
   }
 
-  private async say(row: Row, text: string, key: string, approvalId?: Id, files?: Id[]) {
-    const channel = await this.options.plugins().use('channels', row.channelId);
-    const scope = this.options.scopes.make({ workspaceId: row.workspaceId });
+  private async say(target: Target, text: string, key: string, approvalId?: Id, files?: Id[]) {
+    const channel = await this.options.plugins().use('channels', target.channelId);
+    const scope = this.options.scopes.make({ workspaceId: target.workspaceId });
     await channel.send(
       scope,
-      row.externalId,
+      target.externalId,
       { text, ...(approvalId !== undefined && { approvalId }), ...(files && { files }) },
       key,
     );
+  }
+
+  private place({ workspaceId, channelId, placeId }: Omit<Target, 'externalId'> & { placeId: Id }) {
+    return this.options.db
+      .selectFrom('places')
+      .selectAll()
+      .where((is) => is.and({ workspaceId, channelId, placeId }))
+      .executeTakeFirst();
   }
 
   private row(where: Pick<Row, 'workspaceId' | 'channelId' | 'senderId'>) {
@@ -341,6 +565,12 @@ export class Channels {
     }
     return workspaceId;
   }
+}
+
+/** The first two words. A command may start with either sign. */
+function words({ text }: Incoming): [string, string] {
+  const [command = '', number = ''] = text.trim().split(/\s+/);
+  return [command.replace(/^!/, '/'), number];
 }
 
 /** Every field in full, such as the whole text of an email. */
