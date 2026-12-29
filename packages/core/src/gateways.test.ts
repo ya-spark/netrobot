@@ -114,3 +114,30 @@ test('an agent uses the tools of a loaded tool pack through any of its gateways'
   await netrobot.library.remove(person(), 'my-pack');
   expect(await toolsOf(agent.id)).not.toContain('echo');
 });
+
+test('n8n gets a gateway of its own, which an agent can have beside ours', async () => {
+  const main = (await netrobot.firstAgent(person()))!;
+  const add = (url: string) =>
+    netrobot.gateways.addOther(person(), {
+      otherGateway: 'n8n',
+      name: 'n8n',
+      url,
+      agentIds: [main.id],
+    });
+  const names = async () => (await netrobot.gateways.list(person())).map(({ name }) => name);
+  await expect(add('not an address')).rejects.toMatchObject({ code: 'invalid' });
+  expect(await names()).not.toContain('n8n');
+
+  const { id, serverId } = await add('http://127.0.0.1:9');
+  const linked = (await (await agents()).get(person(), main.id))!.gatewayIds;
+  expect(linked).toEqual(expect.arrayContaining([await netrobot.gateways.default(person()), id]));
+  const listed = (await netrobot.connections.list(person())).find((one) => one.id === serverId);
+  expect(listed).toMatchObject({
+    otherGateway: 'n8n',
+    description: 'http://127.0.0.1:9/mcp-server/http',
+  });
+
+  await netrobot.gateways.removeServer(person(), serverId);
+  expect(await names()).not.toContain('n8n');
+  expect(await names()).toContain('Netro gateway');
+});

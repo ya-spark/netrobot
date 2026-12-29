@@ -290,6 +290,13 @@ export const words = {
   serverWhere: 'Command to run, or web address',
   serverGateway: 'Add its tools to',
   noGateway: 'No gateway yet',
+  otherGateways: 'Other gateways',
+  otherGatewaysNote:
+    'Use a gateway you already have, next to your own. An agent can have both, and use them in one task.',
+  addOther: (name: string) => `Add ${name}`,
+  otherAddress: (name: string) => `Address of your ${name}`,
+  otherAgents: 'Agents that can use it',
+  otherNext: 'It is above now, as a gateway of its own. Open it there to connect your account.',
   mcpServers: 'MCP servers',
   mcpServersNote:
     'Outside programs and services that offer tools. For each tool, say what it does, so that your permissions fit it.',

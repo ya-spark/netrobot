@@ -4,6 +4,7 @@ You need one AI provider to start. Everything else is optional. Each guide below
 
 - **AI providers:** when you first set up NetroBot, and later under **Plugins**, **AI providers**.
 - **Google, GitHub and web search:** under **Gateways**. Open a gateway and tick the service.
+- **n8n:** under **Gateways**, **Other gateways**.
 - **Telegram, Slack and Discord:** under **Plugins**, **Channels**.
 
 A key is like a password. NetroBot keeps it on your computer and never shows it again. Do not send it to anyone. If someone else has seen a key, delete it on the page where you made it, and make a new one.
@@ -134,6 +135,27 @@ NetroBot searches the web through Tavily. It gives 1,000 free credits each month
 **If it does not work**
 
 - Searches stop near the end of the month: the free credits are used up. They come back next month.
+
+## n8n
+
+n8n is a program for building workflows, such as "when a form is filled in, add a row and send an email". NetroBot can find your workflows and run them. Your agent can use n8n and your other gateways in one task.
+
+1. Open n8n and sign in as its owner or admin.
+2. Open **Settings**, **Instance-level MCP**, and press **Enable MCP access**.
+3. On the same page, under **Workflows enabled**, pick the workflows your agents may use. A workflow has to be published before it can run for real.
+4. In NetroBot, open **Gateways**, **Other gateways**, **n8n**. Type the address you open n8n at, such as `http://localhost:5678` or `https://yourname.app.n8n.cloud`. Choose which agents can use it, and press **Add n8n**.
+5. The new gateway **n8n** is now on the same page. Open it and press **Connect n8n**. n8n shows what **Netro** may do: read workflows, run them and see their results. Tick **I recognize and trust this URL** and press **Allow access**.
+6. Ask your agent, such as "Run my workflow Add a customer for Ada". It asks you before it runs one, because a workflow can do anything.
+
+**Only the tools of one workflow:** if you made a workflow with an **MCP Server Trigger**, give its production address instead, such as `http://localhost:5678/mcp/my-tools`. NetroBot does not know what those tools do, so it asks you each time, until you say what each one does under **MCP servers**.
+
+**With an access token instead of signing in:** in n8n, press **Connect** on the same page and open the tab **API key**. Copy the token. In NetroBot, open the gateway **n8n** and type `Authorization=Bearer ` and then the token under **Account keys**.
+
+**If it does not work**
+
+- "Cannot be reached": check that n8n is running, and that its address opens in your browser on this computer. If NetroBot runs in Docker Desktop and n8n on the same computer, use `http://host.docker.internal:5678`, and a token instead of signing in.
+- A workflow is not found or does not run: it was not picked in step 3, or it is not published.
+- There is no **Instance-level MCP** in the settings: update n8n, or ask the person who manages it.
 
 ## Telegram
 

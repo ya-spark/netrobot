@@ -1,4 +1,4 @@
-import type { Agent, ToolServer } from '@netro-runtime/contracts';
+import type { Agent, OtherGatewayView, ToolServer } from '@netro-runtime/contracts';
 import type { GatewayView } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
@@ -51,6 +51,8 @@ function GatewayCard(props: {
   const toolOf = (id: string) => gateway?.tools.find(({ pluginId }) => pluginId === id);
   const isIn = (id: string) => changed[id] ?? toolOf(id) !== undefined;
   const inside = servers.filter(({ id }) => toolOf(id));
+  // One of someone else has a gateway of its own.
+  const offered = servers.filter(({ id, otherGateway }) => !otherGateway || toolOf(id));
   const linked = agents.filter(({ gatewayIds }) => gateway && gatewayIds.includes(gateway.id));
 
   function save(event: FormEvent) {
@@ -97,7 +99,7 @@ function GatewayCard(props: {
         </label>
         <fieldset>
           <legend>{words.gatewayTools}</legend>
-          {servers.map((server) => (
+          {offered.map((server) => (
             <div key={server.id}>
               <label className="check">
                 <input
@@ -159,6 +161,7 @@ function GatewayCard(props: {
                   </span>
                 </h3>
                 <p className="quiet">{server.description}</p>
+                {server.otherGateway && <Guide pluginId={server.otherGateway} />}
                 {server.signIn!.kind === 'key' ? (
                   <KeyAccount {...account} />
                 ) : (
@@ -408,7 +411,7 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
           <MakeKey server={server} use={(file) => signIn({ file })} />
         </>
       )}
-      {kind === 'ask' && !connected && (
+      {kind === 'ask' && !connected && !server.otherGateway && (
         <PasteKey
           title={words.ownApp}
           note={words.ownAppNote}
@@ -491,6 +494,81 @@ function AddServer({ gateways, reload }: { gateways: GatewayView[]; reload(): Pr
   );
 }
 
+/** Adds a gateway that someone else makes. Which ones there are comes from the server. */
+function AddOther(props: {
+  other: OtherGatewayView;
+  agents: Agent[];
+  main: string | undefined;
+  reload(): Promise<void>;
+}) {
+  const { other, agents, main, reload } = props;
+  const [name, setName] = useState(other.name);
+  const [url, setUrl] = useState('');
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const [added, setAdded] = useState(false);
+  const { work, problem } = useWork();
+  const isChosen = (id: string) => chosen[id] ?? id === main;
+
+  function add(event: FormEvent) {
+    event.preventDefault();
+    setAdded(false);
+    void work(async () => {
+      await call('/api/other-gateways', 'POST', {
+        otherGateway: other.id,
+        name,
+        url,
+        agentIds: agents.map(({ id }) => id).filter(isChosen),
+      });
+      setUrl('');
+      setAdded(true);
+      await reload();
+    });
+  }
+
+  return (
+    <Fold title={other.name} about={other.description}>
+      <Guide pluginId={other.id} />
+      <form onSubmit={add}>
+        <label>
+          {words.gatewayName}
+          <input
+            required
+            maxLength={60}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label>
+          {words.otherAddress(other.name)}
+          <input
+            required
+            autoComplete="off"
+            placeholder={other.example}
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+        </label>
+        <fieldset>
+          <legend>{words.otherAgents}</legend>
+          {agents.map(({ id, name: agentName }) => (
+            <label key={id} className="check">
+              <input
+                type="checkbox"
+                checked={isChosen(id)}
+                onChange={(event) => setChosen({ ...chosen, [id]: event.target.checked })}
+              />
+              {agentName}
+            </label>
+          ))}
+        </fieldset>
+        <button type="submit">{words.addOther(other.name)}</button>
+        {problem && <p className="notice">{problem}</p>}
+        {added && <p role="status">{words.otherNext}</p>}
+      </form>
+    </Fold>
+  );
+}
+
 const Title = ({ server }: { server: ToolServer }) => (
   <>
     {server.name}
@@ -549,6 +627,7 @@ function ServerCard({ server, reload }: { server: ToolServer; reload(): Promise<
 export function GatewaysScreen({ agents, ended }: { agents: Agent[]; ended?: string | undefined }) {
   const servers = useLoaded<ToolServer[]>('/api/servers');
   const gateways = useLoaded<GatewayView[]>('/api/gateways');
+  const others = useLoaded<OtherGatewayView[]>('/api/other-gateways');
   const reload = async () => {
     await Promise.all([servers.reload(), gateways.reload()]);
   };
@@ -570,6 +649,21 @@ export function GatewaysScreen({ agents, ended }: { agents: Agent[]; ended?: str
         />
       ))}
       <GatewayCard servers={all} reload={reload} />
+      {others.value && others.value.length > 0 && (
+        <>
+          <h2>{words.otherGateways}</h2>
+          <p className="quiet">{words.otherGatewaysNote}</p>
+          {others.value.map((other) => (
+            <AddOther
+              key={other.id}
+              other={other}
+              agents={agents}
+              main={agents[0]?.id}
+              reload={reload}
+            />
+          ))}
+        </>
+      )}
       <h2>{words.mcpServers}</h2>
       <p className="quiet">{words.mcpServersNote}</p>
       {all
