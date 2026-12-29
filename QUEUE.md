@@ -25,7 +25,7 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 | 026 Events and conditions | 021                         | Done   |
 | 029 Slack                 |                             | Done   |
 | 030 Discord               |                             | Done   |
-| 044 Browser control       |                             | Queued |
+| 044 Browser control       |                             | Done   |
 
 ## 3. Waiting for the owner
 

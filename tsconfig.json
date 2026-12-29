@@ -29,6 +29,9 @@
       "path": "plugins/automation/schedules"
     },
     {
+      "path": "plugins/tools/browser"
+    },
+    {
       "path": "plugins/tools/web"
     },
     {
