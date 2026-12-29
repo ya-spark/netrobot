@@ -2,7 +2,7 @@
 import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { definePlugin, healthy } from '@netrobot/plugin-sdk';
+import { definePlugin, healthy } from '@netro-runtime/plugin-sdk';
 
 let stopped = false;
 

@@ -1,11 +1,14 @@
-import { type Id, PluginFailure, type Scope } from '@netrobot/contracts';
-import type { IntroStep } from '@netrobot/contracts/api';
-import type { Database } from '../data/database.js';
-import { getOption, setOption } from '../data/options.js';
-import type { CoreChats } from './chats.js';
+import { type Id, PluginFailure, type Scope } from '@netro-runtime/contracts';
+import {
+  type CoreChats,
+  type Database,
+  getOption,
+  type Scopes,
+  setOption,
+} from '@netro-runtime/core';
+import type { IntroStep } from '@netrobot/api';
 import type { MainAgent } from './main-agent.js';
 import type { ProfileChange, ProfileService } from './profile.js';
-import type { Scopes } from './scopes.js';
 
 const option = 'intro';
 /** Without `step` it is over. */

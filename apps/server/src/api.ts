@@ -15,7 +15,7 @@ import {
   type Scope,
   type Skill,
   toFailure,
-} from '@netrobot/contracts';
+} from '@netro-runtime/contracts';
 import type {
   AgentPack,
   AppState,
@@ -26,7 +26,7 @@ import type {
   SentMessage,
   SignInState,
   Sharing as Sharing_,
-} from '@netrobot/contracts/api';
+} from '@netrobot/api';
 import rateLimit from '@fastify/rate-limit';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';

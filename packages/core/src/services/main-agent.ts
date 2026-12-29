@@ -1,8 +1,11 @@
-import type { Agent, Id, Scope } from '@netrobot/contracts';
-import type { Database } from '../data/database.js';
-import { getOption, setOption } from '../data/options.js';
-import type { PluginPackage } from '../packages.js';
-import type { Plugins } from '../plugins.js';
+import type { Agent, Id, Scope } from '@netro-runtime/contracts';
+import {
+  type Database,
+  getOption,
+  type PluginPackage,
+  type Plugins,
+  setOption,
+} from '@netro-runtime/core';
 import { starters } from './starters.js';
 
 export const mainTools = 'netrobot-manage';

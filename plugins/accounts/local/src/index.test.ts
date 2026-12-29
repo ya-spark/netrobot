@@ -1,4 +1,4 @@
-import { fakeCore, pluginChecks } from '@netrobot/plugin-sdk/testing';
+import { fakeCore, pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import { expect, test } from 'vitest';
 import { localAccounts } from './index.js';
 

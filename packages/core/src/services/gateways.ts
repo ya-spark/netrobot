@@ -1,8 +1,6 @@
-import { type Id, PluginFailure, type Scope } from '@netrobot/contracts';
-import type { GatewayView } from '@netrobot/contracts/api';
-import type { Database } from '../data/database.js';
-import { getOption, setOption } from '../data/options.js';
-import type { Plugins } from '../plugins.js';
+import { type Id, PluginFailure, type Scope } from '@netro-runtime/contracts';
+import { type Database, getOption, type Plugins, setOption } from '@netro-runtime/core';
+import type { GatewayView } from '@netrobot/api';
 
 const webTools = 'web';
 const option = 'defaultGateway';

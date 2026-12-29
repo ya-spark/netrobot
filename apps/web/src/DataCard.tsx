@@ -1,5 +1,5 @@
-import type { Backups, BackupSettings } from '@netrobot/contracts';
-import type { UpdateState } from '@netrobot/contracts/api';
+import type { Backups, BackupSettings } from '@netro-runtime/contracts';
+import type { UpdateState } from '@netrobot/api';
 import { useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';

@@ -1,4 +1,4 @@
-import type { ChatFile } from '@netrobot/contracts';
+import type { ChatFile } from '@netro-runtime/contracts';
 import { expect, it } from 'vitest';
 import { canShow, rowsOf } from './Pane.js';
 

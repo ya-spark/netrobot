@@ -23,7 +23,7 @@ npm start
 3. Run `npm run check`, and `npm run format` if it asks.
 4. Open a pull request that says what changes for the user.
 
-Plugins never import each other; they use what the core gives them. To write one, start with the [plugin SDK](packages/plugin-sdk/README.md). The code that runs agents never imports the rest of NetroBot, so that other products can share it; [this rule](eslint/runtime-line.js) lists which is which. Never put a password or key in the code, a test or an issue.
+Plugins never import each other; they use what the core gives them. To write one, start with the [plugin SDK](https://github.com/ya-spark/netro-runtime/blob/main/packages/plugin-sdk/README.md). The code that runs agents is in [netro-runtime](https://github.com/ya-spark/netro-runtime), so that other products can share it. Never put a password or key in the code, a test or an issue.
 
 ## Share an agent
 

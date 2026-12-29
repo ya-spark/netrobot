@@ -1,5 +1,5 @@
 import { type Kysely, sql } from 'kysely';
-import type { Database } from '../data/database.js';
+import type { Database } from '@netro-runtime/core';
 
 type Column = { name: string; type: string; notnull: number; pk: number };
 

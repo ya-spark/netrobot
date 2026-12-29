@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from 'vitest';
-import { isPublic } from '@netrobot/plugin-sdk/web';
+import { isPublic } from '@netro-runtime/plugin-sdk/web';
 import { readPage } from './pages.js';
 import { searchWeb } from './search.js';
 

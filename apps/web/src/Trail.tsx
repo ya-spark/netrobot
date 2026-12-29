@@ -1,4 +1,4 @@
-import type { Trail as TrailInfo, TrailStep } from '@netrobot/contracts';
+import type { Trail as TrailInfo, TrailStep } from '@netro-runtime/contracts';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon.js';
 import { Reply } from './Reply.js';

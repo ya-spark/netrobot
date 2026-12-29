@@ -6,7 +6,7 @@ import {
   type Incoming,
   PluginFailure,
   type Scope,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 
 /** The longest message Telegram takes. */
 const longest = 4000;

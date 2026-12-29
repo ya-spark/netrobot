@@ -1,4 +1,4 @@
-import type { Sender } from '@netrobot/contracts/api';
+import type { Sender } from '@netrobot/api';
 import { useEffect } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';

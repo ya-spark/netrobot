@@ -1,7 +1,15 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": ["node"] },
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts", "src/testing"],
-  "references": [{ "path": "../contracts" }]
+  "references": [
+    {
+      "path": "../api"
+    }
+  ]
 }

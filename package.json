@@ -32,5 +32,22 @@
     "vite": "^8.4.5",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "@netro-runtime/contracts": "file:vendor/netro-runtime-contracts-0.1.0.tgz",
+    "@netro-runtime/core": "file:vendor/netro-runtime-core-0.1.0.tgz",
+    "@netro-runtime/plugin-agents-standard": "file:vendor/netro-runtime-plugin-agents-standard-0.1.0.tgz",
+    "@netro-runtime/plugin-framework-langgraph": "file:vendor/netro-runtime-plugin-framework-langgraph-0.1.0.tgz",
+    "@netro-runtime/plugin-framework-strands": "file:vendor/netro-runtime-plugin-framework-strands-0.1.0.tgz",
+    "@netro-runtime/plugin-gateways-builtin": "file:vendor/netro-runtime-plugin-gateways-builtin-0.1.0.tgz",
+    "@netro-runtime/plugin-memory-builtin": "file:vendor/netro-runtime-plugin-memory-builtin-0.1.0.tgz",
+    "@netro-runtime/plugin-memory-simple": "file:vendor/netro-runtime-plugin-memory-simple-0.1.0.tgz",
+    "@netro-runtime/plugin-models-bedrock": "file:vendor/netro-runtime-plugin-models-bedrock-0.1.0.tgz",
+    "@netro-runtime/plugin-models-claude": "file:vendor/netro-runtime-plugin-models-claude-0.1.0.tgz",
+    "@netro-runtime/plugin-models-gemini": "file:vendor/netro-runtime-plugin-models-gemini-0.1.0.tgz",
+    "@netro-runtime/plugin-models-ollama": "file:vendor/netro-runtime-plugin-models-ollama-0.1.0.tgz",
+    "@netro-runtime/plugin-models-openai": "file:vendor/netro-runtime-plugin-models-openai-0.1.0.tgz",
+    "@netro-runtime/plugin-safety-builtin": "file:vendor/netro-runtime-plugin-safety-builtin-0.1.0.tgz",
+    "@netro-runtime/plugin-sdk": "file:vendor/netro-runtime-plugin-sdk-0.1.0.tgz"
   }
 }

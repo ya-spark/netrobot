@@ -1,7 +1,5 @@
-import type { Id, Scope, Skill } from '@netrobot/contracts';
-import type { Database } from '../data/database.js';
-import { getOption, setOption } from '../data/options.js';
-import type { Plugins } from '../plugins.js';
+import type { Id, Scope, Skill } from '@netro-runtime/contracts';
+import { type Database, getOption, type Plugins, setOption } from '@netro-runtime/core';
 import type { MainAgent } from './main-agent.js';
 import type { Scheduler } from './scheduler.js';
 

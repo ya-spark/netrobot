@@ -9,6 +9,7 @@ import {
   dataFolder,
   NetroBot,
   type PluginPackage,
+  originals,
   readPackages,
 } from '@netrobot/core';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -40,10 +41,11 @@ beforeEach(async () => {
   folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
     const root = fileURLToPath(new URL(path, import.meta.url));
-    const found = await readPackages(root, { bundled: true, version: '0.5.0' });
+    const found =
+      path === 'originals' ? await originals() : await readPackages(root, { bundled: true });
     return found.filter((item): item is PluginPackage => 'manifest' in item);
   };
-  const real = await packages('../../../plugins/');
+  const real = await packages('originals');
   gmail = real.find(({ manifest }) => manifest.id === 'gmail')!;
   const spec = (gmail.manifest.signIn as { oauth: Record<string, string> }).oauth;
   spec.tokenUrl = `${address}/token`;
@@ -172,10 +174,7 @@ test('mail that is sent can be allowed only for the people it names', async () =
 });
 
 test('a pasted key makes a Web gateway, and its server really starts', async () => {
-  const found = await readPackages(fileURLToPath(new URL('../../../plugins/', import.meta.url)), {
-    bundled: true,
-    version: '0.5.0',
-  });
+  const found = await originals();
   const web = found.find((i) => 'manifest' in i && i.manifest.id === 'web') as PluginPackage;
   const added = await NetroBot.start({
     folder: dataFolder(join(folder.root, 'web')),

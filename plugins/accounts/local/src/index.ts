@@ -10,7 +10,7 @@ import {
   type Scope,
   type User,
   type Workspace,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 
 const hash = promisify(scrypt) as (password: string, salt: Buffer, size: number) => Promise<Buffer>;
 

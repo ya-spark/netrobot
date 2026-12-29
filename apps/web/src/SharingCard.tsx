@@ -1,4 +1,4 @@
-import type { Sharing } from '@netrobot/contracts/api';
+import type { Sharing } from '@netrobot/api';
 import { useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';

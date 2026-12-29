@@ -1,4 +1,4 @@
-import { pluginChecks } from '@netrobot/plugin-sdk/testing';
+import { pluginChecks } from '@netro-runtime/plugin-sdk/testing';
 import { test } from 'vitest';
 import schedules from './index.js';
 

@@ -1,4 +1,4 @@
-import type { Agent } from '@netrobot/contracts';
+import type { Agent } from '@netro-runtime/contracts';
 
 const tints = 6;
 

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { type FileHandle, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { PluginFailure } from '@netrobot/contracts';
+import { PluginFailure } from '@netro-runtime/contracts';
 import { readable } from './extract.js';
 
 /** A folder that documents are in. Nothing outside it is ever opened through it. */

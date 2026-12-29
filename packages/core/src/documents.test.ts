@@ -10,13 +10,12 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
   dataFolder,
   NetroBot,
   type PluginPackage,
-  readPackages,
+  originals,
   restore,
   snapshot,
   openDatabase,
@@ -40,8 +39,7 @@ beforeEach(async () => {
   own = join(base, 'home', 'Papers');
   await mkdir(join(own, 'old'), { recursive: true });
   folder = dataFolder(join(base, 'home', 'data'));
-  const root = fileURLToPath(new URL('../../../plugins/', import.meta.url));
-  const found = await readPackages(root, { bundled: true, version: '0.5.0' });
+  const found = await originals();
   packages = found.filter((item): item is PluginPackage => 'manifest' in item);
   await start();
   await netrobot.firstAgent(person());

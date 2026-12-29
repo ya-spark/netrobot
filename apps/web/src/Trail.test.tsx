@@ -1,4 +1,4 @@
-import type { Trail as TrailInfo } from '@netrobot/contracts';
+import type { Trail as TrailInfo } from '@netro-runtime/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { Trail } from './Trail.js';
