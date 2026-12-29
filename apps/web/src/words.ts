@@ -346,6 +346,7 @@ export const words = {
   allowAlways: 'Allow always',
   denyAlways: 'Deny always',
   everyTime: 'This one is asked every time.',
+  nameOf: (kind: string) => `Name of the ${kind}`,
   notSaid: 'Not said yet (asks every time)',
   toolEffects: {
     read: 'Only reads',
