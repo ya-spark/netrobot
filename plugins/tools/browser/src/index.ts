@@ -45,19 +45,19 @@ const tools: ToolInfo[] = [
   {
     name: 'press',
     description:
-      'Presses a link, a button or a tab. In a search field, it presses Enter. It cannot send a form with personal details, post or buy. Use send_form for that.',
+      'Presses a link, a button or a tab. In a search field, it presses Enter. It cannot send personal details, post or buy. Use send_form for that, also to go to the next step of a form.',
     input: input({ page, ref }),
   },
   {
     name: 'fill_in',
     description:
-      'Fills in a field of a form. Nothing is sent yet. For a box to tick, give "yes" or "no". For a list, give the option.',
+      'Fills in a field of a form. Nothing is sent yet, and after personal details the page loads nothing new until send_form. For a box to tick, give "yes" or "no". For a list, give the option.',
     input: input({ page, ref, value: { type: 'string' } }),
   },
   {
     name: 'send_form',
     description:
-      'Presses the button that sends a form, posts or buys something. The user sees all of what is in the form and decides. Fill in everything first.',
+      'Presses the button that sends a form, goes to its next step, posts or buys something. The user sees all of what is in the form and decides. Fill in everything first.',
     input: input({ page, ref }),
   },
 ];
@@ -147,7 +147,7 @@ export function browserTools(core: Core, { allowed = isPublic, program }: Browse
       throw error;
     });
     const id = `p${++number}`;
-    const tab = await Tab.open(browser);
+    const tab = await Tab.open(browser, await publicWeb(allowed));
     tabs.set(id, { tab, owner });
     if (own.length >= mostTabs) await end(own[0]![0]);
     try {
@@ -179,12 +179,17 @@ export function browserTools(core: Core, { allowed = isPublic, program }: Browse
     else if (tool === 'press') await tab.press(text('ref'));
     else if (tool === 'send_form') {
       const ref = text('ref');
-      const { address, button, fields, buys } = await tab.form(ref);
+      const { address, button, goesTo, fields, hidden, earlier, buys } = await tab.form(ref);
       const site = new URL(address).host;
+      const lines = (list: typeof fields) => list.map(({ field, value }) => `${field}: ${value}`);
       const details = {
         page: address,
         button,
-        form: fields.map(({ field, value }) => `${field}: ${value}`),
+        // Said only if it is somewhere else, which a person would not expect.
+        ...(goesTo && new URL(goesTo).host !== site && { 'goes to': goesTo }),
+        form: lines(fields),
+        ...(hidden.length > 0 && { 'not shown on the page': lines(hidden) }),
+        ...(earlier.length > 0 && { 'filled in earlier': lines(earlier) }),
       };
       await core.act(
         scope,

@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { startServer } from './index.js';
+import { backUpNow, restoreBackup, startServer } from './index.js';
 
 let webRoot: string;
 let data: string;
@@ -49,4 +49,19 @@ test('does not serve files outside the web app', async () => {
 
 test('listens only on this computer', () => {
   expect(new URL(server.url).hostname).toBe('127.0.0.1');
+});
+
+test('a backup is not put back under a NetroBot that runs, and is once it stopped', async () => {
+  const other = join(webRoot, 'restored');
+  const running = await startServer({ port: 0, webRoot, data: other });
+  const file = await backUpNow(join(webRoot, 'kept'), other);
+  try {
+    await expect(restoreBackup(file, other)).rejects.toThrow('NetroBot is running on this data');
+    expect((await fetch(`${running.url}/api/status`)).status).toBe(200);
+    // Another folder is not in use.
+    await restoreBackup(file, join(webRoot, 'empty'));
+  } finally {
+    await running.stop();
+  }
+  await restoreBackup(file, other);
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
+import { PluginFailure } from '@netro-runtime/contracts';
 import type { ServerStatus } from '@netrobot/api';
 import {
   type BadPackage,
@@ -20,6 +21,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { api, owner } from './api.js';
 import { recoveryPage } from './recovery.js';
 import { writeFile } from 'node:fs/promises';
+import { isRunning, markRunning } from './running.js';
 import { Sharing } from './sharing.js';
 
 const { version } = JSON.parse(
@@ -114,9 +116,16 @@ export async function backUpNow(to: string | undefined, data?: string): Promise<
   }
 }
 
-/** Puts a backup in place of the data. NetroBot must not be running. */
+/** Puts a backup in place of the data, unless NetroBot is running and would go on with the old. */
 export async function restoreBackup(file: string, data?: string) {
-  return restore(file, dataFolder(data));
+  const folder = dataFolder(data);
+  if (isRunning(folder.root)) {
+    throw new PluginFailure(
+      'not_allowed',
+      'NetroBot is running on this data, so nothing was changed. Stop it, and then restore the backup. Or restore it in NetroBot, under Settings.',
+    );
+  }
+  return restore(file, folder);
 }
 
 /** Sets a forgotten password, and signs every browser out. Nothing else changes. */
@@ -146,7 +155,13 @@ export async function startServer(options: StartOptions = {}): Promise<{
   stop: () => Promise<void>;
 }> {
   const { port = 4310, webRoot } = options;
-  let core = await startCore(options);
+  const folder = dataFolder(options.data);
+  await prepareFolder(folder);
+  const stopped = markRunning(folder.root);
+  let core = await startCore(options).catch((error: unknown) => {
+    stopped();
+    throw error;
+  });
   const server = createServer(webRoot === undefined ? {} : { webRoot });
   let sharing: Sharing | undefined;
   api(
@@ -156,7 +171,6 @@ export async function startServer(options: StartOptions = {}): Promise<{
     () => sharing,
     {
       async restore(file) {
-        const folder = dataFolder(options.data);
         await core.stop();
         try {
           // What is there now is kept, in case the wrong backup was chosen.
@@ -176,7 +190,10 @@ export async function startServer(options: StartOptions = {}): Promise<{
     },
   });
   server.addHook('preClose', async () => sharing?.set(false));
-  server.addHook('onClose', () => core.stop());
+  server.addHook('onClose', async () => {
+    await core.stop();
+    stopped();
+  });
   try {
     // Inside a container it must listen on every address; the container publishes it to
     // this computer only.
