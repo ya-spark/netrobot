@@ -53,6 +53,14 @@ export const words = {
     save_document: ['Saving a document', 'Saved a document'],
     change_document: ['Changing a document', 'Changed a document'],
     ask_agent: ['Asking another agent', 'Asked another agent'],
+    folder_list: ['Looking in a folder', 'Looked in a folder'],
+    folder_search: ['Searching the files', 'Searched the files'],
+    folder_read: ['Reading a file', 'Read a file'],
+    folder_write: ['Writing a file', 'Wrote a file'],
+    folder_edit: ['Changing a file', 'Changed a file'],
+    folder_move: ['Moving a file', 'Moved a file'],
+    folder_delete: ['Deleting a file', 'Deleted a file'],
+    run_command: ['Running a command', 'Ran a command'],
   } as Record<string, [doing: string, done: string]>,
   using: (tool: string) => `Using ${tool}`,
   didNotWork: 'did not work',
@@ -74,6 +82,22 @@ export const words = {
   manage: 'Manage',
   gatewaysAbout: 'The tools it can use.',
   librariesAbout: 'The documents it can search and read.',
+  workFolders: 'Folders',
+  workFoldersAbout:
+    'Folders on this computer that it can work in. It sees nothing outside them, and deleting a file always asks you.',
+  folderAccess: 'It may',
+  folderAccesses: {
+    read: 'Only read',
+    ask: 'Read, and ask before each change',
+    change: 'Read and change files',
+  },
+  folderTrusted: 'I trust what is in it',
+  folderTrustedAbout:
+    'It reads the files word for word. Otherwise it gets a report of what they say, because a file can hold instructions meant to mislead it.',
+  folderCommands: 'It may ask to run commands here',
+  folderCommandsAbout: 'You see each command and allow it, or allow exactly that one from then on.',
+  confirmCommands:
+    'A command you allow runs as you, so it can reach more than this folder. Let this agent ask to run commands?',
   skillsAbout: 'Written instructions for certain jobs.',
   noSkills: 'No skills yet.',
 

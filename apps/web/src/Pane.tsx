@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Copy } from './Copy.js';
 import { Drop } from './Drop.js';
+import { Folders } from './Folders.js';
 import { Icon } from './Icon.js';
 import { upload } from './Libraries.js';
 import { Reply } from './Reply.js';
@@ -370,6 +371,7 @@ export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(
           void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds }))
         }
       />
+      <Folders key={agent.id} agentId={agent.id} />
       <Choices
         title={words.memories}
         about={words.memoriesNote}
