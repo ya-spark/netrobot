@@ -83,7 +83,7 @@ const home = `<h1>NetroBot</h1>
 <ul>
 <li>Sending and deleting wait for your approval.</li>
 <li>Your data stays on your computer. No account, no server of ours, no usage data.</li>
-<li>Works with Claude, OpenAI, Gemini or a local model. You pay the AI company only for what you use.</li>
+<li>Works with Claude, OpenAI, Gemini, AWS Bedrock or a local model. You pay the AI company only for what you use.</li>
 </ul>
 <p><a href="install.html">Install NetroBot</a>, then follow <a href="start.html">your first ten minutes</a>.</p>
 <pre>curl -fsSL https://raw.githubusercontent.com/ya-spark/netrobot/main/installer/install.sh | sh</pre>
