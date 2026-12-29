@@ -1,10 +1,12 @@
 import type { Agent, Task } from '@netro-runtime/contracts';
+import type { WorkflowRun } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
 import { Icon } from './Icon.js';
 import { Steps } from './Trail.js';
 import { words } from './words.js';
+import { Run } from './Workflows.js';
 
 /** How many of the tasks that ended are in sight. */
 const mostEnded = 5;
@@ -169,11 +171,18 @@ function AgentTasks(props: { agent: Agent; tasks: Task[]; reload(): Promise<void
 /** Every agent, with its list. It is looked up often enough to show each step as it is taken. */
 export function Tasks({ agents }: { agents: Agent[] }) {
   const { value, problem, reload } = useLoaded<Task[]>('/api/tasks', 1500);
+  const flows = useLoaded<WorkflowRun[]>('/api/workflows/active', 1500);
   return (
     <section>
       <h1>{words.tasks}</h1>
       <p className="quiet">{words.tasksNote}</p>
       {problem && <p className="notice">{problem}</p>}
+      {flows.value?.map((run) => (
+        <div key={run.id} className="card tasks">
+          <h2>{words.runWorkflow(run.name)}</h2>
+          <Run run={run} agents={agents} reload={flows.reload} />
+        </div>
+      ))}
       {value &&
         agents.map((agent) => (
           <AgentTasks

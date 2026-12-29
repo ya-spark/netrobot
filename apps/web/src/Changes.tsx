@@ -17,7 +17,7 @@ export function ChangeBox(props: {
     setBusy(true);
     setProblem(undefined);
     try {
-      await call(`/api/changes/${id}`, 'POST', { yes, shown });
+      await call(`/api/changes/${encodeURIComponent(id)}`, 'POST', { yes, shown });
       await props.answered(yes);
     } catch (error) {
       setProblem((error as Error).message);
@@ -39,7 +39,7 @@ export function ChangeBox(props: {
             disabled={busy}
             onClick={() => void answer(true)}
           >
-            {words.confirmChange}
+            {id.startsWith('workflow:') ? words.goOn : words.confirmChange}
           </button>
           <button type="button" disabled={busy} onClick={() => void answer(false)}>
             {words.refuseChange}

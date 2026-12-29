@@ -17,6 +17,7 @@ import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Scree
 import { Setup } from './SignIn.js';
 import { Tasks } from './Tasks.js';
 import { words } from './words.js';
+import { Workflows } from './Workflows.js';
 
 /** The part of the address after "#", which says which screen to show. */
 function useRoute(): string[] {
@@ -120,6 +121,7 @@ export function App() {
         {screen === 'libraries' && <Libraries agents={agents} />}
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
         {screen === 'tasks' && <Tasks agents={agents} />}
+        {screen === 'workflows' && <Workflows agents={agents} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'memory' && <MemoryScreen agents={agents} tab={first} />}

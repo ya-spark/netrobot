@@ -10,6 +10,7 @@ const paths = {
   memory: 'M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z',
   tasks:
     'M4 6.5l1.5 1.5L8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20',
+  workflows: 'M4 4h6v5H4ZM14 15h6v5h-6ZM7 9v5.5a3 3 0 0 0 3 3h4',
   activity: 'M3 12h4l3-7 4 14 3-7h4',
   gateways: 'M4 20V10a8 8 0 0 1 16 0v10M9 20v-9a3 3 0 0 1 6 0v9M2.5 20h19',
   plugins: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4',

@@ -317,6 +317,12 @@ function MakeKey(props: { name: string; setupUrl?: string; use(file: string): vo
   );
 }
 
+/** What came from an account, by title or text. */
+interface Saved {
+  chats: string[];
+  memories: string[];
+}
+
 function Account({ server, connected, gatewayId, reload }: AccountProps) {
   const { work, problem } = useWork();
   const [making, setMaking] = useState(false);
@@ -324,6 +330,13 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
   const { kind, hasKey, setupUrl } = server.signIn!;
   const path = `/api/servers/${server.id}`;
   const here = `gatewayId=${encodeURIComponent(gatewayId)}`;
+  const [saved, setSaved] = useState<Saved>();
+
+  const disconnect = async (forget: boolean) => {
+    await call(`${path}/disconnect?${here}`, 'POST', { forget });
+    setSaved(undefined);
+    await reload();
+  };
 
   /** What was made with the sign-in service is saved first. */
   const signIn = (made?: { file: string } | { id: string; secret: string }) =>
@@ -354,19 +367,47 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
             ? words.signInAgain
             : words.connect(server.name)}
       </button>
-      {connected && (
+      {connected && !saved && (
         <button
           type="button"
           className="danger"
           onClick={() =>
             void work(async () => {
-              await call(`${path}/disconnect?${here}`, 'POST');
-              await reload();
+              const found = await call<Saved>(`${path}/saved`);
+              if (found.chats.length + found.memories.length === 0) await disconnect(false);
+              else setSaved(found);
             })
           }
         >
           {words.disconnect}
         </button>
+      )}
+      {connected && saved && (
+        <div role="group" aria-label={words.disconnect} className="notice">
+          <p>{words.cameFrom(server.name, saved.chats.length, saved.memories.length)}</p>
+          <details>
+            <summary>{words.showThem}</summary>
+            <ul>
+              {[...saved.chats, ...saved.memories].map((text, at) => (
+                <li key={at}>{text}</li>
+              ))}
+            </ul>
+          </details>
+          <p className="quiet">{words.cameFromNote}</p>
+          <button type="button" autoFocus onClick={() => void work(() => disconnect(false))}>
+            {words.disconnectKeep}
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => void work(() => disconnect(true))}
+          >
+            {words.disconnectDelete}
+          </button>
+          <button type="button" className="plain" onClick={() => setSaved(undefined)}>
+            {words.cancel}
+          </button>
+        </div>
       )}
       {!hasKey && making && (
         <>
