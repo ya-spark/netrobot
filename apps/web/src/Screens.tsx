@@ -6,6 +6,7 @@ import { Avatar } from './Avatar.js';
 import { ToolPacks } from './Connections.js';
 import { AgentCost, CostsCard } from './Costs.js';
 import { Fold } from './Fold.js';
+import { Guide } from './Guide.js';
 import { Icon } from './Icon.js';
 import { Library, RemovePlugin } from './Library.js';
 import { ImportAgent, ShareAgent } from './Packs.js';
@@ -256,6 +257,7 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
       {(plugin.settings?.schema as { help?: string } | undefined)?.help && (
         <p className="quiet">{(plugin.settings!.schema as { help: string }).help}</p>
       )}
+      <Guide pluginId={plugin.id} />
       <Problem text={plugin.problem} />
       {fields.length === 0 ? (
         <p className="quiet">{words.noSettings}</p>

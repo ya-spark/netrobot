@@ -15,7 +15,6 @@
   },
   "settings": {
     "type": "object",
-    "help": "Make an app under the link, and copy the token from its Bot page. To add it to a server, use the link on its Installation page, with the scope bot and the permissions View Channels, Send Messages, Send Messages in Threads and Attach Files.",
     "properties": {
       "token": {
         "type": "string",

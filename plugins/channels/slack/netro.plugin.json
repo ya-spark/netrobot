@@ -15,7 +15,6 @@
   },
   "settings": {
     "type": "object",
-    "help": "The link under the bot token makes the app in Slack for you, with everything it needs already chosen. Install it there and copy the bot token. Then make the app token there, under Basic Information, App-Level Tokens, with connections:write.",
     "properties": {
       "botToken": {
         "type": "string",

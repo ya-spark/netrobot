@@ -3,6 +3,7 @@ import type { SignInState } from '@netrobot/api';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { App } from './App.js';
+import { Guide } from './Guide.js';
 import { Logo } from './Logo.js';
 import { words } from './words.js';
 
@@ -138,6 +139,7 @@ function Choice({ plugin, done }: { plugin: PluginForm; done(): Promise<void> })
       <h2>{plugin.name}</h2>
       <p>{plugin.description}</p>
       {schema?.help && <p>{schema.help}</p>}
+      <Guide pluginId={plugin.id} />
       {secret && (
         <>
           {secret[1].help && (

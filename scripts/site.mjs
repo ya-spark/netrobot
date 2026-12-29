@@ -27,7 +27,7 @@ const page = (title, body) => `<!doctype html>
 <style>${style}</style>
 </head>
 <body>
-<nav><a href="index.html">NetroBot</a><a href="start.html">Get started</a><a href="install.html">Install</a><a href="agents.html">Community agents</a><a href="${repo}">Code</a></nav>
+<nav><a href="index.html">NetroBot</a><a href="start.html">Get started</a><a href="install.html">Install</a><a href="keys.html">Keys and accounts</a><a href="agents.html">Community agents</a><a href="${repo}">Code</a></nav>
 <main>
 ${body}
 </main>
@@ -39,7 +39,7 @@ ${body}
 async function guide(name) {
   const text = await readFile(join(root, 'docs', `${name}.md`), 'utf8');
   const linked = text
-    .replace(/\]\((start|install)\.md\)/g, ']($1.html)')
+    .replace(/\]\((start|install|keys)\.md\)/g, ']($1.html)')
     .replace(/\]\(\.\.\/([^)]+)\)/g, `](${repo}/blob/main/$1)`);
   return marked.parse(linked);
 }
@@ -95,6 +95,7 @@ const pages = {
   index: ['NetroBot', home],
   start: ['Get started - NetroBot', await guide('start')],
   install: ['Install - NetroBot', await guide('install')],
+  keys: ['Keys and accounts - NetroBot', await guide('keys')],
   agents: ['Community agents - NetroBot', await agents()],
 };
 for (const [name, [title, body]] of Object.entries(pages)) {

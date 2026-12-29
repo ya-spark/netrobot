@@ -31,8 +31,7 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 
 These need an account, a key, a setting or a choice.
 
-- Try each AI provider with a real key, and compare the costs shown with a real bill.
-- Try Gmail, the other Google services, GitHub, web search, Telegram, Slack and Discord with real accounts. This includes a test email with hidden instructions. Google asks "are you sure?" before it sends an email. NetroBot now says yes if you have just allowed that very email, and this has not been tried with a real account.
+- Nobody has tried the AI providers, Google, GitHub, web search, Telegram, Slack and Discord with real accounts yet. The owner decided on 29 December 2026 that this does not hold anything up. The steps to connect each are in [docs/keys.md](docs/keys.md). One thing to look at then: Google asks "are you sure?" before it sends an email, and NetroBot says yes if you have just allowed that very email.
 - Turn on GitHub Pages, private vulnerability reports, secret scanning and Discussions in the settings of this repository.
 - Decide about a first release, certificates for the installers, and who checks the security from outside.
 - Try the installers on clean computers, and NetroBot from a phone on the same network.
