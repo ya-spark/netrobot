@@ -140,7 +140,7 @@ export class Changes {
       .executeTakeFirst();
     if (numDeletedRows === 0n) return;
     if (!yes) return;
-    const change = JSON.parse(row.change) as Change;
+    const change = JSON.parse(row.change) as Kept;
     const by = { type: 'agent' as const, id: row.agentId };
     const { userId } = this.options.scopes.check(scope);
     try {
@@ -451,13 +451,15 @@ export class Changes {
   private record(
     scope: Scope,
     by: { type: 'agent'; id: Id },
-    change: Change,
+    change: Kept,
     summary: string,
     decidedBy: 'default' | { userId: Id },
     problem?: string,
   ) {
     return this.options.activity.add(scope, {
       by,
+      ...(change.chatId !== undefined && { chatId: change.chatId }),
+      ...(scope.jobId !== undefined && { jobId: scope.jobId }),
       action: `netrobot.${change.type}`,
       summary: problem === undefined ? summary : `${summary} (${problem})`,
       result: problem === undefined ? 'done' : 'failed',

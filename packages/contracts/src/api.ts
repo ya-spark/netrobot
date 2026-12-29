@@ -5,7 +5,7 @@
 import type { Agent } from './agents.js';
 import type { Rule } from './automation.js';
 import type { Id } from './basics.js';
-import type { Message } from './core.js';
+import type { Activity, Message } from './core.js';
 import type { Gateway } from './gateways.js';
 import type { MemoryItem, MemoryPlace, MemorySuggestion } from './memory.js';
 import type { ModelInfo } from './models.js';
@@ -25,6 +25,9 @@ export interface AppState {
   /** The month's limit for AI costs, once 80% of it is spent. */
   nearCap?: { spent: number; cap: number };
 }
+
+/** An entry in the history, and the chat it was done in if that is still there. */
+export type ActivityEntry = Activity & { chat?: { agentId: Id; chatId: Id } };
 
 export interface ProviderModels {
   pluginId: string;

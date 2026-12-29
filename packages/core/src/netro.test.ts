@@ -124,6 +124,12 @@ test('a change is shown in parts, in the chat it was asked for in', async () => 
   for (const { text } of change!.parts) expect(change!.shown).toContain(text);
   await click();
   expect((await netrobot.scheduler.list(person())).map(({ rule }) => rule.name)).toContain('News');
+  const newest = async () => (await netrobot.history(person(), {})).items[0]!;
+  expect((await newest()).chat).toEqual({ agentId: id, chatId });
+  await netrobot.changes.ask(scope, { type: 'everything.pause' });
+  expect(await newest()).toMatchObject({ jobId, chat: { chatId } });
+  await netrobot.chats.delete(person(), chatId);
+  expect(await newest()).not.toHaveProperty('chat');
 });
 
 test('a new agent is given the skills that fit, and none is forgotten', async () => {

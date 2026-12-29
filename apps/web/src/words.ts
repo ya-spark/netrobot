@@ -523,6 +523,7 @@ export const words = {
   alsoData: (name: string) => `Also delete ${name}'s data and saved keys? Cancel keeps them.`,
 
   openChat: 'Open chat',
+  openItsChat: 'Open the chat it was done in',
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',
