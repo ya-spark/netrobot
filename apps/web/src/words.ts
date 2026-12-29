@@ -341,7 +341,10 @@ export const words = {
 
   connected: 'Connected in this gateway.',
   connect: (name: string) => `Connect ${name}`,
-  opening: 'Opening Google…',
+  opening: { google: 'Opening Google…', any: 'Opening the sign-in page…' },
+  ownApp: 'If it asks you to make an app first',
+  ownAppNote:
+    'Some services want you to make an app on their website. Do that with the address in the message, then type its ID here.',
   setUpOnce: 'Only the first time: make your own Google key',
   whyKey:
     'Google lets a program on your own computer in only with a key made in your own Google account. It is free, and one key works for Gmail, Calendar, Drive and the others here.',
@@ -354,12 +357,13 @@ export const words = {
   pasteInstead: 'Or paste the ID and secret',
   clientId: 'Client ID',
   clientSecret: 'Client secret',
+  clientSecretIfAny: 'Client secret, if it gave you one',
   anotherKey: 'Use another Google key',
   signInProblems: {
     'sign-in-refused': 'Not connected, because access was not allowed. Connect again to retry.',
-    'sign-in-unreachable': 'Google could not be reached. Try again later.',
+    'sign-in-unreachable': 'The sign-in service could not be reached. Try again later.',
     'sign-in-failed':
-      'The sign-in did not finish. Connect again. If it keeps failing, make a new Google key.',
+      'The sign-in did not finish. Connect again. If it keeps failing for a Google service, make a new Google key.',
   } as Record<string, string>,
   signInAgain: 'Sign in again',
   disconnect: 'Disconnect',

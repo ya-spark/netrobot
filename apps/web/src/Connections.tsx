@@ -141,7 +141,10 @@ function GatewayCard(props: {
       </form>
       {gateway &&
         inside
-          .filter(({ signIn }) => signIn)
+          // One that was added may be open to everybody, and then there is nothing to sign in to.
+          .filter(({ id, signIn, problem }) =>
+            signIn?.kind === 'ask' ? problem || toolOf(id)?.signInId : signIn,
+          )
           .map((server) => {
             const connected = toolOf(server.id)?.signInId !== undefined;
             const account = { server, connected, gatewayId: gateway.id, reload };
@@ -154,10 +157,10 @@ function GatewayCard(props: {
                   </span>
                 </h3>
                 <p className="quiet">{server.description}</p>
-                {server.signIn!.kind === 'oauth' ? (
-                  <Account {...account} />
-                ) : (
+                {server.signIn!.kind === 'key' ? (
                   <KeyAccount {...account} />
+                ) : (
+                  <Account {...account} />
                 )}
               </section>
             );
@@ -225,11 +228,56 @@ function KeyAccount({ server, connected, reload }: AccountProps) {
   );
 }
 
+/** For typing the ID and secret of an app that was made with a sign-in service. */
+function PasteKey(props: {
+  title: string;
+  note?: string;
+  button: string;
+  /** Some services give an ID only. */
+  noSecret?: boolean;
+  use(id: string, secret: string): void;
+}) {
+  const { title, note, button, noSecret = false, use } = props;
+  const [id, setId] = useState('');
+  const [secret, setSecret] = useState('');
+  return (
+    <details>
+      <summary>{title}</summary>
+      {note && <p className="quiet">{note}</p>}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          use(id.trim(), secret.trim());
+        }}
+      >
+        <label>
+          {words.clientId}
+          <input
+            required
+            autoComplete="off"
+            value={id}
+            onChange={(event) => setId(event.target.value)}
+          />
+        </label>
+        <label>
+          {noSecret ? words.clientSecretIfAny : words.clientSecret}
+          <input
+            type="password"
+            required={!noSecret}
+            autoComplete="off"
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+        </label>
+        <button type="submit">{button}</button>
+      </form>
+    </details>
+  );
+}
+
 /** The one-time steps to make a key with Google. Once there is one, `use` goes on by itself. */
 function MakeKey(props: { name: string; setupUrl?: string; use(file: string): void }) {
   const { name, setupUrl, use } = props;
-  const [id, setId] = useState('');
-  const [secret, setSecret] = useState('');
   return (
     <>
       <p className="quiet">{words.whyKey}</p>
@@ -258,37 +306,13 @@ function MakeKey(props: { name: string; setupUrl?: string; use(file: string): vo
           }}
         />
       </label>
-      <details>
-        <summary>{words.pasteInstead}</summary>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const installed = { client_id: id.trim(), client_secret: secret.trim() };
-            use(JSON.stringify({ installed }));
-          }}
-        >
-          <label>
-            {words.clientId}
-            <input
-              required
-              autoComplete="off"
-              value={id}
-              onChange={(event) => setId(event.target.value)}
-            />
-          </label>
-          <label>
-            {words.clientSecret}
-            <input
-              type="password"
-              required
-              autoComplete="off"
-              value={secret}
-              onChange={(event) => setSecret(event.target.value)}
-            />
-          </label>
-          <button type="submit">{words.connect(name)}</button>
-        </form>
-      </details>
+      <PasteKey
+        title={words.pasteInstead}
+        button={words.connect(name)}
+        use={(id, secret) =>
+          use(JSON.stringify({ installed: { client_id: id, client_secret: secret } }))
+        }
+      />
     </>
   );
 }
@@ -297,15 +321,16 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
   const { work, problem } = useWork();
   const [making, setMaking] = useState(false);
   const [opening, setOpening] = useState(false);
-  const { hasKey, setupUrl } = server.signIn!;
+  const { kind, hasKey, setupUrl } = server.signIn!;
   const path = `/api/servers/${server.id}`;
   const here = `gatewayId=${encodeURIComponent(gatewayId)}`;
 
-  const signIn = (file?: string) =>
+  /** What was made with the sign-in service is saved first. */
+  const signIn = (made?: { file: string } | { id: string; secret: string }) =>
     void work(async () => {
       setOpening(true);
       try {
-        if (file !== undefined) await call(`${path}/key`, 'PUT', { file });
+        if (made) await call(`${path}/${'file' in made ? 'key' : 'app'}`, 'PUT', made);
         const { url } = await call<{ url: string }>(`${path}/sign-in?${here}`, 'POST');
         location.assign(url);
       } catch (error) {
@@ -323,7 +348,11 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
         disabled={opening}
         onClick={() => (hasKey ? signIn() : setMaking(!making))}
       >
-        {opening ? words.opening : connected ? words.signInAgain : words.connect(server.name)}
+        {opening
+          ? words.opening[kind === 'ask' ? 'any' : 'google']
+          : connected
+            ? words.signInAgain
+            : words.connect(server.name)}
       </button>
       {connected && (
         <button
@@ -342,13 +371,30 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
       {!hasKey && making && (
         <>
           <h4>{words.setUpOnce}</h4>
-          <MakeKey name={server.name} {...(setupUrl && { setupUrl })} use={signIn} />
+          <MakeKey
+            name={server.name}
+            {...(setupUrl && { setupUrl })}
+            use={(file) => signIn({ file })}
+          />
         </>
       )}
-      {hasKey && !connected && (
+      {kind === 'ask' && !connected && (
+        <PasteKey
+          title={words.ownApp}
+          note={words.ownAppNote}
+          button={words.connect(server.name)}
+          noSecret
+          use={(id, secret) => signIn({ id, secret })}
+        />
+      )}
+      {kind === 'oauth' && hasKey && !connected && (
         <details>
           <summary>{words.anotherKey}</summary>
-          <MakeKey name={server.name} {...(setupUrl && { setupUrl })} use={signIn} />
+          <MakeKey
+            name={server.name}
+            {...(setupUrl && { setupUrl })}
+            use={(file) => signIn({ file })}
+          />
         </details>
       )}
       {problem && <p className="notice">{problem}</p>}
