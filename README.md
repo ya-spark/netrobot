@@ -50,9 +50,9 @@ plugins/     one folder per type, then one per plugin
 vendor/      the packages of the Netro runtime, which runs the agents
 ```
 
-The [Netro runtime](https://github.com/ya-spark/netro-runtime) has jobs, permissions, chats, memory, costs and most plugins. Other Netro products use it too, so change it there. `node scripts/update-runtime.mjs <its folder>` then brings the change here.
+The Netro runtime has jobs, permissions, chats, memory, costs and most plugins. Other Netro products use it too, so it is made in a repository of its own, which is not public yet. If something in it should change, open an issue here. For those with access, `node scripts/update-runtime.mjs <its folder>` brings a change here.
 
-To write a plugin, start with the [plugin SDK](https://github.com/ya-spark/netro-runtime/blob/main/packages/plugin-sdk/README.md).
+To write a plugin, start with the plugin SDK. Its guide is in `node_modules/@netro-runtime/plugin-sdk/README.md` after `npm ci`.
 
 `npm run check` builds everything and runs the type, lint and test checks that every pull request must pass. Plugins never import each other, and a lint rule enforces it.
 

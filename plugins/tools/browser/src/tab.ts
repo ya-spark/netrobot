@@ -1,34 +1,35 @@
 import { type Json, PluginFailure } from '@netro-runtime/plugin-sdk';
 import type { Browser, BrowserContext, Locator, Page, Route } from 'playwright-core';
+import { type Found, inspect } from './element.js';
+import type { publicWeb } from './public-web.js';
+
+type Web = Awaited<ReturnType<typeof publicWeb>>;
 
 /** The longest text of a page that is given at once. */
 const longest = 20_000;
 const patience = 10_000;
 
-/** What is behind a button, as the page itself has it. */
-export interface Form {
+/** What is behind a button, for a person to read before it is pressed. */
+export interface Form extends Pick<Found, 'button' | 'goesTo' | 'fields' | 'hidden' | 'buys'> {
   address: string;
-  button: string;
-  /** Every field a person would see, with what is in it. */
-  fields: { field: string; value: string }[];
-  /** Something is bought, as far as the page shows. */
-  buys: boolean;
+  /** What was filled in before and is not in the form any more. The page may still have it. */
+  earlier: Found['fields'];
 }
-
-/** What pressing something would do, as far as the page says. */
-type Pressed = 'nothing' | 'searches' | 'sends';
 
 const invalid = (text: string) => new PluginFailure('invalid', text);
 
 /**
- * One page, as an agent uses it. It has cookies of its own and is signed in nowhere. Until a
- * person allowed it, nothing that was typed or pressed is sent: only reading goes through.
+ * One page, as an agent uses it. It has cookies of its own and is signed in nowhere. Once something
+ * was pressed or typed, only reading goes through. Once it was something about a person, not even
+ * that does, because an address can carry it too. Both last until a person allowed it to be sent.
  */
 export class Tab {
   used = Date.now();
   /** Something was pressed or typed, so from here on what a page sends may be the agent's doing. */
   private touched = false;
   private typed = false;
+  /** What was typed that a person has not allowed to be sent, by where it was. */
+  private readonly held = new Map<string, { field: string; value: string }>();
   private sending = false;
   private stopped: string[] = [];
   private said: string[] = [];
@@ -36,21 +37,25 @@ export class Tab {
   private constructor(
     private readonly context: BrowserContext,
     private page: Page,
+    private readonly web: Web,
   ) {}
 
-  static async open(browser: Browser): Promise<Tab> {
+  static async open(browser: Browser, web: Web): Promise<Tab> {
     const context = await browser.newContext({
       acceptDownloads: false,
+      proxy: { server: web.address, bypass: '<-loopback>' },
       // Requests of these are not seen by the page's own rules.
       serviceWorkers: 'block',
       viewport: { width: 1280, height: 900 },
     });
     context.setDefaultTimeout(patience);
-    const tab = new Tab(context, await context.newPage());
+    const tab = new Tab(context, await context.newPage(), web);
     await context.route('**/*', (route) => tab.pass(route));
     await context.routeWebSocket('**/*', (socket) => void socket.close());
     tab.watch(tab.page);
     context.on('page', (page) => {
+      // It could load nothing, and what was filled in is in the window before it.
+      if (tab.held.size && !tab.sending) return void page.close().catch(() => {});
       // A new window takes the place of the one before it.
       tab.page = page;
       tab.watch(page);
@@ -81,9 +86,14 @@ export class Tab {
   private async pass(route: Route): Promise<void> {
     const request = route.request();
     const reads = ['GET', 'HEAD', 'OPTIONS'].includes(request.method());
-    if (reads || this.sending || !this.touched) return route.continue().catch(() => {});
+    if (this.sending || !this.touched || (reads && !this.held.size)) {
+      return route.continue().catch(() => {});
+    }
     this.stopped.push(new URL(request.url()).host);
-    return route.abort('blockedbyclient').catch(() => {});
+    // Stopped like this, a page stays where it was instead of showing an error.
+    return route
+      .abort(request.isNavigationRequest() ? 'aborted' : 'blockedbyclient')
+      .catch(() => {});
   }
 
   async go(address: string): Promise<void> {
@@ -114,23 +124,18 @@ export class Tab {
       ...(text.length > end && { next: end }),
       ...(said.length > 0 && { messages: said }),
       ...(stopped.length > 0 && {
-        notSent: `The page tried to send something to ${stopped.join(', ')}, and it was stopped. If that is what the user wants, use send_form with what you pressed. Otherwise go on.`,
+        notSent: `The page tried to send something to ${stopped.join(', ')}, and it was stopped. ${
+          this.held.size
+            ? 'Nothing leaves this page now, because something was filled in that the user has not allowed to be sent. Fill in the rest, and use send_form with what sends it or goes to the next step. To leave without sending, use open_page.'
+            : 'If that is what the user wants, use send_form with what you pressed. Otherwise go on.'
+        }`,
       }),
     };
   }
 
   async fill(ref: string, value: string): Promise<void> {
     const found = await this.find(ref);
-    const kind = await found.evaluate((element) => {
-      const field = element as HTMLInputElement;
-      const hint = `${field.autocomplete ?? ''} ${field.name ?? ''} ${field.id ?? ''}`;
-      if (field.type === 'password' || /\bcc-|card.?(num|no)|cvc|cvv|one-time-code/i.test(hint)) {
-        return 'secret';
-      }
-      if (field.type === 'file') return 'file';
-      if (field.type === 'checkbox' || field.type === 'radio') return 'check';
-      return element.tagName === 'SELECT' ? 'select' : 'text';
-    });
+    const { kind, name, personal } = await found.evaluate(inspect);
     if (kind === 'secret') {
       throw new PluginFailure(
         'not_allowed',
@@ -140,119 +145,78 @@ export class Tab {
     if (kind === 'file')
       throw invalid('A file cannot be added here. The user has to do this part.');
     this.touched = this.typed = true;
-    if (kind === 'check') await found.setChecked(!/^(no|off|false|)$/i.test(value.trim()));
+    // Before it is filled in, because a page can send it with the first letter.
+    const ticks = !/^(no|off|false|)$/i.test(value.trim());
+    if (personal) this.hold(ref, name, kind === 'check' ? (ticks ? 'yes' : 'no') : value);
+    if (kind === 'check') await found.setChecked(ticks);
     else if (kind === 'select') {
       await found.selectOption({ label: value }).catch(() => found.selectOption(value));
     } else await found.fill(value);
     await this.settle(300);
   }
 
+  private hold(ref: string, field: string, value: string): void {
+    this.held.set(`${this.address} ${ref}`, { field, value });
+    // Chrome has ways to load a page ahead that `pass` never sees, so the way out is shut too.
+    this.web.shut(true);
+  }
+
   /** Presses something that sends nothing. A search is like opening a link. */
   async press(ref: string): Promise<void> {
     const found = await this.find(ref);
-    if ((await this.does(found)) === 'sends') {
+    const { submits, kind, name, personal } = await found.evaluate(inspect);
+    if (submits === 'details' || (submits === 'search' && this.held.size > 0)) {
       throw new PluginFailure(
         'not_allowed',
         'This sends a form. Use send_form, which asks the user first. Do so only if the user wants it sent.',
       );
     }
     this.touched = true;
+    if (kind === 'check' && personal) this.hold(ref, name, 'pressed');
     await this.act(found);
   }
 
   /** What would be sent by pressing something, for a person to read. */
   async form(ref: string): Promise<Form> {
     const found = await this.find(ref);
-    const { button, fields, buys } = await found.evaluate((element) => {
-      const text = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim();
-      // The words of a label, without what is in a field inside it.
-      const labelled = (label: HTMLLabelElement) => {
-        const copy = label.cloneNode(true) as HTMLLabelElement;
-        for (const field of copy.querySelectorAll('select, textarea, input')) field.remove();
-        return copy.textContent;
-      };
-      const own = element as HTMLInputElement;
-      const all = [...(own.form ?? document).querySelectorAll('input, textarea, select')];
-      const listed: { field: string; value: string }[] = [];
-      let card = false;
-      for (const item of all) {
-        const field = item as HTMLInputElement;
-        if (['hidden', 'submit', 'button', 'image', 'reset'].includes(field.type)) continue;
-        if (/\bcc-/.test(field.autocomplete ?? '')) card = true;
-        const name =
-          text(field.getAttribute('aria-label')) ||
-          text([...(field.labels ?? [])].map(labelled).join(' ')) ||
-          text(field.placeholder) ||
-          field.name ||
-          'A field without a name';
-        const select = item as unknown as HTMLSelectElement;
-        const value =
-          field.type === 'password'
-            ? field.value && '(hidden)'
-            : field.type === 'checkbox' || field.type === 'radio'
-              ? field.checked
-                ? 'yes'
-                : 'no'
-              : item.tagName === 'SELECT'
-                ? [...select.selectedOptions].map((option) => text(option.textContent)).join(', ')
-                : field.value;
-        listed.push({ field: name, value });
-      }
-      const said = text(element.getAttribute('aria-label')) || text(element.textContent);
-      const words = said || text(own.value) || 'a button without a name';
-      const pays =
-        /\b(buy|pay|purchase|order|checkout|check out|subscribe|donate|book|bid|kaufen|bestellen|acheter|payer|comprar|pagar)\b/i;
-      return { button: words.slice(0, 200), fields: listed, buys: card || pays.test(words) };
-    });
-    return { address: this.address, button, fields, buys };
+    const { button, goesTo, fields, hidden, buys } = await found.evaluate(inspect);
+    const earlier = [...this.held.values()].filter(
+      (one) => !fields.some(({ field, value }) => field === one.field && value === one.value),
+    );
+    return { address: this.address, button, goesTo, fields, hidden, earlier, buys };
   }
 
   /** Presses something after a person allowed what `form` said. */
   async send(ref: string): Promise<void> {
     const found = await this.find(ref);
     this.sending = true;
+    this.web.shut(false);
     try {
       await this.act(found);
       await this.settle(1000);
+      // All of it was in what the person allowed.
+      this.held.clear();
     } finally {
       this.sending = false;
+      this.web.shut(this.held.size > 0);
       this.touched = true;
     }
   }
 
-  close(): Promise<void> {
-    return this.context.close().catch(() => {});
+  async close(): Promise<void> {
+    await this.context.close().catch(() => {});
+    this.web.close();
   }
 
   private async act(found: Locator): Promise<void> {
     try {
-      const field = await found.evaluate((element) => {
-        const { type } = element as HTMLInputElement;
-        return (
-          element.tagName === 'INPUT' && !/^(submit|button|image|checkbox|radio|reset)$/.test(type)
-        );
-      });
+      const { enters } = await found.evaluate(inspect);
       // In a field, such as one to search with, Enter is what sends it off.
-      await (field ? found.press('Enter') : found.click());
+      await (enters ? found.press('Enter') : found.click());
     } catch {
       throw new PluginFailure('failed', 'That could not be pressed. Look at the page again.');
     }
     await this.settle();
-  }
-
-  private does(found: Locator): Promise<Pressed> {
-    return found.evaluate((element): Pressed => {
-      const own = (element.closest('button, input, a') ?? element) as HTMLInputElement;
-      const { form, type } = own;
-      if (!form) return 'nothing';
-      const enters = own.tagName === 'INPUT' && !/^(button|checkbox|radio|reset)$/.test(type);
-      if (!enters && !(own.tagName === 'BUTTON' && type === 'submit')) return 'nothing';
-      const method = own.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'get';
-      const personal = [...form.elements].some((item) =>
-        /^(password|email|tel|file|textarea|date)$/.test((item as HTMLInputElement).type),
-      );
-      return method.toLowerCase() === 'get' && !personal ? 'searches' : 'sends';
-    });
   }
 
   private async find(ref: string): Promise<Locator> {
