@@ -12,18 +12,21 @@ import {
   toFailure,
   type ToolCall,
   type ToolInfo,
-} from '@netrobot/contracts';
-import type { FolderList, LibraryView } from '@netrobot/contracts/api';
-import type { ActivityLog } from '../data/activity.js';
+} from '@netro-runtime/contracts';
+import {
+  type ActivityLog,
+  type DataFolder,
+  type Gate,
+  getOption,
+  type Log,
+  type Scopes,
+  setOption,
+} from '@netro-runtime/core';
+import type { FolderList, LibraryView } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
-import type { DataFolder } from '../data/folder.js';
-import type { Log } from '../data/log.js';
-import { getOption, setOption } from '../data/options.js';
 import { kinds, readable, writable } from '../documents/extract.js';
 import { type Place, plain, within } from '../documents/places.js';
 import { Shelf } from '../documents/shelf.js';
-import type { Gate } from './gate.js';
-import type { Scopes } from './scopes.js';
 
 export interface DocumentsOptions {
   db: NetroBotDatabase;

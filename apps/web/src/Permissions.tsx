@@ -1,4 +1,4 @@
-import type { Agent, Permission, RuleView, ToolServer } from '@netrobot/contracts';
+import type { Agent, Permission, RuleView, ToolServer } from '@netro-runtime/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

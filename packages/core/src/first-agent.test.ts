@@ -1,8 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { dataFolder, NetroBot, type PluginPackage, readPackages } from '@netrobot/core';
+import { dataFolder, NetroBot, type PluginPackage, originals } from '@netrobot/core';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 let root: string;
@@ -17,8 +16,7 @@ afterEach(async () => {
 });
 
 test('the first agent is made once, with the agents NetroBot comes with', async () => {
-  const plugins = fileURLToPath(new URL('../../../plugins/', import.meta.url));
-  const found = await readPackages(plugins, { bundled: true, version: '0.5.0' });
+  const found = await originals();
   const packages = found.filter((item): item is PluginPackage => 'manifest' in item);
   const bot = await NetroBot.start({ folder: dataFolder(root), packages });
   netrobot = bot;

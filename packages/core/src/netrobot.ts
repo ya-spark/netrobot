@@ -5,14 +5,19 @@ import {
   PluginFailure,
   type PluginForm,
   type Scope,
-} from '@netrobot/contracts';
-import { getOption, setOption } from './data/options.js';
-import type { DataFolder } from './data/folder.js';
+} from '@netro-runtime/contracts';
+import {
+  type DataFolder,
+  getOption,
+  type Limits,
+  NetroRuntime,
+  type PluginPackage,
+  type PluginStatus,
+  type Product,
+  setOption,
+} from '@netro-runtime/core';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
-import type { PluginPackage } from './packages.js';
-import type { PluginStatus } from './plugins.js';
-import { NetroRuntime, type Product } from './runtime.js';
 import { Changes } from './services/changes.js';
 import { Channels } from './services/channels.js';
 import { Documents, libraryWords } from './services/documents.js';
@@ -26,7 +31,6 @@ import { type Session, Sessions } from './services/sessions.js';
 import { Starters } from './services/starters.js';
 import { Tips } from './services/tips.js';
 import { type Installed, Updates } from './services/updates.js';
-import type { Limits } from './supervisor.js';
 
 const ownVersion = '0.5.0';
 

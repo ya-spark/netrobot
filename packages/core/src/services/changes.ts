@@ -6,18 +6,21 @@ import {
   PluginFailure,
   type Scope,
   toFailure,
-} from '@netrobot/contracts';
-import type { PendingChange } from '@netrobot/contracts/api';
-import type { ActivityLog } from '../data/activity.js';
+} from '@netro-runtime/contracts';
+import {
+  type ActivityLog,
+  type Jobs,
+  type Library,
+  type Memories,
+  plain,
+  type Plugins,
+  type Rules,
+  type Scopes,
+  when,
+} from '@netro-runtime/core';
+import type { PendingChange } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
-import type { Plugins } from '../plugins.js';
-import type { Jobs } from './jobs.js';
-import type { Library } from './library.js';
-import type { Memories } from './memories.js';
-import type { Rules } from './rules.js';
 import type { Scheduler } from './scheduler.js';
-import type { Scopes } from './scopes.js';
-import { plain, when } from './words.js';
 
 export interface ChangesOptions {
   memories: Memories;

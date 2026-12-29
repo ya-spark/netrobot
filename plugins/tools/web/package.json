@@ -8,6 +8,6 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
     "zod": "^4.6.7",
-    "@netrobot/plugin-sdk": "0.0.0"
+    "@netro-runtime/plugin-sdk": "0.1.0"
   }
 }

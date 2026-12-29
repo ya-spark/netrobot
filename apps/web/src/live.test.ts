@@ -1,4 +1,4 @@
-import type { ChatFile, JobEvent } from '@netrobot/contracts';
+import type { ChatFile, JobEvent } from '@netro-runtime/contracts';
 import { expect, it } from 'vitest';
 import { begin, follow, writtenBy } from './live.js';
 

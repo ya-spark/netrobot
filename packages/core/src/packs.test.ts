@@ -7,7 +7,7 @@ import {
   dataFolder,
   NetroBot,
   type PluginPackage,
-  readPackages,
+  originals,
 } from '@netrobot/core';
 import { strToU8, unzipSync } from 'fflate';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -18,7 +18,7 @@ const repo = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.
 
 beforeEach(async () => {
   folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
-  const found = await readPackages(repo('plugins/'), { bundled: true, version: '0.5.0' });
+  const found = await originals();
   netrobot = await NetroBot.start({
     folder,
     packages: found.filter(

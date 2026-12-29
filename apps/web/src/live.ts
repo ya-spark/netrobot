@@ -1,4 +1,4 @@
-import type { ChatFile, JobEvent, JobStatus, Trail, TrailStep } from '@netrobot/contracts';
+import type { ChatFile, JobEvent, JobStatus, Trail, TrailStep } from '@netro-runtime/contracts';
 
 /** What is known of the job that a chat is busy with. */
 export interface Live {

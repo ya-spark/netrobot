@@ -1,15 +1,18 @@
-import { type Id, PluginFailure, type Scope } from '@netrobot/contracts';
-import type { Tip } from '@netrobot/contracts/api';
-import type { Database } from '../data/database.js';
-import { getOption, setOption } from '../data/options.js';
-import type { Plugins } from '../plugins.js';
-import type { BackupService } from './backups.js';
+import { type Id, PluginFailure, type Scope } from '@netro-runtime/contracts';
+import {
+  type BackupService,
+  type Connections,
+  type Costs,
+  type Database,
+  getOption,
+  type Plugins,
+  type Rules,
+  type Scopes,
+  setOption,
+} from '@netro-runtime/core';
+import type { Tip } from '@netrobot/api';
 import type { Channels } from './channels.js';
-import type { Connections } from './connections.js';
-import type { Costs } from './costs.js';
 import type { ProfileService } from './profile.js';
-import type { Rules } from './rules.js';
-import type { Scopes } from './scopes.js';
 import { starters } from './starters.js';
 
 const option = 'tips';

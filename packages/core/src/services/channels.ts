@@ -6,18 +6,20 @@ import {
   PluginFailure,
   type Scope,
   toFailure,
-} from '@netrobot/contracts';
-import type { Sender } from '@netrobot/contracts/api';
+} from '@netro-runtime/contracts';
+import type {
+  CoreChats,
+  EventHub,
+  Gate,
+  Jobs,
+  Log,
+  Plugins,
+  Rules,
+  Scopes,
+} from '@netro-runtime/core';
+import type { Sender } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
-import type { Log } from '../data/log.js';
 import type { NetroBotTables } from '../product-data/tables.js';
-import type { Plugins } from '../plugins.js';
-import type { CoreChats } from './chats.js';
-import type { EventHub } from './events.js';
-import type { Gate } from './gate.js';
-import type { Jobs } from './jobs.js';
-import type { Rules } from './rules.js';
-import type { Scopes } from './scopes.js';
 
 export interface ChannelsOptions {
   db: NetroBotDatabase;

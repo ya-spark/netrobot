@@ -41,11 +41,14 @@ A plugin that fails gives way to the last one that worked. If that is not enough
 
 ```
 apps/        the server, web app and command-line tool
-packages/    code the apps and plugins share, and the plugin SDK
+packages/    code the apps share
 plugins/     one folder per type, then one per plugin
+vendor/      the packages of the Netro runtime, which runs the agents
 ```
 
-To write a plugin, start with the [plugin SDK](packages/plugin-sdk/README.md).
+The [Netro runtime](https://github.com/ya-spark/netro-runtime) has jobs, permissions, chats, memory, costs and most plugins. Other Netro products use it too, so change it there. `node scripts/update-runtime.mjs <its folder>` then brings the change here.
+
+To write a plugin, start with the [plugin SDK](https://github.com/ya-spark/netro-runtime/blob/main/packages/plugin-sdk/README.md).
 
 `npm run check` builds everything and runs the type, lint and test checks that every pull request must pass. Plugins never import each other, and a lint rule enforces it.
 

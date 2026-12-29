@@ -20,8 +20,8 @@ for (const type of await folders('plugins')) workspaces.push(...(await folders(t
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-for (const file of ['package.json', 'package-lock.json', 'LICENSE', 'README.md']) {
-  await cp(join(root, file), join(out, file));
+for (const file of ['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'vendor']) {
+  await cp(join(root, file), join(out, file), { recursive: true });
 }
 for (const workspace of workspaces) {
   for (const part of ['package.json', 'netro.plugin.json', 'dist']) {
@@ -88,12 +88,10 @@ await cp(
 if (!windows) await chmod(join(out, 'netrobot'), 0o755);
 await cp(join(root, 'installer', 'launch.mjs'), join(out, 'launch.mjs'));
 // Says which data this version understands, so that a newer one can convert back to it.
-const steps = [];
-for (const part of ['data', 'product-data']) {
-  const { migrations } = await import(
-    new URL(`../packages/core/dist/${part}/migrations/index.js`, import.meta.url).href
-  );
-  steps.push(...Object.keys(migrations));
-}
+const { migrations: own } = await import(
+  new URL('../packages/core/dist/product-data/migrations/index.js', import.meta.url).href
+);
+const { migrations } = await import('@netro-runtime/core');
+const steps = Object.keys({ ...migrations, ...own });
 await writeFile(join(out, 'migrations.json'), JSON.stringify(steps.sort()));
 console.log(`Made ${out}`);

@@ -1,7 +1,8 @@
 import { dirname, relative, resolve, sep } from 'node:path';
 
-/** The only NetroBot packages a plugin may import. */
-const allowed = /^@netrobot\/(contracts|plugin-sdk)(\/|$)/;
+/** The only packages of ours that a plugin may import. */
+const ours = /^@(netrobot|netro-runtime)\//;
+const allowed = /^@netro-runtime\/(contracts|plugin-sdk)(\/|$)/;
 
 /** "plugins/memory/simple/src/a.ts" gives "plugins/memory/simple". */
 function pluginFolder(root, file) {
@@ -18,7 +19,7 @@ function problem(root, file, target) {
     if (folder) return path === folder || path.startsWith(folder + sep) ? undefined : 'outside';
     return relative(root, path).split(sep)[0] === 'plugins' ? 'core' : undefined;
   }
-  if (folder && target.startsWith('@netrobot/') && !allowed.test(target)) return 'package';
+  if (folder && ours.test(target) && !allowed.test(target)) return 'package';
   return undefined;
 }
 
@@ -31,8 +32,8 @@ export default {
       outside:
         'A plugin cannot import "{{target}}", which is outside its own folder. Ask the core for the other plugin instead.',
       package:
-        'A plugin cannot import "{{target}}". Use @netrobot/contracts or @netrobot/plugin-sdk.',
-      core: 'Only the plugin loader can load "{{target}}". Use the interface in @netrobot/contracts.',
+        'A plugin cannot import "{{target}}". Use @netro-runtime/contracts or @netro-runtime/plugin-sdk.',
+      core: 'Only the plugin loader can load "{{target}}". Use the interface in @netro-runtime/contracts.',
     },
   },
   create(context) {

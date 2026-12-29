@@ -1,4 +1,4 @@
-import { fetchPublic } from '@netrobot/plugin-sdk/web';
+import { fetchPublic } from '@netro-runtime/plugin-sdk/web';
 
 const entities: Record<string, string> = {
   amp: '&',

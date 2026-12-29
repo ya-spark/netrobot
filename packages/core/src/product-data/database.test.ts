@@ -1,9 +1,8 @@
+import { connect, type Database, migrate, migrations, openDatabase } from '@netro-runtime/core';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { connect, type Database, migrate, openDatabase } from '../data/database.js';
-import { migrations } from '../data/migrations/index.js';
 import { contents, fill, shape } from '../testing/tables.js';
 import { withOwnTables } from './database.js';
 import { dataFolder } from './folder.js';

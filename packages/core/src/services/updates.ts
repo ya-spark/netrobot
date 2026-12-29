@@ -3,16 +3,21 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { PluginFailure, type Scope } from '@netrobot/contracts';
-import type { UpdateState } from '@netrobot/contracts/api';
+import { PluginFailure, type Scope } from '@netro-runtime/contracts';
+import {
+  type Database,
+  type DataFolder,
+  everywhere,
+  getOption,
+  goBackTo,
+  type PluginPackage,
+  type Scopes,
+  setOption,
+  snapshot,
+} from '@netro-runtime/core';
+import type { UpdateState } from '@netrobot/api';
 import semver from 'semver';
-import { type Database, goBackTo } from '../data/database.js';
 import { migrations } from '../product-data/migrations/index.js';
-import type { DataFolder } from '../data/folder.js';
-import { everywhere, getOption, setOption } from '../data/options.js';
-import { snapshot } from '../data/snapshot.js';
-import type { PluginPackage } from '../packages.js';
-import type { Scopes } from './scopes.js';
 
 const releases = 'https://api.github.com/repos/ya-spark/netrobot/releases?per_page=20';
 const day = 24 * 60 * 60_000;

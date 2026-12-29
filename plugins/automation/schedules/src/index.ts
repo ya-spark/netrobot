@@ -7,7 +7,7 @@ import {
   PluginFailure,
   type Rule,
   type Scope,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 import { Cron } from 'croner';
 
 const collection = 'rules';

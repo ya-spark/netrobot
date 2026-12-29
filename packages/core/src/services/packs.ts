@@ -1,21 +1,21 @@
-import { type Id, PluginFailure, type Scope, type Skill } from '@netrobot/contracts';
-import type { AgentPack } from '@netrobot/contracts/api';
-import { strToU8, zipSync } from 'fflate';
-import { stringify } from 'yaml';
-import type { PluginPackage } from '../packages.js';
-import type { Plugins } from '../plugins.js';
-import type { Scheduler } from './scheduler.js';
-import type { Scopes } from './scopes.js';
+import { type Id, PluginFailure, type Scope, type Skill } from '@netro-runtime/contracts';
 import {
   about,
   filesAt,
   folderWith,
   hidden,
+  type PluginPackage,
+  type Plugins,
   preview,
+  type Scopes,
   shown,
   type Skills,
   unzip,
-} from './skills.js';
+} from '@netro-runtime/core';
+import type { AgentPack } from '@netrobot/api';
+import { strToU8, zipSync } from 'fflate';
+import { stringify } from 'yaml';
+import type { Scheduler } from './scheduler.js';
 
 export interface PacksOptions {
   scopes: Scopes;

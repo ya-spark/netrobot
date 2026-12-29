@@ -1,8 +1,12 @@
 import type { Kysely } from 'kysely';
-import { type Database, openDatabase as open } from '../data/database.js';
-import type { DataFolder } from '../data/folder.js';
-import type { PluginPackage } from '../packages.js';
-import { type Recovery, withRecovery as recover } from '../recovery.js';
+import {
+  type Database,
+  type DataFolder,
+  openDatabase as open,
+  type PluginPackage,
+  type Recovery,
+  withRecovery as recover,
+} from '@netro-runtime/core';
 import { migrations } from './migrations/index.js';
 import type { NetroBotTables } from './tables.js';
 

@@ -1,0 +1,231 @@
+/** What NetroBot's server sends to its web app. */
+import type {
+  Agent,
+  ChatFile,
+  Gateway,
+  Id,
+  Job,
+  JobStatus,
+  MemoryItem,
+  MemoryPlace,
+  MemorySuggestion,
+  Message,
+  ModelInfo,
+  Rule,
+  Trail,
+} from '@netro-runtime/contracts';
+
+export interface AppState {
+  version: string;
+  paused: boolean;
+  agents: Agent[];
+  /** The main assistant was deleted, and can be made again. */
+  mainMissing: boolean;
+  /** True until the owner has chosen an AI model to start with. */
+  setup: boolean;
+  /** The first chat, in which the main assistant asks who the person is, is still to be had. */
+  intro: boolean;
+  /** The month's limit for AI costs, once 80% of it is spent. */
+  nearCap?: { spent: number; cap: number };
+}
+
+export interface ProviderModels {
+  pluginId: string;
+  name: string;
+  models: ModelInfo[];
+  /** Why there are none, such as a key that is not set. */
+  problem?: string;
+}
+
+export interface ChatView {
+  messages: Message[];
+  /** Jobs of this chat that are not finished. */
+  jobs: { job: Job; status: JobStatus }[];
+  /** How each answer came about, by the id of its job. */
+  trails: { [jobId: Id]: Trail };
+  /** Attached files, and those that agents wrote here, oldest first. */
+  files: ChatFile[];
+  /** Set while the main assistant is getting to know the person here. */
+  intro?: IntroStep;
+}
+
+/** A question of the first chat. The question itself is the newest message. */
+export interface IntroStep {
+  /** Counted from 0. */
+  step: number;
+  of: number;
+  choices: { label: string; answer: string }[];
+  /** True if only one of the choices will do. */
+  only: boolean;
+}
+
+/** What the person has said about themselves, and how their main assistant should be. */
+export interface Profile {
+  about: string;
+  /** The main assistant's name. Empty if it was deleted. */
+  name: string;
+  personality: string;
+  /** What the main assistant keeps to. Permissions are what hold it back. */
+  rules: string;
+  /** The time of the morning summary, such as "08:00", or null for none. */
+  checkIn: string | null;
+  /** Whether features are pointed out now and then. */
+  tips: boolean;
+}
+
+/** Something the person has not used yet. */
+export interface Tip {
+  id: string;
+  text: string;
+  /** What the button says, and the screen it opens. */
+  label: string;
+  to: string;
+}
+
+export interface SentMessage {
+  jobId: Id;
+  chatId: Id;
+}
+
+export interface SignInState {
+  signedIn: boolean;
+  /** A new password must be chosen before anything else. */
+  mustChange: boolean;
+  /** What to say above the sign-in form. */
+  hint?: string;
+}
+
+export interface Memories {
+  places: MemoryPlace[];
+  items: MemoryItem[];
+  waiting: MemorySuggestion[];
+  /** Whether useful things are saved without being asked. */
+  learning: boolean;
+}
+
+/** A gateway on the Gateways screen. */
+export type GatewayView = Gateway & {
+  /** The one NetroBot comes with, which cannot be deleted. */
+  isDefault: boolean;
+};
+
+/** One time a schedule ran, or did not. */
+export interface Run {
+  id: Id;
+  at: string;
+  state: 'started' | 'done' | 'retrying' | 'failed' | 'missed';
+  note?: string;
+}
+
+/** A schedule, with when it runs next and what happened last. */
+export interface Schedule {
+  rule: Rule;
+  next?: string;
+  /** Where its work is written. */
+  chatId?: Id;
+  runs: Run[];
+}
+
+/** An agent as read from a file or a link, before the person has added it. */
+export interface AgentPack {
+  name: string;
+  role: string;
+  instructions: string;
+  avatar?: string;
+  author?: string;
+  schedule?: { cron: string; task: string };
+  /** The tool servers it asks for. It gets none of them unless the person gives them. */
+  tools: { id: string; name: string; here: boolean }[];
+  skills: {
+    name: string;
+    description: string;
+    text: string;
+    files: { path: string; text?: string }[];
+  }[];
+  warnings: string[];
+  /** AGENT.md with hidden characters made visible. */
+  shown: string;
+}
+
+/** Someone who has written to NetroBot on a channel. */
+export interface Sender {
+  channelId: string;
+  senderId: string;
+  name: string;
+  /** Waiting ones and blocked ones never reach an agent. Only the owner answers approvals. */
+  state: 'waiting' | 'allowed' | 'blocked' | 'owner';
+}
+
+/** A change to NetroBot that waits for the owner's click. */
+export interface PendingChange {
+  id: string;
+  /** Exactly what will happen. The click counts only for these words. */
+  shown: string;
+  /** The same words, in parts, so that a screen can lay them out. */
+  title: string;
+  parts: { label: string; text: string }[];
+  at: string;
+  /** The chat it was asked for in. */
+  chatId?: Id;
+}
+
+/** Whether other devices on the home network can open the web app, and where. */
+export interface Sharing {
+  on: boolean;
+  links: string[];
+}
+
+export interface UpdateState {
+  check: boolean;
+  channel: 'stable' | 'beta';
+  version: string;
+  /** Whether this copy was installed from a download, and can update itself. */
+  canInstall: boolean;
+  newer?: string;
+  previous?: string;
+  /** A version is in place, and starts when NetroBot is opened again. */
+  restart?: boolean;
+  /** Added plugins the newer version would not run. */
+  breaks: string[];
+  problem?: string;
+}
+
+/** Documents that chosen agents can use. */
+export interface LibraryView {
+  id: Id;
+  name: string;
+  /** The agents that can use it. */
+  agentIds: Id[];
+  /** Files added to the library itself. */
+  files: { name: string; bytes: number; problem?: string }[];
+  /** Folders on the computer that belong to it. */
+  folders: {
+    id: Id;
+    /** What agents see in place of the path. */
+    name: string;
+    path: string;
+    files: number;
+    /** How many are still to be read. */
+    left: number;
+    /** There are more files than NetroBot reads. */
+    more: boolean;
+    problem?: string;
+    /** Some of the files that could not be read, and why. */
+    unread: { file: string; problem: string }[];
+  }[];
+}
+
+/** The folders in one folder of this computer. */
+export interface FolderList {
+  path: string;
+  up?: string;
+  folders: { name: string; path: string }[];
+  /** Good places to start from. */
+  starts: { name: string; path: string }[];
+}
+
+/** What the server reports about itself. */
+export interface ServerStatus {
+  name: 'NetroBot';
+  version: string;
+}

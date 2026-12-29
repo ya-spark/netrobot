@@ -1,12 +1,15 @@
-import { type Id, PluginFailure, type Rule, type Scope } from '@netrobot/contracts';
-import type { Profile } from '@netrobot/contracts/api';
-import type { Database } from '../data/database.js';
-import { getOption, setOption } from '../data/options.js';
-import type { Plugins } from '../plugins.js';
-import type { Memories } from './memories.js';
+import { type Id, PluginFailure, type Rule, type Scope } from '@netro-runtime/contracts';
+import {
+  type Database,
+  getOption,
+  type Memories,
+  type Plugins,
+  type Scopes,
+  setOption,
+} from '@netro-runtime/core';
+import type { Profile } from '@netrobot/api';
 import type { MainAgent } from './main-agent.js';
 import type { Scheduler } from './scheduler.js';
-import type { Scopes } from './scopes.js';
 
 const option = 'profile';
 const checkInOption = 'profile.checkIn';

@@ -7,6 +7,7 @@ import {
   dataFolder,
   NetroBot,
   type PluginPackage,
+  originals,
   readPackages,
 } from '@netrobot/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -52,14 +53,15 @@ beforeEach(async () => {
   folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
     const root = fileURLToPath(new URL(path, import.meta.url));
-    const found = await readPackages(root, { bundled: true, version: '0.5.0' });
+    const found =
+      path === 'originals' ? await originals() : await readPackages(root, { bundled: true });
     return found.filter((item): item is PluginPackage => 'manifest' in item);
   };
   netrobot = await NetroBot.start({
     folder,
     packages: [
       ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'channels'),
-      ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'channels'),
+      ...(await packages('originals')).filter((i) => i.manifest.type === 'channels'),
     ],
   });
   await netrobot.saveSettings(person(), 'telegram', { token: 'test-token' });
