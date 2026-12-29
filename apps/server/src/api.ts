@@ -5,6 +5,7 @@ import {
   type Gateway,
   type Permission,
   type ToolEffect,
+  type AskedValues,
   type Json,
   type MemoryItem,
   memoryOf,
@@ -677,6 +678,17 @@ export function api(
       async (request) => {
         const { answer, keep, edited } = request.body;
         await core().rules.answer(me(), request.params.id, answer, keep, edited as Json);
+        return {};
+      },
+    );
+
+    // What a service asks in the middle of a call. Without values, the answer is no.
+    routes.get('/api/questions', async () => core().questions.waiting(me()));
+    routes.post<Params & { Body: { values?: AskedValues } }>(
+      '/api/questions/:id',
+      body([], { values: { type: 'object' } }),
+      async (request) => {
+        core().questions.answer(me(), request.params.id, request.body.values);
         return {};
       },
     );

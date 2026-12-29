@@ -1,4 +1,4 @@
-import type { Chat as ChatEntry, Page, Waiting } from '@netro-runtime/contracts';
+import type { Chat as ChatEntry, Page, Asked, Waiting } from '@netro-runtime/contracts';
 import type { AppState, PendingChange } from '@netrobot/api';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
@@ -39,7 +39,9 @@ export function App() {
   const onSpeaking = useCallback((value: boolean) => setSpeaking(value), []);
 
   const changes = useLoaded<PendingChange[]>('/api/changes', 3000);
-  const count = (waiting.value?.length ?? 0) + (changes.value?.length ?? 0);
+  const asked = useLoaded<Asked[]>('/api/questions', 3000);
+  const count =
+    (waiting.value?.length ?? 0) + (changes.value?.length ?? 0) + (asked.value?.length ?? 0);
   const before = useRef(count);
   useEffect(() => {
     if (count > before.current && document.hidden && notifying()) {
@@ -68,9 +70,10 @@ export function App() {
   const questions = {
     waiting: waiting.value ?? [],
     changes: changes.value ?? [],
+    asked: asked.value ?? [],
     agents,
     answered: async () => {
-      await Promise.all([waiting.reload(), changes.reload(), state.reload()]);
+      await Promise.all([waiting.reload(), changes.reload(), asked.reload(), state.reload()]);
     },
   };
   const chatting = !screen || screen === 'chat';
@@ -108,6 +111,7 @@ export function App() {
               ...questions,
               waiting: questions.waiting.filter(({ chatId }) => chatId && chatId === second),
               changes: questions.changes.filter(({ chatId }) => chatId && chatId === second),
+              asked: questions.asked.filter(({ chatId }) => chatId && chatId === second),
             }}
             main={!mainMissing && current.id === agents[0]?.id}
             intro={intro}

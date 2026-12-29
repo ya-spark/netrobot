@@ -1100,6 +1100,20 @@ summary {
   font-weight: 550;
 }
 
+.box .fields > * {
+  margin-bottom: 12px;
+}
+
+.box .fields > label:not(.check) {
+  display: grid;
+  gap: 4px;
+}
+
+.box .fields :is(input:not([type='checkbox']), select) {
+  width: 100%;
+  max-width: 420px;
+}
+
 .box .actions {
   display: flex;
   flex-wrap: wrap;
