@@ -13,7 +13,7 @@ const good = {
   version: '1.0.0',
   runtime: '>=1.0.0 <2',
   interface: 1,
-  entry: './runtime-index.js',
+  entry: './index.js',
   permissions: {},
   dataVersion: 1,
 };
