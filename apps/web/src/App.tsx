@@ -127,7 +127,7 @@ export function App() {
         {screen === 'memory' && <MemoryScreen agents={agents} tab={first} />}
         {screen === 'profile' && <ProfileScreen reload={state.reload} />}
         {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
-        {screen === 'plugins' && <Plugins tab={first} />}
+        {screen === 'plugins' && <Plugins agents={agents} tab={first} />}
         {screen === 'settings' && <Settings agents={agents} tab={first} />}
         {screen === 'agent' && (
           <AgentForm

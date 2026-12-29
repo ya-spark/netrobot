@@ -224,6 +224,17 @@ export interface Sender {
   state: 'waiting' | 'allowed' | 'blocked' | 'owner';
 }
 
+/** A channel that others can read too, such as one of a team. */
+export interface Place {
+  channelId: string;
+  placeId: string;
+  name: string;
+  /** An agent answers only in those that are allowed. */
+  state: 'waiting' | 'allowed' | 'blocked';
+  /** Who answers there. With none, the first agent. */
+  agentId: string | null;
+}
+
 /** A change to NetroBot that waits for the owner's click. */
 export interface PendingChange {
   id: string;

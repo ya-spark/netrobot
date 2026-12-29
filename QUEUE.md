@@ -17,22 +17,22 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 
 ## 2. Next
 
-| Item                      | Needs                              | Status |
-| ------------------------- | ---------------------------------- | ------ |
-| 019 Agent task list       | The runtime in its own repo        | Done   |
-| 020 Live activity         | 019                                | Done   |
-| 021 Workflows             | 020                                | Done   |
-| 026 Events and conditions | 021                                | Done   |
-| 029 Slack                 |                                    | Queued |
-| 030 Discord               |                                    | Queued |
-| 044 Browser control       | Files and commands, in the runtime | Queued |
+| Item                      | Needs                       | Status |
+| ------------------------- | --------------------------- | ------ |
+| 019 Agent task list       | The runtime in its own repo | Done   |
+| 020 Live activity         | 019                         | Done   |
+| 021 Workflows             | 020                         | Done   |
+| 026 Events and conditions | 021                         | Done   |
+| 029 Slack                 |                             | Done   |
+| 030 Discord               |                             | Done   |
+| 044 Browser control       |                             | Queued |
 
 ## 3. Waiting for the owner
 
 These need an account, a key, a setting or a choice.
 
 - Try each AI provider with a real key, and compare the costs shown with a real bill.
-- Try Gmail, web search and Telegram with real accounts. This includes a test email with hidden instructions. Sending through Gmail may fail, because Google's server asks the person itself and NetroBot cannot show that question yet. Netro Gateway is building this.
+- Try Gmail, web search, Telegram, Slack and Discord with real accounts. This includes a test email with hidden instructions. Sending through Gmail may fail, because Google's server asks the person itself and NetroBot cannot show that question yet. Netro Gateway is building this.
 - Turn on GitHub Pages, private vulnerability reports, secret scanning and Discussions in the settings of this repository.
 - Decide about a first release, certificates for the installers, and who checks the security from outside.
 - Try the installers on clean computers, and NetroBot from a phone on the same network.

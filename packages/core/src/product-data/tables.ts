@@ -23,6 +23,28 @@ export interface NetroBotTables extends Tables {
     chatId: string | null;
   };
 
+  /** Channels that others can read too, such as those of a team. */
+  places: {
+    workspaceId: string;
+    channelId: string;
+    placeId: string;
+    name: string;
+    state: 'waiting' | 'allowed' | 'blocked';
+    agentId: string | null;
+  };
+
+  /** Chats that take place where others can read them. */
+  sharedChats: {
+    workspaceId: string;
+    chatId: string;
+    channelId: string;
+    placeId: string;
+    /** Where its answers go. Empty if nothing goes there by itself, or no longer. */
+    externalId: string;
+    agentId: string;
+    at: string;
+  };
+
   changes: {
     workspaceId: string;
     id: string;

@@ -17,6 +17,12 @@
       "path": "plugins/accounts/local"
     },
     {
+      "path": "plugins/channels/discord"
+    },
+    {
+      "path": "plugins/channels/slack"
+    },
+    {
       "path": "plugins/channels/telegram"
     },
     {

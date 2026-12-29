@@ -38,7 +38,7 @@ A plugin that fails gives way to the last one that worked. If that is not enough
 - Follow workflows, whose steps are the same every time
 - Work with Claude, OpenAI, Gemini, Claude and Llama on AWS, or a local model, and show what each agent costs
 - Run agents on LangGraph or Strands, two open source agent frameworks
-- Search the web, chat on Telegram and learn new skills
+- Search the web, chat on Telegram, Slack and Discord and learn new skills
 
 ## Develop
 

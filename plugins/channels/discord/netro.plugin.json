@@ -1,0 +1,29 @@
+{
+  "id": "discord",
+  "type": "channels",
+  "name": "Discord",
+  "description": "Chat with your agents in Discord, in direct messages and in servers. It is off until you give it a bot token.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "network": ["discord.com", "discord.gg", "cdn.discordapp.com"]
+  },
+  "settings": {
+    "type": "object",
+    "help": "Make an app under the link, and copy the token from its Bot page. To add it to a server, use the link on its Installation page, with the scope bot and the permissions View Channels, Send Messages, Send Messages in Threads and Attach Files.",
+    "properties": {
+      "token": {
+        "type": "string",
+        "title": "Bot token",
+        "writeOnly": true,
+        "help": "https://discord.com/developers/applications"
+      }
+    }
+  },
+  "dataVersion": 1
+}
