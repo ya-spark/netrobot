@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Kysely, sql } from 'kysely';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { openDatabase, withOwnTables } from '../netrobot-data/database.js';
-import { migrations as own } from '../netrobot-data/migrations/index.js';
+import { openDatabase, withOwnTables } from '../product-data/database.js';
+import { migrations as own } from '../product-data/migrations/index.js';
 import {
   connect,
   type Database,
@@ -13,7 +13,7 @@ import {
   openDatabase as openPlain,
 } from './database.js';
 import { prepareFolder } from './folder.js';
-import { dataFolder } from '../netrobot-data/folder.js';
+import { dataFolder } from '../product-data/folder.js';
 import { migrations } from './migrations/index.js';
 
 let root: string;

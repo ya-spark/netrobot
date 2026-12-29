@@ -7,7 +7,7 @@ import { PluginFailure, type Scope } from '@netrobot/contracts';
 import type { UpdateState } from '@netrobot/contracts/api';
 import semver from 'semver';
 import { type Database, goBackTo } from '../data/database.js';
-import { migrations } from '../netrobot-data/migrations/index.js';
+import { migrations } from '../product-data/migrations/index.js';
 import type { DataFolder } from '../data/folder.js';
 import { everywhere, getOption, setOption } from '../data/options.js';
 import { snapshot } from '../data/snapshot.js';

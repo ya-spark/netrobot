@@ -89,7 +89,7 @@ if (!windows) await chmod(join(out, 'netrobot'), 0o755);
 await cp(join(root, 'installer', 'launch.mjs'), join(out, 'launch.mjs'));
 // Says which data this version understands, so that a newer one can convert back to it.
 const steps = [];
-for (const part of ['data', 'netrobot-data']) {
+for (const part of ['data', 'product-data']) {
   const { migrations } = await import(
     new URL(`../packages/core/dist/${part}/migrations/index.js`, import.meta.url).href
   );

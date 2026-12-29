@@ -11,7 +11,7 @@ export const netrobotFiles = [
   'packages/core/src/index.ts',
   'packages/core/src/netrobot.ts',
   'packages/core/src/documents',
-  'packages/core/src/netrobot-data',
+  'packages/core/src/product-data',
   ...[
     'changes',
     'channels',

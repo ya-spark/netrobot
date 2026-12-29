@@ -8,8 +8,8 @@ import {
 } from '@netrobot/contracts';
 import { getOption, setOption } from './data/options.js';
 import type { DataFolder } from './data/folder.js';
-import { withOwnTables } from './netrobot-data/database.js';
-import { migrations } from './netrobot-data/migrations/index.js';
+import { withOwnTables } from './product-data/database.js';
+import { migrations } from './product-data/migrations/index.js';
 import type { PluginPackage } from './packages.js';
 import type { PluginStatus } from './plugins.js';
 import { NetroRuntime, type Product } from './runtime.js';

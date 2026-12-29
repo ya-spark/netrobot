@@ -1,0 +1,18 @@
+import type { Migration } from 'kysely/migration';
+import * as sessions from './0007-sessions.js';
+import * as schedules from './0009-schedules.js';
+import * as senders from './0010-senders.js';
+import * as changes from './0011-changes.js';
+import * as libraries from './0012-libraries.js';
+
+/**
+ * Every change to the tables that only NetroBot has, under the same rules as the runtime's own. No
+ * step may need a table that belongs to the other list.
+ */
+export const migrations: Record<string, Required<Migration>> = {
+  '0007-sessions': sessions,
+  '0009-schedules': schedules,
+  '0010-senders': senders,
+  '0011-changes': changes,
+  '0012-libraries': libraries,
+};

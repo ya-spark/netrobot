@@ -8,9 +8,9 @@ import {
   toFailure,
 } from '@netrobot/contracts';
 import type { Sender } from '@netrobot/contracts/api';
-import type { NetroBotDatabase } from '../netrobot-data/database.js';
+import type { NetroBotDatabase } from '../product-data/database.js';
 import type { Log } from '../data/log.js';
-import type { NetroBotTables } from '../netrobot-data/tables.js';
+import type { NetroBotTables } from '../product-data/tables.js';
 import type { Plugins } from '../plugins.js';
 import type { CoreChats } from './chats.js';
 import type { EventHub } from './events.js';

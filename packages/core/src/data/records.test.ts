@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ActivityLog } from './activity.js';
 import { type Database, openDatabase } from './database.js';
 import { type DataFolder, prepareFolder } from './folder.js';
-import { dataFolder } from '../netrobot-data/folder.js';
+import { dataFolder } from '../product-data/folder.js';
 import { openLog } from './log.js';
 import { Secrets } from './secrets.js';
 

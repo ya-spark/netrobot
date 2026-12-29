@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Id } from '@netrobot/contracts';
-import type { NetroBotDatabase } from '../netrobot-data/database.js';
+import type { NetroBotDatabase } from '../product-data/database.js';
 
 const lasts = 30 * 24 * 60 * 60_000;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
