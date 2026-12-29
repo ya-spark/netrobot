@@ -39,6 +39,9 @@ import { failure, isWorkflowTask, Workflows, workflowWords } from './services/wo
 
 const ownVersion = '0.5.0';
 
+/** What looks at or changes NetroBot itself, or starts work that nobody there may see. */
+const settingUp = /^(netrobot-manage\.(?!ask_agent$)|workflows\.)/;
+
 export interface NetroBotOptions {
   folder: DataFolder;
   packages: PluginPackage[];
@@ -222,6 +225,7 @@ export class NetroBot {
       main: () => this.main,
       memories: () => this.memories,
       scheduler: () => this.scheduler,
+      isShared: (scope) => this.channels.isShared(scope),
     });
     this.intro = new Intro({
       db,
@@ -293,6 +297,11 @@ export class NetroBot {
       oneAtATime: true,
       showsQuestions: true,
       profile: (scope) => netrobot.profile.tell(scope),
+      memories: (scope) => netrobot.channels.memories(scope),
+      forbid: async ({ scope, action }) =>
+        settingUp.test(action.name) && (await netrobot.channels.isShared(scope))
+          ? 'Others can read this chat, so NetroBot cannot be looked at or changed from here.'
+          : undefined,
       beside: (gateways) => netrobot.workflows.beside(netrobot.documents.beside(gateways)),
       toolWords: (id, tool) => libraryWords(id, tool) ?? workflowWords(id),
       libraries: (scope, ids) => netrobot.documents.names(scope, ids),
@@ -532,8 +541,10 @@ export class NetroBot {
     const owner = this.ownerScope();
     const agent = await (await this.plugins.use('agents')).get(owner, agentId);
     if (!agent) throw new PluginFailure('not_found', 'That agent does not exist.');
+    const chatId = await this.channels.chatFor(scope, agentId, task);
     const job = await this.jobs.send(owner, {
       agentId,
+      ...(chatId !== undefined && { chatId }),
       text: task,
       from: { type: 'agent', id: asker },
     });

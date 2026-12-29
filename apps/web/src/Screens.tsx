@@ -9,7 +9,7 @@ import { Fold } from './Fold.js';
 import { Icon } from './Icon.js';
 import { Library, RemovePlugin } from './Library.js';
 import { ImportAgent, ShareAgent } from './Packs.js';
-import { Senders } from './Senders.js';
+import { Places, Senders } from './Senders.js';
 import { SharingCard } from './SharingCard.js';
 import { BackupCard, UpdateCard } from './DataCard.js';
 import { Tabs } from './Tabs.js';
@@ -294,6 +294,11 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
                   }
                   onChange={(event) => setTyped({ ...typed, [name]: event.target.value })}
                 />
+                {field.help?.startsWith('https://') && (
+                  <a href={field.help} target="_blank" rel="noreferrer">
+                    {words.whereToGet}
+                  </a>
+                )}
               </label>
             ),
           )}
@@ -321,7 +326,7 @@ const tabs: [string, string][] = [
   ['add', words.addPlugin],
 ];
 
-export function Plugins({ tab }: { tab?: string | undefined }) {
+export function Plugins({ agents, tab }: { agents: Agent[]; tab?: string | undefined }) {
   const { value, problem, reload } = useLoaded<PluginForm[]>('/api/plugins');
   const now = tabs.some(([id]) => id === tab) ? tab! : 'tools';
   return (
@@ -330,7 +335,12 @@ export function Plugins({ tab }: { tab?: string | undefined }) {
       <Tabs screen="plugins" tabs={tabs} now={now} />
       <Problem text={problem} />
       {now === 'tools' && <ToolPacks reload={reload} />}
-      {now === 'channels' && <Senders />}
+      {now === 'channels' && (
+        <>
+          <Senders />
+          <Places agents={agents} />
+        </>
+      )}
       {now === 'add' && <Library reload={reload} />}
       {now === 'tools' && <h2>{words.madeBy}</h2>}
       {value

@@ -1105,6 +1105,20 @@ export function api(
         return {};
       },
     );
+    routes.get('/api/places', () => core().channels.places(me()));
+    type Shared = {
+      Params: { channel: string; place: string };
+      Body: { state?: 'allowed' | 'blocked'; agentId?: string };
+    };
+    routes.put<Shared>(
+      '/api/places/:channel/:place',
+      body([], { state: { enum: ['allowed', 'blocked'] }, agentId: text }),
+      async (request) => {
+        const { channel, place } = request.params;
+        await core().channels.setPlace(me(), channel, place, request.body);
+        return {};
+      },
+    );
     routes.get('/api/library', () => core().library.shelf(me()));
     routes.post<{ Body: { link?: string; file?: string } }>(
       '/api/library/read',
