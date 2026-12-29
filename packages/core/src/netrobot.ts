@@ -8,6 +8,8 @@ import {
 } from '@netrobot/contracts';
 import { getOption, setOption } from './data/options.js';
 import type { DataFolder } from './data/folder.js';
+import { withOwnTables } from './netrobot-data/database.js';
+import { migrations } from './netrobot-data/migrations/index.js';
 import type { PluginPackage } from './packages.js';
 import type { PluginStatus } from './plugins.js';
 import { NetroRuntime, type Product } from './runtime.js';
@@ -87,7 +89,8 @@ export class NetroBot {
     options: NetroBotOptions,
     private readonly runtime: NetroRuntime,
   ) {
-    const { db, pause, scopes, activity, log } = runtime;
+    const db = withOwnTables(runtime.db);
+    const { pause, scopes, activity, log } = runtime;
     const version = options.version ?? ownVersion;
     this.plugins = runtime.plugins;
     this.gate = runtime.gate;
@@ -233,6 +236,7 @@ export class NetroBot {
     const { folder, packages, limits, drain, version = ownVersion } = options;
     // The runtime asks for these only once it has started.
     const product: Product = {
+      steps: migrations,
       profile: (scope) => netrobot.profile.tell(scope),
       beside: (gateways) => netrobot.documents.beside(gateways),
       toolWords: libraryWords,

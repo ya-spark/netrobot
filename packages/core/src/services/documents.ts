@@ -15,7 +15,7 @@ import {
 } from '@netrobot/contracts';
 import type { FolderList, LibraryView } from '@netrobot/contracts/api';
 import type { ActivityLog } from '../data/activity.js';
-import type { Database } from '../data/database.js';
+import type { NetroBotDatabase } from '../netrobot-data/database.js';
 import type { DataFolder } from '../data/folder.js';
 import type { Log } from '../data/log.js';
 import { getOption, setOption } from '../data/options.js';
@@ -26,7 +26,7 @@ import type { Gate } from './gate.js';
 import type { Scopes } from './scopes.js';
 
 export interface DocumentsOptions {
-  db: Database;
+  db: NetroBotDatabase;
   folder: DataFolder;
   scopes: Scopes;
   activity: ActivityLog;

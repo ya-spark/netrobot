@@ -23,7 +23,7 @@ import {
   type Tools,
 } from '@netrobot/contracts';
 import { ActivityLog } from './data/activity.js';
-import { type Database, openDatabase } from './data/database.js';
+import { type Database, openDatabase, type Steps } from './data/database.js';
 import { type DataFolder, prepareFolder } from './data/folder.js';
 import { type Log, openLog } from './data/log.js';
 import { Secrets } from './data/secrets.js';
@@ -62,6 +62,8 @@ const keepCalls = 30 * day;
  * permission looser.
  */
 export interface Product {
+  /** Database steps for tables that only the product uses. */
+  steps?: Steps;
   /** What the agent of a scope is told about the person, and the rules they gave it. */
   profile?(scope: Scope): Promise<string>;
   /** Puts the product's own tools beside those of the gateways. They go through the gate too. */
@@ -254,7 +256,7 @@ export class NetroRuntime {
   static async open(options: NetroRuntimeOptions): Promise<NetroRuntime> {
     const { folder } = options;
     await prepareFolder(folder);
-    const db = await openDatabase(folder.database);
+    const db = await openDatabase(folder.database, options.product?.steps);
     try {
       const secrets = await Secrets.open(db, folder.key);
       const clean = (text: string) => secrets.redactor.clean(text);

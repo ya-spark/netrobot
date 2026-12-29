@@ -8,10 +8,10 @@ import { dirname, relative, resolve, sep } from 'node:path';
  */
 export const netrobotFiles = [
   'packages/contracts/src/api.ts',
-  'packages/core/src/home.ts',
   'packages/core/src/index.ts',
   'packages/core/src/netrobot.ts',
   'packages/core/src/documents',
+  'packages/core/src/netrobot-data',
   ...[
     'changes',
     'channels',

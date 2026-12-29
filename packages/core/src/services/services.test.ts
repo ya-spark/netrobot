@@ -6,7 +6,7 @@ import { fakeCore } from '@netrobot/plugin-sdk/testing';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type Database, openDatabase } from '../data/database.js';
 import { type DataFolder, prepareFolder } from '../data/folder.js';
-import { dataFolder } from '../home.js';
+import { dataFolder } from '../netrobot-data/folder.js';
 import { Secrets } from '../data/secrets.js';
 import { CoreChats, PluginChats } from './chats.js';
 import { moveData } from './data-steps.js';

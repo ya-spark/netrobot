@@ -6,7 +6,8 @@ import { promisify } from 'node:util';
 import { PluginFailure, type Scope } from '@netrobot/contracts';
 import type { UpdateState } from '@netrobot/contracts/api';
 import semver from 'semver';
-import { type Database, migrate } from '../data/database.js';
+import { type Database, goBackTo } from '../data/database.js';
+import { migrations } from '../netrobot-data/migrations/index.js';
 import type { DataFolder } from '../data/folder.js';
 import { everywhere, getOption, setOption } from '../data/options.js';
 import { snapshot } from '../data/snapshot.js';
@@ -145,9 +146,9 @@ export class Updates {
     const own = new URL('../../../../migrations.json', import.meta.url);
     const target = await readFile(list, 'utf8')
       .catch(() => readFile(own, 'utf8'))
-      .then((text) => (JSON.parse(text) as string[]).at(-1));
-    if (target === undefined) throw bad('The version before cannot be found.');
-    await migrate(db, target);
+      .then((text) => JSON.parse(text) as string[]);
+    if (target.length === 0) throw bad('The version before cannot be found.');
+    await goBackTo(db, target, migrations);
     await this.save({ version: current.previous });
   }
 

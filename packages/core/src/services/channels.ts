@@ -8,9 +8,9 @@ import {
   toFailure,
 } from '@netrobot/contracts';
 import type { Sender } from '@netrobot/contracts/api';
-import type { Database } from '../data/database.js';
+import type { NetroBotDatabase } from '../netrobot-data/database.js';
 import type { Log } from '../data/log.js';
-import type { Tables } from '../data/tables.js';
+import type { NetroBotTables } from '../netrobot-data/tables.js';
 import type { Plugins } from '../plugins.js';
 import type { CoreChats } from './chats.js';
 import type { EventHub } from './events.js';
@@ -20,7 +20,7 @@ import type { Rules } from './rules.js';
 import type { Scopes } from './scopes.js';
 
 export interface ChannelsOptions {
-  db: Database;
+  db: NetroBotDatabase;
   scopes: Scopes;
   chats: CoreChats;
   events: EventHub;
@@ -32,7 +32,7 @@ export interface ChannelsOptions {
   owner: () => Scope;
 }
 
-type Row = Tables['senders'];
+type Row = NetroBotTables['senders'];
 
 /** Strangers cannot fill the list without end. */
 const mostWaiting = 20;

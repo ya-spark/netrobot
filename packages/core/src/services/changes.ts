@@ -9,7 +9,7 @@ import {
 } from '@netrobot/contracts';
 import type { PendingChange } from '@netrobot/contracts/api';
 import type { ActivityLog } from '../data/activity.js';
-import type { Database } from '../data/database.js';
+import type { NetroBotDatabase } from '../netrobot-data/database.js';
 import type { Plugins } from '../plugins.js';
 import type { Jobs } from './jobs.js';
 import type { Library } from './library.js';
@@ -21,7 +21,7 @@ import { plain, when } from './words.js';
 
 export interface ChangesOptions {
   memories: Memories;
-  db: Database;
+  db: NetroBotDatabase;
   scopes: Scopes;
   activity: ActivityLog;
   plugins: () => Plugins;

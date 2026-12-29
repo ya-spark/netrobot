@@ -1,6 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { singleTypes } from '@netrobot/contracts';
-import { type Database, openDatabase } from './data/database.js';
+import { type Database, openDatabase, type Steps } from './data/database.js';
 import { type DataFolder, prepareFolder } from './data/folder.js';
 import { everywhere, getOption, setOption } from './data/options.js';
 import type { Tables } from './data/tables.js';
@@ -102,9 +102,10 @@ export async function withRecovery<T>(
   folder: DataFolder,
   packages: PluginPackage[],
   work: (recovery: Recovery) => Promise<T>,
+  own?: Steps,
 ): Promise<T> {
   await prepareFolder(folder);
-  const db = await openDatabase(folder.database);
+  const db = await openDatabase(folder.database, own);
   try {
     return await work(new Recovery(db, packages));
   } finally {
