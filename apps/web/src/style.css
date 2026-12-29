@@ -1409,6 +1409,12 @@ main > section.chat {
   white-space: pre-wrap;
 }
 
+.guide > .reply {
+  margin-block: 0.6rem 1rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--line);
+}
+
 .reply {
   overflow-wrap: anywhere;
 }

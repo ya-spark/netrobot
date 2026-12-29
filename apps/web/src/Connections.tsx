@@ -3,7 +3,9 @@ import type { GatewayView } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
+import { Guide, guideFor } from './Guide.js';
 import { RemovePlugin } from './Library.js';
+import { Reply } from './Reply.js';
 import { words } from './words.js';
 
 /** Splits a command as a terminal does, so that a part in quotes stays whole. */
@@ -209,9 +211,9 @@ function KeyAccount({ server, connected, reload }: AccountProps) {
           <a href={setupUrl} target="_blank" rel="noreferrer">
             {words.freeKey}
           </a>
-          {words.keyNotes[server.id] && <> {words.keyNotes[server.id]}</>}
         </p>
       )}
+      <Guide pluginId={server.id} />
       <label>
         {connected ? words.newKey : words.accountKey}
         <input
@@ -276,21 +278,12 @@ function PasteKey(props: {
 }
 
 /** The one-time steps to make a key with Google. Once there is one, `use` goes on by itself. */
-function MakeKey(props: { name: string; setupUrl?: string; use(file: string): void }) {
-  const { name, setupUrl, use } = props;
+function MakeKey(props: { server: ToolServer; use(file: string): void }) {
+  const { server, use } = props;
+  const guide = guideFor(server.id) ?? server.signIn?.setupUrl ?? '';
   return (
     <>
-      <p className="quiet">{words.whyKey}</p>
-      <ol>
-        <li>
-          <a href={setupUrl} target="_blank" rel="noreferrer">
-            {words.keyStepOpen}
-          </a>{' '}
-          {words.keyStepOpenNote}
-        </li>
-        <li>{words.keyStepSave}</li>
-        <li>{words.keyStepChoose}</li>
-      </ol>
+      <Reply text={guide} />
       <label>
         {words.keyFile}
         <input
@@ -308,7 +301,7 @@ function MakeKey(props: { name: string; setupUrl?: string; use(file: string): vo
       </label>
       <PasteKey
         title={words.pasteInstead}
-        button={words.connect(name)}
+        button={words.connect(server.name)}
         use={(id, secret) =>
           use(JSON.stringify({ installed: { client_id: id, client_secret: secret } }))
         }
@@ -327,7 +320,7 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
   const { work, problem } = useWork();
   const [making, setMaking] = useState(false);
   const [opening, setOpening] = useState(false);
-  const { kind, hasKey, setupUrl } = server.signIn!;
+  const { kind, hasKey } = server.signIn!;
   const path = `/api/servers/${server.id}`;
   const here = `gatewayId=${encodeURIComponent(gatewayId)}`;
   const [saved, setSaved] = useState<Saved>();
@@ -412,11 +405,7 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
       {!hasKey && making && (
         <>
           <h4>{words.setUpOnce}</h4>
-          <MakeKey
-            name={server.name}
-            {...(setupUrl && { setupUrl })}
-            use={(file) => signIn({ file })}
-          />
+          <MakeKey server={server} use={(file) => signIn({ file })} />
         </>
       )}
       {kind === 'ask' && !connected && (
@@ -431,11 +420,7 @@ function Account({ server, connected, gatewayId, reload }: AccountProps) {
       {kind === 'oauth' && hasKey && !connected && (
         <details>
           <summary>{words.anotherKey}</summary>
-          <MakeKey
-            name={server.name}
-            {...(setupUrl && { setupUrl })}
-            use={(file) => signIn({ file })}
-          />
+          <MakeKey server={server} use={(file) => signIn({ file })} />
         </details>
       )}
       {problem && <p className="notice">{problem}</p>}

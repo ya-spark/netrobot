@@ -2,14 +2,14 @@
 
 1. **Install NetroBot.** For now, [run it from the code](install.md).
 2. **Sign in** with the password `netrobot`, and choose your own. Keep the recovery code it shows.
-3. **Choose an AI model.** Paste a key for Claude, OpenAI, Gemini or AWS Bedrock (Claude and Llama on your AWS account), or use a model on your computer through [Ollama](https://ollama.com). The AI company charges for what you use; a local model costs nothing.
+3. **Choose an AI model.** Paste a key for Claude, OpenAI, Gemini or AWS Bedrock (Claude and Llama on your AWS account), or use a model on your computer through [Ollama](https://ollama.com). The AI company charges for what you use; a local model costs nothing. The [key guide](keys.md) shows each step.
 4. **Say hello to Netro Assistant**, your main assistant. Ask it for what you need, such as "Create an agent for job applications". When it wants to change something, a card shows exactly what, and nothing happens until you press the button.
 
 ## Try the starter skills
 
 Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cover letter**, **Email writer**, **Summarizer** and **Day planner**. Just ask, such as "Fit my resume to this job" with the job description and your old resume. It uses only facts you gave it.
 
-- **News every day:** open **Schedules**, choose "Daily news" and press **Resume**. For news on your own topics, open **Netro gateway** under **Gateways** and add a free search key for **Web**.
+- **News every day:** open **Schedules**, choose "Daily news" and press **Resume**. For news on your own topics, open **Netro gateway** under **Gateways** and add a free [search key](keys.md) for **Web**.
 - **Make them yours:** change, delete or add skills on the **Skills** screen.
 
 ## Good to know
@@ -24,7 +24,7 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 - **Thinking:** press the line above an answer to see what the agent did and what its model shares of its thinking. For Ollama, turn this on under **Plugins**.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
-- **Gateways:** the tools your agents can use, such as web search, Gmail, Google Calendar, Google Drive, GitHub or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start. When a service needs you to fill something in during a task, its question shows in the chat and under **Approvals**, and waits five minutes.
+- **Gateways:** the tools your agents can use, such as web search, Gmail, Google Calendar, Google Drive, GitHub or any MCP server ([how to connect them](keys.md)). Link one or more to each agent. **Netro gateway** is there from the start. When a service needs you to fill something in during a task, its question shows in the chat and under **Approvals**, and waits five minutes.
 - **Browser:** under Gateways, let an agent open websites and fill in forms. It uses Chrome or Edge on the computer NetroBot runs on, in a window you do not see, and it is not signed in anywhere. Sending a form always shows you what is in it first, and buying something asks every time. It cannot add files, or type passwords and card numbers. In Docker there is no browser, so it does not work there.
-- **Plugins:** add tool packs with new tools, or chat from Telegram, Slack or Discord. In a channel that others can read, an agent answers only once you allow it, and it uses no private memory there.
+- **Plugins:** add tool packs with new tools, or chat from Telegram, Slack or Discord ([how to set them up](keys.md)). In a channel that others can read, an agent answers only once you allow it, and it uses no private memory there.
 - **Backups:** off until you turn them on in **Settings**.
