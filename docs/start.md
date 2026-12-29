@@ -19,6 +19,8 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 - **Libraries:** documents your agents can search and read. Netro Assistant can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
 - **Files:** ask for a plan, a letter or a table as a file. It opens beside the chat, where you can copy it, download it or save it to a library. Each change is a new version.
 - **What an agent can use:** press the button next to its name in the chat, and tick its gateways, libraries, memories and skills.
+- **Work in your folders:** in the same place, add a folder on your computer. The agent can then find, read and change files there, and it asks you before each change unless you choose otherwise. You can also let it ask to run commands. Nothing outside the folder is shown to it, but a command you allow runs as you and can reach more.
+- **Long tasks:** when a task grows long, the agent writes down what it has done and goes on from there, so it does not lose its way or cost more and more.
 - **Thinking:** press the line above an answer to see what the agent did and what its model shares of its thinking. For Ollama, turn this on under **Plugins**.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.

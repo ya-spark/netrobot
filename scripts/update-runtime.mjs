@@ -64,6 +64,9 @@ for (const path of Object.keys(lock.packages)) {
   await save(join(root, path, 'package.json'), own);
 }
 await save(lockPath, lock);
+// npm keeps what is installed if the version is the same, even if the file is not.
+await rm(join(root, 'node_modules/@netro-runtime'), { recursive: true, force: true });
+await rm(join(root, 'node_modules/.package-lock.json'), { force: true });
 npm(root, 'install');
 
 // npm leaves out which C library a package is for, and Linux would then install both.
@@ -76,5 +79,3 @@ for (const [path, item] of Object.entries(made.packages)) {
   made.packages[path] = Object.fromEntries(parts);
 }
 await save(lockPath, made);
-// It also keeps an installed package whose version did not change, so all are installed again.
-npm(root, 'ci');

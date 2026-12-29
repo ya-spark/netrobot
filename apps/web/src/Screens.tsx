@@ -77,6 +77,7 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
     if (decidedBy === 'default') return words.byDefault;
     if (decidedBy === 'no answer') return words.noAnswer;
     if ('userId' in decidedBy) return words.byYou;
+    if ('limit' in decidedBy) return decidedBy.limit;
     return <a href={`#/permissions/${decidedBy.ruleId}`}>{decidedBy.ruleText}</a>;
   };
 

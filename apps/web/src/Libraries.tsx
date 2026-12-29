@@ -6,7 +6,7 @@ import { Fold } from './Fold.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
 
-function useWork(reload: () => Promise<void>) {
+export function useWork(reload: () => Promise<void>) {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const work = async (run: () => Promise<unknown>) => {
@@ -50,7 +50,7 @@ export async function upload(libraryId: string, file: File) {
 }
 
 /** Walks through the folders of the computer NetroBot runs on. */
-function ChooseFolder(props: { choose(path: string): Promise<void>; close(): void }) {
+export function ChooseFolder(props: { choose(path: string): Promise<void>; close(): void }) {
   const [at, setAt] = useState('');
   const [typed, setTyped] = useState<string>();
   const { value, problem } = useLoaded<FolderList>(
