@@ -7,6 +7,9 @@ import { starters } from './starters.js';
 
 export const mainTools = 'netrobot-manage';
 const option = 'mainAgent';
+const renamed = 'mainRenamed';
+const name = 'Netro Assistant';
+const oldName = 'Netro';
 
 const instructions = `You are the user's main assistant in NetroBot. Talk plainly and briefly.
 Use your tools to look things up, to pass a simple task to the agent that fits it, and to set
@@ -34,6 +37,18 @@ export class MainAgent {
     return this.options.packages.some(({ manifest }) => manifest.id === mainTools);
   }
 
+  /** Gives an assistant from before it was called this the new name, once. */
+  async rename(scope: Scope): Promise<void> {
+    const { db, plugins } = this.options;
+    if (await getOption(db, scope.workspaceId, renamed)) return;
+    const id = await this.id(scope.workspaceId);
+    if (id === undefined) return;
+    const agents = await plugins().use('agents');
+    // Any other name is the user's own choice.
+    if ((await agents.get(scope, id))?.name === oldName) await agents.update(scope, id, { name });
+    await setOption(db, scope.workspaceId, renamed, true);
+  }
+
   /** Makes it, or gives back the one there is. */
   async make(scope: Scope): Promise<Agent> {
     const agents = await this.options.plugins().use('agents');
@@ -41,23 +56,24 @@ export class MainAgent {
     const found = before === undefined ? undefined : await agents.get(scope, before);
     if (found) return found;
     const gateways = await this.options.plugins().use('gateways');
-    const name = 'NetroBot itself';
+    const own = 'NetroBot itself';
     const gateway =
-      (await gateways.list(scope)).find((one) => one.name === name) ??
-      (await gateways.save(scope, { name, tools: [{ pluginId: mainTools }] }));
+      (await gateways.list(scope)).find((one) => one.name === own) ??
+      (await gateways.save(scope, { name: own, tools: [{ pluginId: mainTools }] }));
     const usual = await this.options.defaultGateway(scope);
     // Made again, it still has the starter skills that the user kept.
     const skills = (await agents.skills(scope)).filter(({ name }) =>
       starters.some((starter) => starter.name === name),
     );
     const agent = await agents.create(scope, {
-      name: 'Netro',
+      name,
       role: 'Main assistant',
       instructions,
       gatewayIds: [gateway.id, usual],
       skillIds: skills.map(({ id }) => id),
     });
     await setOption(this.options.db, scope.workspaceId, option, agent.id);
+    await setOption(this.options.db, scope.workspaceId, renamed, true);
     return agent;
   }
 }

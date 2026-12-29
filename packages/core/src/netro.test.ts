@@ -49,7 +49,7 @@ afterEach(async () => {
 
 const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
 const agents = async () => (await netrobot.plugins.use('agents')).list(person());
-const netro = async () => (await agents()).find(({ name }) => name === 'Netro')!;
+const netro = async () => (await agents()).find(({ name }) => name === 'Netro Assistant')!;
 let calls = 0;
 /** As Netro would, in a job of its own. */
 async function use(tool: string, input: object = {}) {
@@ -68,7 +68,7 @@ test('setup makes Netro, who says hello', async () => {
   const { id } = await netro();
   const [chat] = (await netrobot.chats.list(person(), id)).items;
   const { items } = await netrobot.chats.messages(person(), chat!.id);
-  expect(items[0]!.text).toContain('Hello, I am Netro');
+  expect(items[0]!.text).toContain('Hello, I am Netro Assistant');
   expect(await netrobot.intro.step(person(), chat!.id)).toMatchObject({ step: 0, of: 5 });
 });
 
@@ -116,7 +116,7 @@ test('a change is shown in parts, in the chat it was asked for in', async () => 
     title: 'Add the schedule "News"',
     parts: [
       { label: 'When', text: 'Monday to Friday at 08:30 (Europe/London)' },
-      { label: 'Who does it', text: 'Netro' },
+      { label: 'Who does it', text: 'Netro Assistant' },
       { label: 'What to do', text: 'Give me the news.' },
     ],
   });

@@ -329,6 +329,14 @@ export function Plugins({ tab }: { tab?: string | undefined }) {
         .map((plugin) => (
           <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
         ))}
+      {now === 'framework' && (
+        <div className="card">
+          <h2>
+            {words.netroflow} <span className="badge">{words.underDevelopment}</span>
+          </h2>
+          <p className="quiet">{words.netroflowAbout}</p>
+        </div>
+      )}
     </section>
   );
 }

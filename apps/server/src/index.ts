@@ -89,6 +89,9 @@ async function startCore(options: StartOptions): Promise<NetroBot> {
   await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the first agent', { reason: String(error) });
   });
+  await core.main.rename(core.scopes.make(owner)).catch((error: unknown) => {
+    core.log('warn', 'core', 'Could not rename the main assistant', { reason: String(error) });
+  });
   await core.gateways.default(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the default gateway', { reason: String(error) });
   });
