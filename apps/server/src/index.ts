@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
-import type { ServerStatus } from '@netrobot/contracts';
+import type { ServerStatus } from '@netrobot/contracts/api';
 import {
   type BadPackage,
   dataFolder,

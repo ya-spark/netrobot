@@ -1,4 +1,4 @@
-import type { PendingChange } from '@netrobot/contracts';
+import type { PendingChange } from '@netrobot/contracts/api';
 import { useState } from 'react';
 import { call } from './api.js';
 import { Box } from './Box.js';

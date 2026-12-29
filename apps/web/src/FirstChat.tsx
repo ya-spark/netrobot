@@ -1,4 +1,4 @@
-import type { IntroStep, SentMessage, Tip } from '@netrobot/contracts';
+import type { IntroStep, SentMessage, Tip } from '@netrobot/contracts/api';
 import { useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Box, Boxes } from './Box.js';

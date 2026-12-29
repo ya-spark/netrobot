@@ -1,13 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import {
-  type Id,
-  PluginFailure,
-  type Rule,
-  type Run,
-  type Schedule,
-  type Scope,
-  toFailure,
-} from '@netrobot/contracts';
+import { type Id, PluginFailure, type Rule, type Scope, toFailure } from '@netrobot/contracts';
+import type { Run, Schedule } from '@netrobot/contracts/api';
 import { Cron } from 'croner';
 import type { Database } from '../data/database.js';
 import type { Log } from '../data/log.js';

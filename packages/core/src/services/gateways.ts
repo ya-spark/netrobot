@@ -1,4 +1,5 @@
-import { type GatewayView, type Id, PluginFailure, type Scope } from '@netrobot/contracts';
+import { type Id, PluginFailure, type Scope } from '@netrobot/contracts';
+import type { GatewayView } from '@netrobot/contracts/api';
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { Plugins } from '../plugins.js';

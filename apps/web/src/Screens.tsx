@@ -1,13 +1,5 @@
-import type {
-  Activity,
-  Agent,
-  GatewayView,
-  LibraryView,
-  Memories,
-  Page,
-  PluginForm,
-  Template,
-} from '@netrobot/contracts';
+import type { Activity, Agent, Page, PluginForm, Template } from '@netrobot/contracts';
+import type { GatewayView, LibraryView, Memories } from '@netrobot/contracts/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';

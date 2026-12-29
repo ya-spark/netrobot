@@ -1,30 +1,32 @@
 import { Readable } from 'node:stream';
 import {
   type Agent,
-  type AgentPack,
-  type AppState,
   type BackupSettings,
   type Gateway,
   type Permission,
   type ToolEffect,
-  type ChatView,
   type Json,
-  type Memories,
   type MemoryItem,
   memoryOf,
   type Message,
   isPluginError,
   type Price,
-  type Profile,
   type Rule,
-  type ProviderModels,
   type Scope,
   type Skill,
-  type SentMessage,
-  type SignInState,
-  type Sharing as Sharing_,
   toFailure,
 } from '@netrobot/contracts';
+import type {
+  AgentPack,
+  AppState,
+  ChatView,
+  Memories,
+  Profile,
+  ProviderModels,
+  SentMessage,
+  SignInState,
+  Sharing as Sharing_,
+} from '@netrobot/contracts/api';
 import rateLimit from '@fastify/rate-limit';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';

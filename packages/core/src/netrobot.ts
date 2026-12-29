@@ -40,7 +40,7 @@ import { ProfileService } from './services/profile.js';
 import { Tips } from './services/tips.js';
 import { Costs } from './services/costs.js';
 import { moveData } from './services/data-steps.js';
-import { Documents } from './services/documents.js';
+import { Documents, libraryWords } from './services/documents.js';
 import { EventHub } from './services/events.js';
 import { PluginFiles } from './services/files.js';
 import { Gate } from './services/gate.js';
@@ -312,6 +312,7 @@ export class NetroBot {
       plugins: () => this.plugins,
       gate: () => this.gate,
       libraries: (scope, ids) => this.documents.names(scope, ids),
+      ownTool: libraryWords,
     });
     this.connections = new Connections({
       db,

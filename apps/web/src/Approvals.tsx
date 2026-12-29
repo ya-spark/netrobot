@@ -1,4 +1,5 @@
-import type { Agent, Json, PendingChange, Waiting } from '@netrobot/contracts';
+import type { Agent, Json, Waiting } from '@netrobot/contracts';
+import type { PendingChange } from '@netrobot/contracts/api';
 import { useState } from 'react';
 import { call } from './api.js';
 import { Box, Boxes } from './Box.js';

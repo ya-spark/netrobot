@@ -1,10 +1,5 @@
-import type {
-  AppState,
-  Chat as ChatEntry,
-  Page,
-  PendingChange,
-  Waiting,
-} from '@netrobot/contracts';
+import type { Chat as ChatEntry, Page, Waiting } from '@netrobot/contracts';
+import type { AppState, PendingChange } from '@netrobot/contracts/api';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
 import { Approvals } from './Approvals.js';

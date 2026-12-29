@@ -1,4 +1,4 @@
-import type { Profile } from '@netrobot/contracts';
+import type { Profile } from '@netrobot/contracts/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';

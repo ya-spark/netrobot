@@ -1,10 +1,5 @@
-import {
-  type AgentPack,
-  type Id,
-  PluginFailure,
-  type Scope,
-  type Skill,
-} from '@netrobot/contracts';
+import { type Id, PluginFailure, type Scope, type Skill } from '@netrobot/contracts';
+import type { AgentPack } from '@netrobot/contracts/api';
 import { strToU8, zipSync } from 'fflate';
 import { stringify } from 'yaml';
 import type { PluginPackage } from '../packages.js';

@@ -1,4 +1,5 @@
-import { type Id, PluginFailure, type Profile, type Rule, type Scope } from '@netrobot/contracts';
+import { type Id, PluginFailure, type Rule, type Scope } from '@netrobot/contracts';
+import type { Profile } from '@netrobot/contracts/api';
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { Plugins } from '../plugins.js';

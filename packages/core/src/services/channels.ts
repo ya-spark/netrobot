@@ -5,9 +5,9 @@ import {
   type Job,
   PluginFailure,
   type Scope,
-  type Sender,
   toFailure,
 } from '@netrobot/contracts';
+import type { Sender } from '@netrobot/contracts/api';
 import type { Database } from '../data/database.js';
 import type { Log } from '../data/log.js';
 import type { Tables } from '../data/tables.js';

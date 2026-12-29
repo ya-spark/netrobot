@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FolderList, LibraryView } from '@netrobot/contracts';
+import type { FolderList, LibraryView } from '@netrobot/contracts/api';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { startServer } from './index.js';
 

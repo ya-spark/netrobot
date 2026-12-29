@@ -3,11 +3,9 @@ import { mkdir, open, readdir, readFile, realpath, rename, rm, stat } from 'node
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, parse, posix } from 'node:path';
 import {
-  type FolderList,
   type Gateways,
   type Id,
   type Json,
-  type LibraryView,
   PluginFailure,
   type Safety,
   type Scope,
@@ -15,6 +13,7 @@ import {
   type ToolCall,
   type ToolInfo,
 } from '@netrobot/contracts';
+import type { FolderList, LibraryView } from '@netrobot/contracts/api';
 import type { ActivityLog } from '../data/activity.js';
 import type { Database } from '../data/database.js';
 import type { DataFolder } from '../data/folder.js';
@@ -40,6 +39,18 @@ export interface DocumentsOptions {
 
 /** What the actions here are called in rules and in the history. */
 export const librariesId = 'libraries';
+
+const words: Record<string, string> = {
+  search_documents: 'search documents',
+  list_documents: 'list documents',
+  read_document: 'read documents',
+  save_document: 'save new documents',
+  change_document: 'change documents',
+};
+
+/** What a rule about libraries says. */
+export const libraryWords = (id: string, tool: string) =>
+  id === librariesId ? (words[tool] ?? 'use libraries') : undefined;
 
 /** Which library came with NetroBot, and which main assistant was given it. */
 const option = 'defaultLibrary';

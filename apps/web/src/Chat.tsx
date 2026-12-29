@@ -1,13 +1,5 @@
-import type {
-  Agent,
-  Chat as ChatInfo,
-  ChatFile,
-  ChatView,
-  JobEvent,
-  Page,
-  ProviderModels,
-  SentMessage,
-} from '@netrobot/contracts';
+import type { Agent, Chat as ChatInfo, ChatFile, JobEvent, Page } from '@netrobot/contracts';
+import type { ChatView, ProviderModels, SentMessage } from '@netrobot/contracts/api';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
 import { Questions, type QuestionsProps } from './Approvals.js';
