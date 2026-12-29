@@ -17,6 +17,7 @@
     { "path": "plugins/safety/builtin" },
     { "path": "plugins/memory/builtin" },
     { "path": "plugins/models/claude" },
+    { "path": "plugins/models/bedrock" },
     { "path": "plugins/models/openai" },
     { "path": "plugins/models/gemini" },
     { "path": "plugins/models/ollama" },

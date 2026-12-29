@@ -12,7 +12,7 @@ You need [Node.js](https://nodejs.org) 24 or later. In a copy of this repository
 npm start
 ```
 
-This installs what it needs, builds NetroBot and shows the address to open. Sign in with the password `netrobot` and choose your own. Then add a key for Claude, OpenAI or Gemini, or use a model on your computer through Ollama. Only your own computer can reach NetroBot.
+This installs what it needs, builds NetroBot and shows the address to open. Sign in with the password `netrobot` and choose your own. Then add a key for Claude, OpenAI, Gemini or AWS Bedrock, or use a model on your computer through Ollama. Only your own computer can reach NetroBot.
 
 Forgot your password? Run `npm start -- reset-password`. Nothing is lost. To use another port, run `npm start -- --port 5000`.
 
@@ -33,7 +33,7 @@ A plugin that fails gives way to the last one that worked. If that is not enough
 - Ask who you are and how it should be in a short first chat, kept on a Profile page you can edit
 - Remember what matters, and let you see, edit and delete it
 - Run on a schedule
-- Work with Claude, OpenAI, Gemini or a local model, and show what each agent costs
+- Work with Claude, OpenAI, Gemini, Claude and Llama on AWS, or a local model, and show what each agent costs
 - Run agents on LangGraph or Strands, two open source agent frameworks
 - Search the web, chat on Telegram and learn new skills
 
