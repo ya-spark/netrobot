@@ -5,8 +5,7 @@ import type { Activity } from '@netrobot/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ActivityLog } from './activity.js';
 import { type Database, openDatabase } from './database.js';
-import { type DataFolder, prepareFolder } from './folder.js';
-import { dataFolder } from '../product-data/folder.js';
+import { type DataFolder, prepareFolder, productFolder } from './folder.js';
 import { openLog } from './log.js';
 import { Secrets } from './secrets.js';
 
@@ -14,7 +13,7 @@ let folder: DataFolder;
 let db: Database;
 
 beforeEach(async () => {
-  folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  folder = productFolder('test', await mkdtemp(join(tmpdir(), 'netrobot-')));
   await prepareFolder(folder);
   db = await openDatabase(folder.database);
 });
@@ -94,12 +93,12 @@ test('a planted key is nowhere in the logs, the history or the database', async 
     });
   }
 
-  const lines = (await readFile(join(folder.logs, 'netrobot.log'), 'utf8')).trim().split('\n');
+  const lines = (await readFile(join(folder.logs, 'test.log'), 'utf8')).trim().split('\n');
   expect(lines.map((line) => JSON.parse(line) as object)).toHaveLength(forms.length);
   const { items } = await activity.list(home);
   expect(items[0]!.summary).toMatch(/^Signed in with \[hidden]=*$/);
   const raw = await Promise.all(
-    ['netrobot.db', 'netrobot.db-wal'].map((name) => readFile(join(folder.root, name), 'latin1')),
+    ['test.db', 'test.db-wal'].map((name) => readFile(join(folder.root, name), 'latin1')),
   );
   const everything = [lines.join(), JSON.stringify(items), ...raw].join();
   for (const form of forms) {
@@ -117,12 +116,8 @@ test('the technical log throws away its oldest entries', async () => {
     keep: 2,
   });
   for (let i = 0; i < 40; i++) log('info', 'core', `entry ${i}`);
-  expect((await readdir(folder.logs)).sort()).toEqual([
-    'netrobot.1.log',
-    'netrobot.2.log',
-    'netrobot.log',
-  ]);
-  expect(await readFile(join(folder.logs, 'netrobot.log'), 'utf8')).toContain('entry 39');
+  expect((await readdir(folder.logs)).sort()).toEqual(['test.1.log', 'test.2.log', 'test.log']);
+  expect(await readFile(join(folder.logs, 'test.log'), 'utf8')).toContain('entry 39');
 });
 
 test('finds entries by who, what, when and result', async () => {

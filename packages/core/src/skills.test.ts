@@ -4,22 +4,22 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
-  dataFolder,
-  NetroBot,
+  type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core';
+} from '@netrobot/core/runtime';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
-let netrobot: NetroBot;
+let runtime: NetroRuntime;
 
 beforeEach(async () => {
-  folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const root = fileURLToPath(new URL('../../../plugins/', import.meta.url));
   const found = await readPackages(root, { bundled: true, version: '0.5.0' });
-  netrobot = await NetroBot.start({
+  runtime = await startRuntime({
     folder,
     packages: found.filter(
       (item): item is PluginPackage => 'manifest' in item && item.manifest.type === 'agents',
@@ -27,11 +27,11 @@ beforeEach(async () => {
   });
 });
 afterEach(async () => {
-  await netrobot.stop();
+  await stopRuntime(runtime);
   await rm(folder.root, { recursive: true, maxRetries: 5 });
 });
 
-const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+const person = () => runtime.scopes.make({ workspaceId: 'home', userId: 'owner' });
 const skill = `---
 name: tidy-notes
 description: Tidies notes
@@ -40,7 +40,7 @@ metadata: {"openclaw": {"requires": {"bins": ["jq"]}}}
 Put the newest first.\u200b`;
 
 test('reads a skill from a file and a ZIP, and shows what a person should know', async () => {
-  const one = await netrobot.skills.fromFile(person(), 'SKILL.md', strToU8(skill));
+  const one = await runtime.skills.fromFile(person(), 'SKILL.md', strToU8(skill));
   expect(one).toMatchObject({ name: 'tidy-notes', description: 'Tidies notes' });
   expect(one.shown[0]).toContain('[U+200B]');
   expect(one.warnings.join(' ')).toContain('jq');
@@ -50,7 +50,7 @@ test('reads a skill from a file and a ZIP, and shows what a person should know',
     'pack/tidy/run.sh': strToU8('rm -rf /'),
     'pack/other.txt': strToU8('not part of it'),
   });
-  const two = await netrobot.skills.fromFile(person(), 'pack.zip', zip);
+  const two = await runtime.skills.fromFile(person(), 'pack.zip', zip);
   expect(two.files.map(({ path }) => path)).toEqual(['run.sh']);
   expect(two.warnings.join(' ')).toContain('never run');
 });
@@ -58,29 +58,29 @@ test('reads a skill from a file and a ZIP, and shows what a person should know',
 test('refuses a ZIP that reaches outside its folder, and a link into your network', async () => {
   for (const path of ['../SKILL.md', 'a/../../x', '/etc/passwd']) {
     const zip = zipSync({ 'SKILL.md': strToU8(skill), [path]: strToU8('x') });
-    await expect(netrobot.skills.fromFile(person(), 'a.zip', zip)).rejects.toThrow('outside');
+    await expect(runtime.skills.fromFile(person(), 'a.zip', zip)).rejects.toThrow('outside');
   }
-  await expect(netrobot.skills.fromLink(person(), 'http://192.168.1.1/SKILL.md')).rejects.toThrow(
+  await expect(runtime.skills.fromLink(person(), 'http://192.168.1.1/SKILL.md')).rejects.toThrow(
     'network',
   );
 });
 
 test('gives a skill only to the agents chosen, and shows what it replaces', async () => {
-  const agents = await netrobot.plugins.use('agents');
+  const agents = await runtime.plugins.use('agents');
   const fields = { role: '', instructions: '', gatewayIds: [], skillIds: [] };
   const ana = await agents.create(person(), { name: 'Ana', ...fields });
   const bo = await agents.create(person(), { name: 'Bo', ...fields });
-  const read = await netrobot.skills.fromFile(person(), 'SKILL.md', strToU8(skill));
-  const id = await netrobot.skills.add(person(), read, [ana.id]);
+  const read = await runtime.skills.fromFile(person(), 'SKILL.md', strToU8(skill));
+  const id = await runtime.skills.add(person(), read, [ana.id]);
   expect((await agents.get(person(), ana.id))!.skillIds).toEqual([id]);
   expect((await agents.get(person(), bo.id))!.skillIds).toEqual([]);
-  const again = await netrobot.skills.fromFile(person(), 'SKILL.md', strToU8(skill));
+  const again = await runtime.skills.fromFile(person(), 'SKILL.md', strToU8(skill));
   expect(again.replaces!.id).toBe(id);
-  await netrobot.skills.delete(person(), id);
+  await runtime.skills.delete(person(), id);
   expect((await agents.get(person(), ana.id))!.skillIds).toEqual([]);
 
-  const own = netrobot.scopes.make({ workspaceId: 'home', agentId: ana.id });
-  await expect(netrobot.skills.add(own, read, [ana.id])).rejects.toMatchObject({
+  const own = runtime.scopes.make({ workspaceId: 'home', agentId: ana.id });
+  await expect(runtime.skills.add(own, read, [ana.id])).rejects.toMatchObject({
     code: 'not_allowed',
   });
 });

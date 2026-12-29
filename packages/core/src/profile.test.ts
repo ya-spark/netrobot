@@ -130,6 +130,48 @@ test('the first chat fills in the profile, which the main assistant then follows
   expect(second).not.toContain('write to customers');
 });
 
+test('who the user is and what they prefer is known by all on the shared memory', async () => {
+  await netrobot.finishSetup(person(), 'ollama');
+  await netrobot.profile.save(person(), { about: 'Call me Bob.' }, zone);
+  const [main] = await (await agents()).list(person());
+  const another = async (name: string, memoryIds?: string[]) =>
+    (await agents()).create(person(), {
+      name,
+      role: '',
+      instructions: '',
+      model: main!.model!,
+      gatewayIds: [],
+      skillIds: [],
+      ...(memoryIds && { memoryIds }),
+    });
+  const writer = await another('Writer');
+  const outsider = await another('Outsider', ['own']);
+  const memory = await netrobot.plugins.use('memory');
+  const fact = {
+    layer: 'user',
+    ownerId: 'home',
+    source: { type: 'chat', id: 'c' },
+    sensitive: false,
+  } as const;
+  await memory.save(person(), {
+    ...fact,
+    text: 'The user prefers short answers',
+    group: 'About you',
+  });
+  for (let i = 0; i < 31; i++) {
+    await memory.save(person(), { ...fact, text: `Hello ${i}`, group: 'Work' });
+  }
+
+  const known = await ask(writer.id);
+  expect(known).toContain(
+    'About the user. Act on what they prefer:\nCall me Bob.\n- The user prefers short answers',
+  );
+  expect(known.split('prefers short answers')).toHaveLength(2);
+  const other = await ask(outsider.id);
+  expect(other).not.toContain('Bob');
+  expect(other).not.toContain('short answers');
+});
+
 test('questions can be skipped, one or all, and nothing is saved', async () => {
   await netrobot.finishSetup(person(), 'ollama');
   const { chatId } = await netrobot.intro.start(person());

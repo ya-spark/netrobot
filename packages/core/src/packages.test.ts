@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { readPackage, readPackages } from './index.js';
+import { readPackage, readPackages } from './runtime-index.js';
 
 const good = {
   id: 'simple',

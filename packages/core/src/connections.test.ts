@@ -4,24 +4,24 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
-  dataFolder,
-  NetroBot,
+  type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core';
+} from '@netrobot/core/runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
-let netrobot: NetroBot;
+let runtime: NetroRuntime;
 
 beforeEach(async () => {
-  folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const packages = async (path: string) => {
     const root = fileURLToPath(new URL(path, import.meta.url));
     const found = await readPackages(root, { bundled: true, version: '0.5.0' });
     return found.filter((item): item is PluginPackage => 'manifest' in item);
   };
-  netrobot = await NetroBot.start({
+  runtime = await startRuntime({
     folder,
     packages: [
       ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'gateways'),
@@ -30,17 +30,17 @@ beforeEach(async () => {
   });
 });
 afterEach(async () => {
-  await netrobot.stop();
+  await stopRuntime(runtime);
   await rm(folder.root, { recursive: true, maxRetries: 5 });
 });
 
-const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+const person = () => runtime.scopes.make({ workspaceId: 'home', userId: 'owner' });
 const server = fileURLToPath(
   new URL('../test-plugins/good/tools/example-tools/server.mjs', import.meta.url),
 );
 
 async function agent(name: string, gatewayIds: string[]) {
-  const agents = await netrobot.plugins.use('agents');
+  const agents = await runtime.plugins.use('agents');
   const made = await agents.create(person(), {
     name,
     role: '',
@@ -48,18 +48,18 @@ async function agent(name: string, gatewayIds: string[]) {
     gatewayIds,
     skillIds: [],
   });
-  return netrobot.scopes.make({ workspaceId: 'home', agentId: made.id });
+  return runtime.scopes.make({ workspaceId: 'home', agentId: made.id });
 }
 
 test('a server the owner adds offers its tools under short names, until removed', async () => {
   const added = { name: 'My server', command: process.execPath, args: [server] };
-  const id = await netrobot.connections.add(person(), added);
+  const id = await runtime.connections.add(person(), added);
   expect(id).toBe('my-server');
-  const listed = (await netrobot.connections.list(person())).find((item) => item.id === id)!;
+  const listed = (await runtime.connections.list(person())).find((item) => item.id === id)!;
   expect(listed).toMatchObject({ added: true, name: 'My server' });
   expect(listed.tools.map(({ name }) => name)).toContain('echo');
 
-  const gateways = await netrobot.plugins.use('gateways');
+  const gateways = await runtime.plugins.use('gateways');
   const gateway = await gateways.save(person(), { name: 'Mine', tools: [{ pluginId: id }] });
   const linked = await agent('Linked', [gateway.id]);
   expect((await gateways.toolsFor(linked)).map(({ name }) => name)).toContain('echo');
@@ -69,15 +69,15 @@ test('a server the owner adds offers its tools under short names, until removed'
     gateways.call(other, { id: 'call-1', tool: 'echo', input: { text: 'hi' } }),
   ).rejects.toMatchObject({ code: 'not_allowed' });
 
-  await netrobot.connections.remove(person(), id);
+  await runtime.connections.remove(person(), id);
   expect(await gateways.toolsFor(linked)).toEqual([]);
 });
 
 test('each gateway reaches only the account it was given', async () => {
-  const gateways = await netrobot.plugins.use('gateways');
+  const gateways = await runtime.plugins.use('gateways');
   const scopes = [];
   for (const name of ['home@example.com', 'work@example.com']) {
-    const signInId = await netrobot.connections.signIn(person(), 'example-tools', {
+    const signInId = await runtime.connections.signIn(person(), 'example-tools', {
       ACCOUNT: name,
     });
     const gateway = await gateways.save(person(), {
@@ -93,14 +93,14 @@ test('each gateway reaches only the account it was given', async () => {
       () => undefined,
       (error: { approvalId: string }) => error.approvalId,
     );
-    await netrobot.gate.answer(person(), asked!, 'allow');
+    await runtime.gate.answer(person(), asked!, 'allow');
     await expect(gateways.call(scope, call)).resolves.toContain(name);
   }
 });
 
 test('only a person can change what is connected', async () => {
-  const own = netrobot.scopes.make({ workspaceId: 'home', agentId: 'a' });
+  const own = runtime.scopes.make({ workspaceId: 'home', agentId: 'a' });
   await expect(
-    netrobot.connections.add(own, { name: 'x', url: 'https://example.com/mcp' }),
+    runtime.connections.add(own, { name: 'x', url: 'https://example.com/mcp' }),
   ).rejects.toMatchObject({ code: 'not_allowed' });
 });

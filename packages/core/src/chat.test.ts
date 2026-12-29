@@ -5,15 +5,15 @@ import { fileURLToPath } from 'node:url';
 import type { JobEvent } from '@netrobot/contracts';
 import {
   type DataFolder,
-  dataFolder,
-  NetroBot,
+  type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core';
+} from '@netrobot/core/runtime';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
-let netrobot: NetroBot;
+let runtime: NetroRuntime;
 
 interface Said {
   thinking?: string;
@@ -69,37 +69,45 @@ async function start(framework: string) {
   says = [];
   hold = undefined;
   vi.stubGlobal('fetch', model);
-  folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
   const root = fileURLToPath(new URL('../../../plugins/', import.meta.url));
   const found = await readPackages(root, { bundled: true, version: '0.5.0' });
-  netrobot = await NetroBot.start({
+  runtime = await startRuntime({
     folder,
     packages: found
       .filter((item): item is PluginPackage => 'manifest' in item)
       .filter(({ manifest }) => manifest.type !== 'framework' || manifest.id === framework),
   });
-  await netrobot.firstAgent(person());
-  await netrobot.finishSetup(person(), 'ollama');
-  await netrobot.learner.setLearning(person(), false);
-  await netrobot.saveSettings(person(), 'ollama', { think: true });
+  await (
+    await runtime.plugins.use('agents')
+  ).create(person(), {
+    name: 'Netro',
+    role: 'Assistant',
+    instructions: 'Help.',
+    model: { pluginId: 'ollama', model: 'small' },
+    gatewayIds: [],
+    skillIds: [],
+  });
+  await runtime.learner.setLearning(person(), false);
+  await runtime.saveSettings(person(), 'ollama', { think: true });
 }
 afterEach(async () => {
-  await netrobot.stop();
+  await stopRuntime(runtime);
   vi.unstubAllGlobals();
   await rm(folder.root, { recursive: true, maxRetries: 5 });
 });
 
-const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+const person = () => runtime.scopes.make({ workspaceId: 'home', userId: 'owner' });
 /** Hosted runners can be slow. */
 const soon = <T>(check: () => T) => vi.waitFor(check, 10_000);
 const ended = (jobId: string, status = 'done') =>
-  soon(async () => expect(await netrobot.jobs.status(person(), jobId)).toBe(status));
+  soon(async () => expect(await runtime.jobs.status(person(), jobId)).toBe(status));
 const messages = async (chatId: string) =>
-  (await netrobot.chats.messages(person(), chatId)).items.map(({ text }) => text);
+  (await runtime.chats.messages(person(), chatId)).items.map(({ text }) => text);
 
 async function say(text: string, more: { chatId?: string; from?: 'channel' } = {}) {
-  const [netro] = await (await netrobot.plugins.use('agents')).list(person());
-  return netrobot.jobs.send(person(), {
+  const [netro] = await (await runtime.plugins.use('agents')).list(person());
+  return runtime.jobs.send(person(), {
     agentId: netro!.id,
     text,
     ...(more.chatId && { chatId: more.chatId }),
@@ -108,7 +116,7 @@ async function say(text: string, more: { chatId?: string; from?: 'channel' } = {
 }
 const trail = async ({ id, chatId }: { id: string; chatId: string }) =>
   soon(async () => {
-    const found = (await netrobot.trails.inChat('home', chatId))[id]!;
+    const found = (await runtime.trails.inChat('home', chatId))[id]!;
     expect(found.steps.every((step) => step.type !== 'tool' || step.state !== 'doing')).toBe(true);
     return found;
   });
@@ -125,7 +133,7 @@ describe.each(['langgraph', 'strands'])('with %s', (framework) => {
     ];
     const job = await say('Write a plan');
     const events: JobEvent[] = [];
-    for await (const event of await netrobot.jobs.watch(person(), job.id)) events.push(event);
+    for await (const event of await runtime.jobs.watch(person(), job.id)) events.push(event);
     await ended(job.id);
 
     expect(events[0]).toMatchObject({ type: 'trail' });
@@ -160,12 +168,12 @@ describe.each(['langgraph', 'strands'])('with %s', (framework) => {
         .join('\n'),
     ).toContain('# One');
     expect(asked.at(-1)!.messages.at(-1)!.content).toContain('Only text files');
-    const files = await netrobot.chatFiles.inChat(person(), chatId);
+    const files = await runtime.chatFiles.inChat(person(), chatId);
     expect(files).toMatchObject([
       { name: 'plan.md', version: 1, type: 'text/markdown' },
       { name: 'plan.md', version: 2 },
     ]);
-    const parts = await Array.fromAsync(netrobot.files.read(person(), files[1]!.id));
+    const parts = await Array.fromAsync(runtime.files.read(person(), files[1]!.id));
     expect(Buffer.concat(parts).toString()).toBe('# Two');
 
     // Another chat has files of its own.
@@ -174,15 +182,15 @@ describe.each(['langgraph', 'strands'])('with %s', (framework) => {
     expect(names).toContain('write_file');
     expect(names).not.toContain('read_file');
 
-    await netrobot.chats.delete(person(), chatId);
+    await runtime.chats.delete(person(), chatId);
     expect(await readdir(folder.files)).toEqual([]);
-    expect(await netrobot.trails.inChat('home', chatId)).toEqual({});
+    expect(await runtime.trails.inChat('home', chatId)).toEqual({});
   });
 
   test('one who writes from a channel is not offered files they could not see', async () => {
     await start(framework);
     await ended((await say('Hi', { from: 'channel' })).id);
-    expect(asked[0]!.tools!.map((tool) => tool.function.name)).not.toContain('write_file');
+    expect((asked[0]!.tools ?? []).map((tool) => tool.function.name)).not.toContain('write_file');
   });
 
   test('a new answer takes the place of the last one, once it is complete', async () => {
@@ -193,10 +201,10 @@ describe.each(['langgraph', 'strands'])('with %s', (framework) => {
     let go = () => {};
     hold = new Promise((resolve) => (go = resolve));
     says = [{ content: 'Second.' }];
-    const second = await netrobot.jobs.again(person(), first.id);
+    const second = await runtime.jobs.again(person(), first.id);
     expect(await messages(first.chatId)).toEqual(['Hi', 'First.']);
     // Both at once would leave two answers.
-    await expect(netrobot.jobs.again(person(), first.id)).rejects.toThrow('Only the last');
+    await expect(runtime.jobs.again(person(), first.id)).rejects.toThrow('Only the last');
     go();
     await soon(async () => expect(await messages(first.chatId)).toEqual(['Hi', 'Second.']));
     // It is asked the same, and does not see the answer it replaces.
@@ -206,7 +214,7 @@ describe.each(['langgraph', 'strands'])('with %s', (framework) => {
         .messages.slice(1)
         .map(({ content }) => content),
     ).toEqual(['Hi']);
-    await expect(netrobot.jobs.again(person(), first.id)).rejects.toThrow('Only the last');
+    await expect(runtime.jobs.again(person(), first.id)).rejects.toThrow('Only the last');
     await ended(second.id);
   });
 });
@@ -218,7 +226,7 @@ test('someone who looks halfway sees what was done before', async () => {
   says = [file('plan.md', '# Plan'), { content: 'Ready.', after }];
   const job = await say('Write a plan');
   await soon(() => expect(asked).toHaveLength(2));
-  const events = await netrobot.jobs.watch(person(), job.id);
+  const events = await runtime.jobs.watch(person(), job.id);
   const [first] = await Array.fromAsync(
     (async function* () {
       for await (const event of events) {

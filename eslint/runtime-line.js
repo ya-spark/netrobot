@@ -46,6 +46,7 @@ const within = (path, folder) => path === folder || path.startsWith(`${folder}/`
 function isRuntime(path) {
   return (
     !/\.test\.tsx?$/.test(path) &&
+    !within(path, 'packages/core/src/testing') &&
     runtimeFolders.some((folder) => within(path, folder)) &&
     !netrobotFiles.some((file) => within(path, file))
   );
