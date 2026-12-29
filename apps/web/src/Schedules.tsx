@@ -1,5 +1,5 @@
 import type { Agent } from '@netro-runtime/contracts';
-import type { Schedule, WorkflowView } from '@netrobot/api';
+import type { EventSettings, Schedule, WorkflowView } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
@@ -42,6 +42,16 @@ function fromCron(cron: string) {
 
 const here = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+const isEvent = (type: string): type is 'mail' | 'web' => type === 'mail' || type === 'web';
+
+/** What another program needs to start this. The key cannot be shown again. */
+const Access = ({ id, secret }: { id: string; secret: string }) => (
+  <div className="notice" role="status">
+    <p>{words.keyOnce}</p>
+    <pre>{`POST ${location.origin}/api/hooks/${id}\nAuthorization: Bearer ${secret}`}</pre>
+  </div>
+);
+
 function ScheduleForm(props: {
   saved?: Schedule;
   agents: Agent[];
@@ -63,7 +73,15 @@ function ScheduleForm(props: {
   );
   const workflowId = who.startsWith('workflow:') ? who.slice('workflow:'.length) : undefined;
   const [task, setTask] = useState(start?.text ?? '');
-  const [repeat, setRepeat] = useState<Repeat>(before.repeat);
+  const event = rule && isEvent(rule.on.type) ? rule.on : undefined;
+  const settings =
+    event && 'settings' in event ? (event.settings as unknown as EventSettings) : undefined;
+  const [repeat, setRepeat] = useState<Repeat>((event?.type as Repeat) ?? before.repeat);
+  const [readerId, setReaderId] = useState(settings?.agentId ?? agents[0]?.id ?? '');
+  const [query, setQuery] = useState(settings?.query ?? 'in:inbox');
+  const [only, setOnly] = useState(settings?.if ?? '');
+  /** The address and key for another program, shown once. */
+  const [access, setAccess] = useState<{ id: string; secret: string }>();
   const [date, setDate] = useState(before.date);
   const [time, setTime] = useState(before.time);
   const [day, setDay] = useState(before.day);
@@ -80,16 +98,28 @@ function ScheduleForm(props: {
       setProblem((error as Error).message);
     }
   };
-  const put = (paused: boolean) =>
-    call('/api/schedules', 'PUT', {
+  const put = async (paused: boolean, newKey = false) => {
+    const saved = await call<{ id: string; key?: string }>('/api/schedules', 'PUT', {
+      ...(newKey && { newKey }),
       ...(rule && { id: rule.id }),
       name,
       paused,
-      on: { type: 'time', cron: toCron(repeat, date, time, day, own), timeZone: zone },
+      on: isEvent(repeat)
+        ? {
+            type: repeat,
+            settings: {
+              agentId: workflowId ? readerId : who,
+              if: only,
+              ...(repeat === 'mail' && { query }),
+            },
+          }
+        : { type: 'time', cron: toCron(repeat, date, time, day, own), timeZone: zone },
       start: workflowId
         ? { type: 'workflow', workflowId }
         : { type: 'agent', agentId: who, text: task },
     });
+    if (saved.key) setAccess({ id: saved.id, secret: saved.key });
+  };
   function save(event: FormEvent) {
     event.preventDefault();
     void work(async () => {
@@ -104,7 +134,14 @@ function ScheduleForm(props: {
   return (
     <Fold
       title={rule?.name ?? words.newSchedule}
-      about={saved && (rule!.paused ? words.heldBack : words.nextRun(saved.next))}
+      about={
+        saved &&
+        (rule!.paused
+          ? words.heldBack
+          : event
+            ? words.repeats[event.type as Repeat]
+            : words.nextRun(saved.next))
+      }
     >
       <form onSubmit={save}>
         {start && saved?.chatId && (
@@ -166,13 +203,59 @@ function ScheduleForm(props: {
               <input required value={own} onChange={(e) => setOwn(e.target.value)} />
             </label>
           ) : (
-            <label>
-              {repeat === 'hourly' ? words.minutePast : words.time}
-              <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-            </label>
+            !isEvent(repeat) && (
+              <label>
+                {repeat === 'hourly' ? words.minutePast : words.time}
+                <input
+                  type="time"
+                  required
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </label>
+            )
           )}
         </div>
-        <p className="quiet">{words.zone(zone)}</p>
+        {!isEvent(repeat) && <p className="quiet">{words.zone(zone)}</p>}
+        {isEvent(repeat) && (
+          <>
+            <p className="quiet">{words.eventNotes[repeat]}</p>
+            <div className="fields">
+              {workflowId && (
+                <label>
+                  {words.whoReads}
+                  <select value={readerId} onChange={(e) => setReaderId(e.target.value)}>
+                    {agents.map((agent) => (
+                      <option key={agent.id} value={agent.id}>
+                        {agent.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {repeat === 'mail' && (
+                <label>
+                  {words.whichMail}
+                  <input
+                    required
+                    maxLength={500}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+              )}
+              <label>
+                {words.onlyIf}
+                <input
+                  maxLength={1000}
+                  placeholder={words.onlyIfSuch}
+                  value={only}
+                  onChange={(e) => setOnly(e.target.value)}
+                />
+              </label>
+            </div>
+          </>
+        )}
         {!workflowId && (
           <label>
             {words.task}
@@ -201,6 +284,12 @@ function ScheduleForm(props: {
             </button>
           </>
         )}
+        {event?.type === 'web' && (
+          <button type="button" onClick={() => void work(() => put(rule!.paused, true))}>
+            {words.newKeyFor}
+          </button>
+        )}
+        {access && <Access {...access} />}
         {saved && saved.runs.length > 0 && (
           <>
             <h3>{words.lastRuns}</h3>

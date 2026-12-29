@@ -87,9 +87,10 @@ export function failure({ steps }: WorkflowRun): string | undefined {
   return at === -1 ? undefined : `Step ${at + 1} did not work: ${steps[at]!.note ?? ''}`.trim();
 }
 
-const toRun = ({ workspaceId: _, input, steps, ...row }: Row): WorkflowRun => ({
+const toRun = ({ workspaceId: _, input, pluginId, steps, ...row }: Row): WorkflowRun => ({
   ...row,
   ...(input !== null && { input }),
+  ...(pluginId !== null && { pluginId }),
   steps: JSON.parse(steps) as WorkflowStepRun[],
 });
 
@@ -210,7 +211,7 @@ export class Workflows {
   async run(
     scope: Scope,
     workflowId: Id,
-    { from, input }: { from: WorkflowRun['from']; input?: string },
+    { from, input, pluginId }: Pick<WorkflowRun, 'from' | 'input' | 'pluginId'>,
   ): Promise<Id> {
     const workspaceId = this.person(scope);
     if (this.options.pause.isOn(workspaceId)) {
@@ -230,6 +231,7 @@ export class Workflows {
         at: new Date().toISOString(),
         from,
         input: input ?? null,
+        pluginId: pluginId ?? null,
         state: 'running',
         steps: JSON.stringify(steps),
       })
@@ -396,7 +398,7 @@ export class Workflows {
       .where('workspaceId', '=', workspaceId)
       .execute();
     for (const run of rows.map(toRun)) {
-      const has = run.steps.some(
+      const has = [run as Partial<WorkflowStepRun>, ...run.steps].some(
         (step) => step.pluginId === pluginId || (step.chatId && from.has(step.chatId)),
       );
       if (!has) continue;
@@ -503,7 +505,7 @@ export class Workflows {
     const place = { jobId: job.id, chatId: job.chatId };
     // So that what came from an account can be deleted with it, wherever it went.
     const inJob = scopes.make({ workspaceId, agentId: step.agentId, jobId: job.id });
-    for (const { pluginId, chatId } of run.steps.slice(0, at)) {
+    for (const { pluginId, chatId } of [run, ...run.steps.slice(0, at)] as WorkflowStepRun[]) {
       if (pluginId) await origins.mark(inJob, pluginId);
       if (chatId) await origins.carry(inJob, chatId);
     }

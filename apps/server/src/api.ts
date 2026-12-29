@@ -97,7 +97,7 @@ export function api(
       if (!isLocal(request) && !isShared(request)) {
         return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
       }
-      if (/^\/api\/(auth|oauth\/callback\?)/.test(request.url)) return;
+      if (/^\/api\/(auth|oauth\/callback\?|hooks\/)/.test(request.url)) return;
       const session = await core().session(cookie(request));
       if (!session || session.mustChange) {
         return reply.code(401).send({ message: 'Sign in first.' });
@@ -784,7 +784,7 @@ export function api(
       properties: { type: { const: type } },
     });
     type NewRule = Omit<Rule, 'id'> & { id?: string };
-    routes.put<{ Body: NewRule }>(
+    routes.put<{ Body: NewRule & { newKey?: boolean } }>(
       '/api/schedules',
       body(['name', 'on', 'start', 'paused'], {
         id: text,
@@ -792,10 +792,29 @@ export function api(
         paused: { type: 'boolean' },
         on: {
           type: 'object',
-          required: ['type', 'cron', 'timeZone'],
           additionalProperties: false,
-          properties: { type: { const: 'time' }, cron: text, timeZone: text },
+          properties: {
+            type: text,
+            cron: text,
+            timeZone: text,
+            settings: {
+              type: 'object',
+              required: ['agentId'],
+              additionalProperties: false,
+              properties: {
+                agentId: text,
+                if: { type: 'string', maxLength: 1000 },
+                query: { type: 'string', maxLength: 500 },
+              },
+            },
+          },
+          oneOf: [
+            kind('time', 'cron', 'timeZone'),
+            kind('mail', 'settings'),
+            kind('web', 'settings'),
+          ],
         },
+        newKey: { type: 'boolean' },
         start: {
           type: 'object',
           additionalProperties: false,
@@ -803,15 +822,48 @@ export function api(
           oneOf: [kind('agent', 'agentId', 'text'), kind('workflow', 'workflowId')],
         },
       }),
-      async (request) => ({ id: await core().scheduler.save(me(), request.body) }),
+      async (request) => {
+        const { newKey, ...rule } = request.body;
+        return core().happenings.save(me(), rule, newKey);
+      },
     );
     routes.post<Params>('/api/schedules/:id/run', async (request) => {
       await core().scheduler.run(me(), request.params.id);
       return {};
     });
     routes.delete<Params>('/api/schedules/:id', async (request) => {
-      await core().scheduler.delete(me(), request.params.id);
+      await core().happenings.delete(me(), request.params.id);
       return {};
+    });
+    /** For other programs. The key of the address stands in for signing in. */
+    await routes.register(async (hooks) => {
+      hooks.removeAllContentTypeParsers();
+      hooks.addContentTypeParser('*', { parseAs: 'string' }, (_request, content, done) => {
+        done(null, content);
+      });
+      const often = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
+      hooks.post<Params & { Body: string | undefined }>(
+        '/api/hooks/:id',
+        often,
+        async (request, reply) => {
+          const { headers, params } = request;
+          const one = (name: string) => [headers[name]].flat()[0];
+          const key = /^Bearer (.+)$/i.exec(headers.authorization ?? '')?.[1];
+          // The names that programs give the id of an event, so that one sent twice counts once.
+          const id =
+            one('idempotency-key') ??
+            one('webhook-id') ??
+            one('x-github-delivery') ??
+            one('x-event-id');
+          await core().happenings.receive(
+            params.id,
+            key ?? one('x-netrobot-key') ?? '',
+            request.body ?? '',
+            id,
+          );
+          return reply.code(202).send({});
+        },
+      );
     });
 
     routes.get('/api/workflows', () => core().workflows.list(me()));

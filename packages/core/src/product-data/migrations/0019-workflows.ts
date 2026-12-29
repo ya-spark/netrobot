@@ -19,6 +19,7 @@ export async function up(db: Kysely<never>) {
     .addColumn('at', 'text', (column) => column.notNull())
     .addColumn('from', 'text', (column) => column.notNull())
     .addColumn('input', 'text')
+    .addColumn('pluginId', 'text')
     .addColumn('state', 'text', (column) => column.notNull())
     .addColumn('steps', 'text', (column) => column.notNull())
     .execute();

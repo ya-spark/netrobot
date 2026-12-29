@@ -66,8 +66,20 @@ export interface NetroBotTables extends Tables {
     at: Time;
     from: WorkflowRun['from'];
     input: string | null;
+    /** The plugin that the input came from. */
+    pluginId: string | null;
     state: WorkflowRun['state'];
     steps: string;
+  };
+
+  /** Each event that came for a rule. What it said is kept only until it was handled. */
+  happenings: {
+    workspaceId: Id;
+    ruleId: Id;
+    key: string;
+    at: Time;
+    content: string | null;
+    tries: number;
   };
 
   libraries: { workspaceId: Id; id: Id; name: string; at: Time };

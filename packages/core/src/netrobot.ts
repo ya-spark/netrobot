@@ -25,6 +25,7 @@ import { Changes } from './services/changes.js';
 import { Channels } from './services/channels.js';
 import { Documents, libraryWords } from './services/documents.js';
 import { GatewayService } from './services/gateways.js';
+import { Happenings } from './services/happenings.js';
 import { Intro } from './services/intro.js';
 import { MainAgent } from './services/main-agent.js';
 import { Packs } from './services/packs.js';
@@ -81,6 +82,8 @@ export class NetroBot {
   readonly packs: Packs;
   readonly scheduler: Scheduler;
   readonly workflows: Workflows;
+  /** Work that starts when something happens. */
+  readonly happenings: Happenings;
   readonly channels: Channels;
   readonly changes: Changes;
   readonly updates: Updates;
@@ -158,6 +161,18 @@ export class NetroBot {
       owner: () => this.ownerScope(),
       said: (scope, chatId, jobId) => this.said(scope, chatId, jobId),
       ended: (run) => this.workflowEnded(run),
+    });
+    this.happenings = new Happenings({
+      db,
+      scopes,
+      pause,
+      log,
+      costs: this.costs,
+      origins: this.origins,
+      plugins: () => this.plugins,
+      scheduler: () => this.scheduler,
+      workflows: () => this.workflows,
+      owner: () => this.ownerScope(),
     });
     this.channels = new Channels({
       db,
@@ -343,6 +358,7 @@ export class NetroBot {
     clearInterval(this.listening);
     this.channels.stop();
     await this.scheduler.stop();
+    await this.happenings.stop();
     await this.workflows.stop();
     await this.documents.stop();
     await this.runtime.stop();
@@ -352,6 +368,7 @@ export class NetroBot {
 
   private look(): void {
     void this.scheduler.tick();
+    void this.happenings.tick();
     this.workflows.tick().catch((error: unknown) => {
       this.log('error', 'core', 'Could not look at the workflows', { reason: String(error) });
     });

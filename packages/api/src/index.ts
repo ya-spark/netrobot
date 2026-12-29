@@ -114,6 +114,18 @@ export type GatewayView = Gateway & {
   isDefault: boolean;
 };
 
+/** What a rule for an event waits for: "mail" for a new email, "web" for another program. */
+export interface EventSettings {
+  /** Whose Gmail is looked at, and whose AI model reads what came. */
+  agentId: Id;
+  /** It starts only if this fits, such as "a recruiter replied". */
+  if?: string;
+  /** Which emails, as a Gmail search. */
+  query?: string;
+  /** What the key of its address is checked against. */
+  keyHash?: string;
+}
+
 /** One time a schedule ran, or did not. */
 export interface Run {
   id: Id;
@@ -170,6 +182,8 @@ export interface WorkflowRun {
   from: 'person' | 'schedule' | 'agent' | 'event';
   /** What it was started with. */
   input?: string;
+  /** The plugin that this came from. */
+  pluginId?: string;
   state: 'running' | 'done' | 'failed' | 'stopped';
   steps: WorkflowStepRun[];
 }
