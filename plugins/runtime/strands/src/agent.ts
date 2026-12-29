@@ -44,8 +44,8 @@ interface Work {
   text: string;
 }
 
-/** The models of NetroBot's plugins, as Strands sees a model. */
-class NetroBotModel extends Model<BaseModelConfig> {
+/** The models of the product's plugins, as Strands sees a model. */
+class PluginModel extends Model<BaseModelConfig> {
   constructor(private readonly work: Work) {
     super();
   }
@@ -53,7 +53,7 @@ class NetroBotModel extends Model<BaseModelConfig> {
   override updateConfig(): void {}
 
   override getConfig(): BaseModelConfig {
-    return { modelId: 'netrobot' };
+    return { modelId: 'plugin' };
   }
 
   /** What Strands passes in is not used: the saved state is what the model is told. */
@@ -228,13 +228,13 @@ export async function advance(run: Run, thread: string, answers?: Answers): Prom
   await work.keep();
 
   const agent = new Agent({
-    model: new NetroBotModel(work),
+    model: new PluginModel(work),
     // Only what the gateway gives: none of the framework's own tools, plugins or printing.
     tools: [],
     printer: false,
     sandbox: false,
     retryStrategy: null,
-    // The chat is fitted to the model by NetroBot, so Strands leaves it as it is.
+    // The chat is fitted to the model by the product, so Strands leaves it as it is.
     contextManager: false,
   });
   const tools = agent.toolRegistry;

@@ -136,7 +136,7 @@ export function preview(files: Map<string, Uint8Array>): SkillPreview {
 
   const warnings: string[] = [];
   if (others.some(({ path }) => scripts.test(path))) {
-    warnings.push('It has scripts. NetroBot never runs them, so parts of it may not work.');
+    warnings.push('It has scripts. They are never run, so parts of it may not work.');
   }
   const everything = [text, ...others.map((file) => file.text ?? '')].join('\n');
   if (everything.match(hidden)) {
@@ -145,7 +145,7 @@ export function preview(files: Map<string, Uint8Array>): SkillPreview {
   const metadata = top.metadata as Record<string, unknown> | undefined;
   const wanted = [...needs(top), ...needs(metadata?.openclaw)];
   if (wanted.length > 0) {
-    warnings.push(`It says it needs ${wanted.join(', ')}, which NetroBot may not provide.`);
+    warnings.push(`It says it needs ${wanted.join(', ')}, which may not be here.`);
   }
   const author = top.author ?? metadata?.author;
   return {

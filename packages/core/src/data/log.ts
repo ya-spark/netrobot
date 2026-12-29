@@ -7,6 +7,8 @@ export type Log = (level: Level, source: string, message: string, data?: Json) =
 
 export interface LogOptions {
   folder: string;
+  /** What the files are called. */
+  name: string;
   /** Takes out passwords and keys. */
   clean: (text: string) => string;
   /** Bytes in one file. */
@@ -19,9 +21,9 @@ export interface LogOptions {
  * The technical log, for finding faults: one line of JSON for each entry. The oldest are thrown
  * away. What agents did is kept in the activity history instead.
  */
-export function openLog({ folder, clean, size = 5_000_000, keep = 4 }: LogOptions): Log {
+export function openLog({ folder, name, clean, size = 5_000_000, keep = 4 }: LogOptions): Log {
   const file = (number: number) =>
-    join(folder, number === 0 ? 'netrobot.log' : `netrobot.${number}.log`);
+    join(folder, number === 0 ? `${name}.log` : `${name}.${number}.log`);
   let written = statSync(file(0), { throwIfNoEntry: false })?.size ?? 0;
 
   return (level, source, message, data) => {
@@ -38,7 +40,7 @@ export function openLog({ folder, clean, size = 5_000_000, keep = 4 }: LogOption
       appendFileSync(file(0), line, { mode: 0o600 });
       written += line.length;
     } catch (error) {
-      // A full disk must not stop NetroBot.
+      // A full disk must not stop the product.
       console.error('The technical log cannot be written.', (error as Error).message);
     }
   };

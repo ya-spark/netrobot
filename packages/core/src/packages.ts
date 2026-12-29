@@ -15,7 +15,7 @@ import { settingsProblem } from './services/settings.js';
 export interface PluginPackage {
   manifest: Manifest;
   folder: string;
-  /** Comes with NetroBot, so it runs in the main process. */
+  /** Comes with the product, so it runs in the main process. */
   bundled: boolean;
 }
 

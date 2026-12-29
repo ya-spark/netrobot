@@ -5,7 +5,8 @@ import type { Activity } from '@netrobot/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ActivityLog } from './activity.js';
 import { type Database, openDatabase } from './database.js';
-import { type DataFolder, dataFolder, prepareFolder } from './folder.js';
+import { type DataFolder, prepareFolder } from './folder.js';
+import { dataFolder } from '../home.js';
 import { openLog } from './log.js';
 import { Secrets } from './secrets.js';
 
@@ -82,7 +83,7 @@ test('a planted key is nowhere in the logs, the history or the database', async 
     encodeURIComponent(planted),
     Buffer.from(planted).toString('base64'),
   ];
-  const log = openLog({ folder: folder.logs, clean });
+  const log = openLog({ folder: folder.logs, name: folder.name, clean });
   const activity = new ActivityLog(db, clean);
   for (const form of forms) {
     log('error', 'gmail', `Could not sign in with ${form}`, { form: [form] });
@@ -108,7 +109,13 @@ test('a planted key is nowhere in the logs, the history or the database', async 
 });
 
 test('the technical log throws away its oldest entries', async () => {
-  const log = openLog({ folder: folder.logs, clean: (text) => text, size: 400, keep: 2 });
+  const log = openLog({
+    folder: folder.logs,
+    name: folder.name,
+    clean: (text) => text,
+    size: 400,
+    keep: 2,
+  });
   for (let i = 0; i < 40; i++) log('info', 'core', `entry ${i}`);
   expect((await readdir(folder.logs)).sort()).toEqual([
     'netrobot.1.log',

@@ -227,7 +227,7 @@ export function fakeCore(options: FakeCoreOptions = {}): FakeCore {
 }
 
 const notManager = () =>
-  Promise.reject(new PluginFailure('not_allowed', 'This plugin may not change NetroBot.'));
+  Promise.reject(new PluginFailure('not_allowed', 'This plugin may not change anything here.'));
 
 function describeScope({ workspaceId, userId, agentId, jobId }: Omit<Scope, 'token'>): string {
   return JSON.stringify([workspaceId, userId ?? null, agentId ?? null, jobId ?? null]);

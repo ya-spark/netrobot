@@ -68,7 +68,7 @@ export async function migrate(
   if ((await applied(db)).some((name) => !Object.hasOwn(known, name))) {
     throw new PluginFailure(
       'unavailable',
-      'This data was last used by a newer version of NetroBot. Install that version to open it.',
+      'This data was last used by a newer version. Install that version to open it.',
     );
   }
   const { error } = await migrator.migrateTo(to ?? NO_MIGRATIONS);

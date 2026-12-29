@@ -52,7 +52,7 @@ test('reads a skill from a file and a ZIP, and shows what a person should know',
   });
   const two = await netrobot.skills.fromFile(person(), 'pack.zip', zip);
   expect(two.files.map(({ path }) => path)).toEqual(['run.sh']);
-  expect(two.warnings.join(' ')).toContain('never runs them');
+  expect(two.warnings.join(' ')).toContain('never run');
 });
 
 test('refuses a ZIP that reaches outside its folder, and a link into your network', async () => {

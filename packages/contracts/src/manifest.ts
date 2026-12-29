@@ -112,7 +112,7 @@ const toolFacts = z.strictObject({
 
 /** How a person signs in to the service behind a tool server. */
 export type SignInSpec = z.infer<typeof signIn>;
-/** What a package that comes with NetroBot says one of its tools does. */
+/** What a package that comes with the product says one of its tools does. */
 export type ToolFacts = z.infer<typeof toolFacts>;
 
 /** All refused unless listed here and accepted by the owner. */
@@ -127,7 +127,7 @@ export interface Permissions {
   files?: { path: string; write: boolean }[] | undefined;
   /** Programs it may run. */
   commands?: string[] | undefined;
-  /** May ask the core to change NetroBot itself, through `Core.manage`. */
+  /** May ask the core to change the product itself, through `Core.manage`. */
   manage?: boolean | undefined;
 }
 
@@ -151,7 +151,7 @@ export interface Manifest {
   settings?: { [key: string]: Json } | undefined;
   /** For a tool server that needs an account. */
   signIn?: SignInSpec | undefined;
-  /** What its tools do. Believed only for a package that comes with NetroBot. */
+  /** What its tools do. Believed only for a package that comes with the product. */
   tools?: Record<string, ToolFacts> | undefined;
   /** Goes up by one each time the plugin stores its data differently. */
   dataVersion: number;
@@ -197,7 +197,7 @@ const manifest = z
   })
   .superRefine(({ type, entry, permissions }, ctx) => {
     const isServer = typeof entry !== 'string';
-    // Tools that change NetroBot need the core, which a server cannot reach, so they are code.
+    // Tools that change the product need the core, which a server cannot reach, so they are code.
     const own = type === 'tools' && !isServer && permissions.manage === true;
     if ((type === 'tools') !== isServer && !own) {
       ctx.addIssue({

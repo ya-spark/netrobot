@@ -230,7 +230,7 @@ export class Memories {
     );
   }
 
-  /** Gives a name to memories that have none, such as those taken in from another NetroBot. */
+  /** Gives a name to memories that have none, such as those taken in from another the product. */
   async adopt(scope: Scope, name: string): Promise<void> {
     this.person(scope);
     const memory = await this.options.plugins().use('memory');

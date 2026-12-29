@@ -46,7 +46,7 @@ export type IsolatedPlugin<T extends PluginType> = Plugin<T> & {
   load(core: Core): Promise<void>;
 };
 
-/** Runs a plugin in a process of its own, so a crash or a hang cannot reach NetroBot. */
+/** Runs a plugin in a process of its own, so a crash or a hang cannot reach the product. */
 export function isolated<T extends PluginType>(
   type: T,
   entry: URL,
@@ -76,7 +76,7 @@ export function isolated<T extends PluginType>(
         env: plainEnvironment(),
         execArgv: [],
         serialization: 'advanced',
-        // What it prints is kept out of NetroBot's own output, and goes to the technical log.
+        // What it prints is kept out of the product's own output, and goes to the technical log.
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       });
       child = running;

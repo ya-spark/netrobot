@@ -240,7 +240,7 @@ export class Jobs {
     }
   }
 
-  /** Carries on with what NetroBot was doing when it stopped. */
+  /** Carries on with what the product was doing when it stopped. */
   async carryOn(): Promise<void> {
     for (const row of await this.rows()) {
       if (this.options.pause.isOn(row.workspaceId)) continue;
@@ -340,7 +340,7 @@ export class Jobs {
 
   private refuseIfPaused(workspaceId: Id) {
     if (this.options.pause.isOn(workspaceId)) {
-      throw new PluginFailure('unavailable', 'NetroBot is paused.', { retry: true });
+      throw new PluginFailure('unavailable', 'Everything is paused.', { retry: true });
     }
   }
 

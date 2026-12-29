@@ -1,75 +1,32 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import {
-  type Action,
-  type Agents,
-  type Automation,
   type Agent,
-  type Channel,
-  type Core,
-  type Gateways,
   type Id,
-  type Interfaces,
   type Json,
-  type Manifest,
-  type Memory,
-  type Models,
-  type Plugin,
   PluginFailure,
   type PluginForm,
-  type PluginType,
-  type Safety,
   type Scope,
-  type Tools,
 } from '@netrobot/contracts';
-import { ActivityLog } from './data/activity.js';
-import { type Database, openDatabase } from './data/database.js';
-import { type DataFolder, prepareFolder } from './data/folder.js';
-import { type Log, openLog } from './data/log.js';
 import { getOption, setOption } from './data/options.js';
-import { Secrets } from './data/secrets.js';
+import type { DataFolder } from './data/folder.js';
 import type { PluginPackage } from './packages.js';
-import { Recovery } from './recovery.js';
-import { Replacer } from './replacer.js';
-import { Plugins, type PluginStatus, type Services } from './plugins.js';
-import { ChatFiles } from './services/chat-files.js';
-import { CoreChats, PluginChats } from './services/chats.js';
-import { Connections } from './services/connections.js';
-import { Intro } from './services/intro.js';
-import { ProfileService } from './services/profile.js';
-import { Tips } from './services/tips.js';
-import { Costs } from './services/costs.js';
-import { moveData } from './services/data-steps.js';
-import { Documents, libraryWords } from './services/documents.js';
-import { EventHub } from './services/events.js';
-import { PluginFiles } from './services/files.js';
-import { Gate } from './services/gate.js';
-import { BackupService } from './services/backups.js';
-import { type Installed, Updates } from './services/updates.js';
+import type { PluginStatus } from './plugins.js';
+import { NetroRuntime, type Product } from './runtime.js';
 import { Changes } from './services/changes.js';
-import { MainAgent } from './services/main-agent.js';
 import { Channels } from './services/channels.js';
-import { Packs } from './services/packs.js';
-import { Rules } from './services/rules.js';
-import { Scheduler } from './services/scheduler.js';
-import { Skills } from './services/skills.js';
-import { Jobs } from './services/jobs.js';
+import { Documents, libraryWords } from './services/documents.js';
 import { GatewayService } from './services/gateways.js';
-import { Library } from './services/library.js';
-import { Memories } from './services/memories.js';
-import { Learner } from './services/learner.js';
-import { Pause } from './services/pause.js';
-import { Scopes } from './services/scopes.js';
-import { Starters } from './services/starters.js';
-import { Settings } from './services/settings.js';
+import { Intro } from './services/intro.js';
+import { MainAgent } from './services/main-agent.js';
+import { Packs } from './services/packs.js';
+import { ProfileService } from './services/profile.js';
+import { Scheduler } from './services/scheduler.js';
 import { type Session, Sessions } from './services/sessions.js';
-import { PluginStore } from './services/store.js';
-import { Trails } from './services/trails.js';
+import { Starters } from './services/starters.js';
+import { Tips } from './services/tips.js';
+import { type Installed, Updates } from './services/updates.js';
 import type { Limits } from './supervisor.js';
 
-const day = 24 * 60 * 60_000;
-/** Long enough for any job that is still being tried again. */
-const keepCalls = 30 * day;
+const ownVersion = '0.5.0';
 
 export interface NetroBotOptions {
   folder: DataFolder;
@@ -83,19 +40,35 @@ export interface NetroBotOptions {
   installed?: Installed;
 }
 
-/** The core: everything that plugins cannot safely do for themselves. */
+/** The runtime, with everything that makes it NetroBot: the main assistant, schedules and more. */
 export class NetroBot {
-  readonly plugins: Plugins;
-  readonly gate: Gate;
-  readonly costs: Costs;
-  readonly connections: Connections;
-  readonly rules: Rules;
+  readonly plugins: NetroRuntime['plugins'];
+  readonly gate: NetroRuntime['gate'];
+  readonly costs: NetroRuntime['costs'];
+  readonly connections: NetroRuntime['connections'];
+  readonly rules: NetroRuntime['rules'];
+  readonly library: NetroRuntime['library'];
+  readonly backups: NetroRuntime['backups'];
+  readonly skills: NetroRuntime['skills'];
+  readonly learner: NetroRuntime['learner'];
+  readonly memories: NetroRuntime['memories'];
+  readonly chats: NetroRuntime['chats'];
+  readonly jobs: NetroRuntime['jobs'];
+  readonly files: NetroRuntime['files'];
+  readonly chatFiles: NetroRuntime['chatFiles'];
+  readonly trails: NetroRuntime['trails'];
+  readonly events: NetroRuntime['events'];
+  readonly settings: NetroRuntime['settings'];
+  readonly scopes: NetroRuntime['scopes'];
+  readonly replacer: NetroRuntime['replacer'];
+  readonly recovery: NetroRuntime['recovery'];
+  readonly activity: NetroRuntime['activity'];
+  readonly secrets: NetroRuntime['secrets'];
+  readonly log: NetroRuntime['log'];
   readonly packs: Packs;
-  readonly library: Library;
   readonly scheduler: Scheduler;
   readonly channels: Channels;
   readonly changes: Changes;
-  readonly backups: BackupService;
   readonly updates: Updates;
   readonly gateways: GatewayService;
   readonly main: MainAgent;
@@ -103,76 +76,43 @@ export class NetroBot {
   readonly profile: ProfileService;
   readonly intro: Intro;
   readonly tips: Tips;
-  private readonly starters: Starters;
-  private clock: NodeJS.Timeout | undefined;
-  private listening: NodeJS.Timeout | undefined;
-  readonly skills: Skills;
-  readonly learner: Learner;
-  /** Which memories there are, and who uses them. */
-  readonly memories: Memories;
-  readonly chats: CoreChats;
-  readonly jobs: Jobs;
-  /** The files the user adds. */
-  readonly files: PluginFiles;
-  /** The files that agents write in chats. */
-  readonly chatFiles: ChatFiles;
-  /** What each job did on the way to its answer. */
-  readonly trails: Trails;
   /** Libraries of documents, and the tools for them. */
   readonly documents: Documents;
-  readonly events: EventHub;
-  readonly settings: Settings;
-  readonly scopes: Scopes;
-  readonly replacer: Replacer;
-  readonly recovery: Recovery;
-  private readonly tidying: NodeJS.Timeout;
+  private readonly starters: Starters;
   private readonly sessions: Sessions;
+  private clock: NodeJS.Timeout | undefined;
+  private listening: NodeJS.Timeout | undefined;
 
   private constructor(
-    private readonly options: NetroBotOptions,
-    private readonly db: Database,
-    readonly secrets: Secrets,
-    private readonly pause: Pause,
-    readonly activity: ActivityLog,
-    readonly log: Log,
+    options: NetroBotOptions,
+    private readonly runtime: NetroRuntime,
   ) {
-    this.scopes = new Scopes();
-    const { scopes } = this;
-    this.files = new PluginFiles(db, scopes, options.folder.files, 'core');
-    this.chatFiles = new ChatFiles({ db, scopes, files: this.files, activity });
-    this.trails = new Trails({
-      db,
-      log,
-      runtime: () => this.plugins.use('runtime'),
-      clean: (text) => secrets.redactor.clean(text),
-      fileOf: (workspaceId, callId) => this.chatFiles.byCall(workspaceId, callId),
-    });
-    this.chats = new CoreChats(db, scopes, (scope, chatId) => this.chatFiles.forget(scope, chatId));
-    this.events = new EventHub(scopes, log);
-    this.settings = new Settings(db, scopes, secrets);
-    this.gate = new Gate({
-      db,
-      scopes,
-      activity,
-      redactor: secrets.redactor,
-      events: this.events,
-      pause,
-      safety: () => this.plugins.use('safety'),
-      describe: (scope, rule) => this.rules.describe(scope, rule),
-    });
-    this.costs = new Costs(db, scopes);
+    const { db, pause, scopes, activity, log } = runtime;
+    const version = options.version ?? ownVersion;
+    this.plugins = runtime.plugins;
+    this.gate = runtime.gate;
+    this.costs = runtime.costs;
+    this.connections = runtime.connections;
+    this.rules = runtime.rules;
+    this.library = runtime.library;
+    this.backups = runtime.backups;
+    this.skills = runtime.skills;
+    this.learner = runtime.learner;
+    this.memories = runtime.memories;
+    this.chats = runtime.chats;
+    this.jobs = runtime.jobs;
+    this.files = runtime.files;
+    this.chatFiles = runtime.chatFiles;
+    this.trails = runtime.trails;
+    this.events = runtime.events;
+    this.settings = runtime.settings;
+    this.scopes = runtime.scopes;
+    this.replacer = runtime.replacer;
+    this.recovery = runtime.recovery;
+    this.activity = runtime.activity;
+    this.secrets = runtime.secrets;
+    this.log = runtime.log;
     this.sessions = new Sessions(db);
-    this.jobs = new Jobs({
-      db,
-      scopes,
-      chats: this.chats,
-      events: this.events,
-      pause,
-      log,
-      trails: this.trails,
-      goOn: (workspaceId, jobId) => this.costs.goOn(workspaceId, jobId),
-      runtime: () => this.plugins.use('runtime'),
-    });
     this.scheduler = new Scheduler({
       db,
       scopes,
@@ -207,7 +147,6 @@ export class NetroBot {
       plugins: () => this.plugins,
       defaultGateway: (scope) => this.gateways.default(scope),
     });
-    this.memories = new Memories({ db, scopes, plugins: () => this.plugins });
     this.documents = new Documents({
       db,
       folder: options.folder,
@@ -272,22 +211,14 @@ export class NetroBot {
     this.events.on('core', 'job.finished', (scope, { jobId, status }) =>
       this.report(scope, jobId, status),
     );
-    this.backups = new BackupService({
-      db,
-      folder: options.folder,
-      scopes,
-      activity,
-      tell: (text, key) => this.tell(text, key),
-    });
     this.updates = new Updates({
       db,
       folder: options.folder,
       scopes,
       packages: options.packages,
-      version: options.version ?? '0.5.0',
+      version: version,
       ...(options.installed && { installed: options.installed }),
     });
-    this.skills = new Skills({ scopes, plugins: () => this.plugins });
     this.packs = new Packs({
       scopes,
       packages: options.packages,
@@ -295,112 +226,54 @@ export class NetroBot {
       skills: this.skills,
       scheduler: this.scheduler,
     });
-    this.learner = new Learner({
-      memories: this.memories,
-      db,
-      scopes,
-      chats: this.chats,
-      events: this.events,
-      plugins: () => this.plugins,
-      costs: this.costs,
-      clean: (text) => secrets.redactor.clean(text),
-      log,
-    });
-    this.rules = new Rules({
-      scopes,
-      packages: options.packages,
-      plugins: () => this.plugins,
-      gate: () => this.gate,
-      libraries: (scope, ids) => this.documents.names(scope, ids),
-      ownTool: libraryWords,
-    });
-    this.connections = new Connections({
-      db,
-      scopes,
-      secrets,
-      folder: options.folder.plugins,
-      packages: options.packages,
-      plugins: () => this.plugins,
-    });
-    this.plugins = new Plugins({
-      signIn: (pluginId, signInId) => this.connections.keys(pluginId, signInId),
-      services: (manifest, dataSet) => this.services(manifest, dataSet),
-      guard: (user, used, calls, signInId) => this.guard(user, used, calls, signInId),
-      prepare: (manifest, plugin, core, dataSet) => this.prepare(manifest, plugin, core, dataSet),
-      onState: ({ slot, dataSet }, state) => {
-        // A plugin that starts again also signs up for its events again.
-        if (state !== 'active') this.events.forget(dataSet);
-        if (state === 'failed') void this.replacer.failed(slot, dataSet);
+  }
+
+  /** Opens the data, and sets everything up. No plugin runs yet. */
+  private static async open(options: NetroBotOptions): Promise<NetroBot> {
+    const { folder, packages, limits, drain, version = ownVersion } = options;
+    // The runtime asks for these only once it has started.
+    const product: Product = {
+      profile: (scope) => netrobot.profile.tell(scope),
+      beside: (gateways) => netrobot.documents.beside(gateways),
+      toolWords: libraryWords,
+      libraries: (scope, ids) => netrobot.documents.names(scope, ids),
+      manage: {
+        change: (scope, change) => netrobot.changes.ask(scope, change),
+        pass: (scope, agentId, task) => netrobot.pass(scope, agentId, task),
       },
-      ...(options.limits && { limits: options.limits }),
-    });
-    this.replacer = new Replacer({
-      db,
-      scopes,
-      plugins: this.plugins,
-      packages: options.packages,
-      folder: options.folder,
-      activity,
-      events: this.events,
-      log,
-      ...(options.drain !== undefined && { drain: options.drain }),
-    });
-    this.library = new Library({
-      db,
-      scopes,
-      folder: options.folder,
-      secrets,
-      packages: options.packages,
-      plugins: () => this.plugins,
-      replacer: () => this.replacer,
+      tell: (text, key) => netrobot.tell(text, key),
       password: async (typed) => {
-        const result = await this.signIn({ password: typed });
-        if ('token' in result) await this.signOut(result.token);
+        const result = await netrobot.signIn({ password: typed });
+        if ('token' in result) await netrobot.signOut(result.token);
         return 'token' in result;
       },
-      version: options.version ?? '0.5.0',
-      describe: async (scope, { chatId, messageId }) => {
-        let after: string | undefined;
-        do {
-          const page = await this.chats.messages(scope, chatId, after);
-          const found = page.items.find(({ id }) => id === messageId);
-          if (found) return found.text.slice(0, 200);
-          after = page.next;
-        } while (after !== undefined);
-        return 'A job';
-      },
+    };
+    const runtime = await NetroRuntime.open({
+      folder,
+      packages,
+      version,
+      product,
+      ...(limits && { limits }),
+      ...(drain !== undefined && { drain }),
     });
-    this.recovery = new Recovery(db, options.packages);
-    this.tidying = setInterval(() => void this.tidy(), day);
+    const netrobot: NetroBot = new NetroBot(options, runtime);
+    return netrobot;
   }
 
   /** Opens the user's data, and starts every plugin. */
   static async start(options: NetroBotOptions): Promise<NetroBot> {
-    const { folder } = options;
-    await prepareFolder(folder);
-    const db = await openDatabase(folder.database);
+    const netrobot = await NetroBot.open(options);
     try {
-      const secrets = await Secrets.open(db, folder.key);
-      const clean = (text: string) => secrets.redactor.clean(text);
-      const log = openLog({ folder: folder.logs, clean });
-      const activity = new ActivityLog(db, clean);
-      const netrobot = new NetroBot(options, db, secrets, await Pause.open(db), activity, log);
-      await netrobot.tidy();
-      await netrobot.plugins.start(await netrobot.replacer.chosen());
-      await netrobot.replacer.started();
-      await netrobot.jobs.carryOn();
+      await netrobot.runtime.start();
       await netrobot.scheduler.tick();
       netrobot.channels.watch();
-      netrobot.clock = setInterval(() => {
-        void netrobot.scheduler.tick();
-        void netrobot.backups.tick().catch(() => undefined);
-      }, 20_000);
+      netrobot.clock = setInterval(() => void netrobot.scheduler.tick(), 20_000);
       netrobot.clock.unref();
       netrobot.listening = setInterval(() => netrobot.channels.watch(), 3_000);
       netrobot.listening.unref();
       return netrobot;
     } catch (error) {
-      await db.destroy();
+      await netrobot.runtime.close();
       throw error;
     }
   }
@@ -410,58 +283,34 @@ export class NetroBot {
    * it is safe while NetroBot runs. Everyone is signed out, and nothing else changes.
    */
   static async resetPassword(options: NetroBotOptions, password: string): Promise<void> {
-    const { folder } = options;
-    await prepareFolder(folder);
-    const db = await openDatabase(folder.database);
+    const netrobot = await NetroBot.open(options);
+    const { plugins, replacer } = netrobot;
     try {
-      const secrets = await Secrets.open(db, folder.key);
-      const clean = (text: string) => secrets.redactor.clean(text);
-      const log = openLog({ folder: folder.logs, clean });
-      const activity = new ActivityLog(db, clean);
-      const netrobot = new NetroBot(options, db, secrets, await Pause.open(db), activity, log);
-      clearInterval(netrobot.tidying);
       try {
-        const chosen = await netrobot.replacer.chosen();
-        await netrobot.plugins.start(chosen.filter(({ manifest }) => manifest.type === 'accounts'));
+        const chosen = await replacer.chosen();
+        await plugins.start(chosen.filter(({ manifest }) => manifest.type === 'accounts'));
         await netrobot.changePassword(netrobot.ownerScope(), password, 'password.reset');
       } finally {
-        await netrobot.plugins.stop();
+        await plugins.stop();
       }
     } finally {
-      await db.destroy();
+      await netrobot.runtime.close();
     }
   }
 
   async stop(): Promise<void> {
-    clearInterval(this.tidying);
     clearInterval(this.clock);
     clearInterval(this.listening);
     this.channels.stop();
     await this.scheduler.stop();
-    await this.replacer.stop();
-    await this.learner.stop();
-    this.trails.stop();
     await this.documents.stop();
-    await this.plugins.stop();
+    await this.runtime.stop();
     await this.channels.ended();
-    await this.db.destroy();
-  }
-
-  /** Clears old history for those who asked for it, and what is no longer needed. */
-  private async tidy(): Promise<void> {
-    try {
-      await this.activity.clearOld();
-      await this.chats.clearOld();
-      await this.gate.forget(new Date(Date.now() - keepCalls).toISOString());
-    } catch (error) {
-      this.log('error', 'core', 'Could not clear old entries', {
-        reason: (error as Error).message,
-      });
-    }
+    await this.runtime.close();
   }
 
   private ownerScope(): Scope {
-    return this.scopes.make({ workspaceId: 'home', userId: 'owner' });
+    return this.runtime.ownerScope();
   }
 
   private accounts() {
@@ -516,7 +365,7 @@ export class NetroBot {
 
   async needsSetup(scope: Scope): Promise<boolean> {
     const { workspaceId } = this.scopes.check(scope);
-    return (await getOption(this.db, workspaceId, 'setup')) === undefined;
+    return (await getOption(this.runtime.db, workspaceId, 'setup')) === undefined;
   }
 
   /**
@@ -537,7 +386,7 @@ export class NetroBot {
         await agents.update(scope, agent.id, { model: { pluginId, model: chosen.id } });
       }
     }
-    await setOption(this.db, workspaceId, 'setup', true);
+    await setOption(this.runtime.db, workspaceId, 'setup', true);
     await this.starterSkills(scope, timeZone);
     const main = await this.main.id(workspaceId);
     if (main && (await this.chats.list(scope, main)).items.length === 0) {
@@ -560,15 +409,26 @@ export class NetroBot {
   }
 
   status(): PluginStatus[] {
-    return this.plugins.status();
+    return this.runtime.status();
   }
 
   /** Holds back every action in the workspace, or lets them go on. */
-  async pauseEverything(scope: Scope, paused: boolean): Promise<void> {
-    const { workspaceId } = this.scopes.check(scope);
-    await this.pause.set(workspaceId, paused);
-    await this.jobs.hold(workspaceId, paused);
-    this.events.emit(scope, 'everything.paused', { paused });
+  pauseEverything(scope: Scope, paused: boolean): Promise<void> {
+    return this.runtime.pauseEverything(scope, paused);
+  }
+
+  isPaused(scope: Scope): boolean {
+    return this.runtime.isPaused(scope);
+  }
+
+  /** Every plugin in use, with what the settings screen needs. */
+  pluginForms(scope: Scope): Promise<PluginForm[]> {
+    return this.runtime.pluginForms(scope);
+  }
+
+  /** Only for a person. */
+  saveSettings(scope: Scope, pluginId: string, values: { [name: string]: Json }): Promise<void> {
+    return this.runtime.saveSettings(scope, pluginId, values);
   }
 
   /**
@@ -577,17 +437,18 @@ export class NetroBot {
    */
   async firstAgent(scope: Scope): Promise<Agent | undefined> {
     const { workspaceId } = this.scopes.check(scope);
-    if ((await getOption(this.db, workspaceId, 'firstAgent')) !== undefined) return undefined;
+    if ((await getOption(this.runtime.db, workspaceId, 'firstAgent')) !== undefined)
+      return undefined;
     const agents = await this.plugins.use('agents');
     if (this.main.possible() && (await agents.list(scope)).length === 0) {
       const netro = await this.main.make(scope);
-      await setOption(this.db, workspaceId, 'firstAgent', netro.id);
+      await setOption(this.runtime.db, workspaceId, 'firstAgent', netro.id);
       return netro;
     }
     const [template] = await agents.templates(scope);
     if (!template || (await agents.list(scope)).length > 0) return undefined;
     const agent = await agents.create(scope, { templateId: template.templateId });
-    await setOption(this.db, workspaceId, 'firstAgent', agent.id);
+    await setOption(this.runtime.db, workspaceId, 'firstAgent', agent.id);
     return agent;
   }
 
@@ -637,7 +498,7 @@ export class NetroBot {
     const { workspaceId } = this.scopes.check(scope);
     const owner = this.ownerScope();
     const main = await this.main.id(workspaceId);
-    const job = await this.db
+    const job = await this.runtime.db
       .selectFrom('jobs')
       .select(['agentId', 'chatId', 'fromType'])
       .where((is) => is.and({ workspaceId, id: jobId }))
@@ -667,7 +528,7 @@ export class NetroBot {
 
   /** Whether the owner lets other devices on the home network open the web app. */
   async shared(): Promise<boolean> {
-    return (await getOption<boolean>(this.db, 'home', 'shared')) === true;
+    return (await getOption<boolean>(this.runtime.db, 'home', 'shared')) === true;
   }
 
   async setShared(scope: Scope, on: boolean): Promise<void> {
@@ -675,7 +536,7 @@ export class NetroBot {
     if (userId === undefined) {
       throw new PluginFailure('not_allowed', 'Only you can change who reaches NetroBot.');
     }
-    await setOption(this.db, 'home', 'shared', on);
+    await setOption(this.runtime.db, 'home', 'shared', on);
     await this.activity.add(scope, {
       by: { type: 'user', id: userId },
       action: 'sharing.changed',
@@ -683,214 +544,5 @@ export class NetroBot {
       result: 'done',
       decidedBy: { userId },
     });
-  }
-
-  isPaused(scope: Scope): boolean {
-    return this.pause.isOn(this.scopes.check(scope).workspaceId);
-  }
-
-  /** Every plugin in use, with what the settings screen needs. Secrets are never given back. */
-  async pluginForms(scope: Scope): Promise<PluginForm[]> {
-    this.scopes.check(scope);
-    const forms: PluginForm[] = [];
-    for (const status of this.status()) {
-      const manifest = this.manifest(status.id);
-      const { name, description, settings } = manifest;
-      forms.push({
-        ...status,
-        name,
-        description,
-        ...(settings && {
-          settings: { schema: settings, ...(await this.settings.form(scope, manifest)) },
-        }),
-      });
-    }
-    return forms;
-  }
-
-  /** Only for a person. A plugin has no way to reach this. */
-  async saveSettings(scope: Scope, pluginId: string, values: { [name: string]: Json }) {
-    if (this.scopes.check(scope).userId === undefined) {
-      throw new PluginFailure('not_allowed', 'A person must change settings.');
-    }
-    await this.settings.save(scope, this.manifest(pluginId), values);
-  }
-
-  private manifest(pluginId: string): Manifest {
-    const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
-    if (!found) throw new PluginFailure('not_found', 'That plugin does not exist.');
-    return found.manifest;
-  }
-
-  private services(manifest: Manifest, dataSet: string): Services {
-    const { db, scopes } = this;
-    const { id, version, dataVersion } = manifest;
-    const folder = join(this.options.folder.pluginData, dataSet);
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    return {
-      folder,
-      settings: (scope) => this.settings.get(scope, manifest),
-      secret: (scope, name) => this.settings.secret(scope, manifest, name),
-      profile: async (scope) => (manifest.type === 'runtime' ? this.profile.tell(scope) : ''),
-      store: new PluginStore(db, scopes, { id: dataSet, dataVersion }),
-      files: new PluginFiles(db, scopes, this.options.folder.files, id),
-      chats: new PluginChats(db, scopes, id),
-      events: {
-        emit: async (scope, name, data) => this.events.emitFrom(manifest, scope, name, data),
-        on: async (name, handler) => this.events.on(dataSet, name, handler),
-      },
-      memories: (scope) => this.memories.forAgent(scope),
-      act: <T extends Json>(
-        scope: Scope,
-        callId: Id,
-        action: Action,
-        run: (details: Json) => Promise<T>,
-      ) => this.gate.act(id, scope, callId, action, run) as Promise<T>,
-      manage: {
-        plugins: async (scope) => {
-          scopes.check(scope);
-          return this.status().map((status) => {
-            const found = this.options.packages.find((item) => item.manifest.id === status.id);
-            return {
-              id: status.id,
-              type: status.type,
-              version: found?.manifest.version ?? '',
-              state: status.state,
-            };
-          });
-        },
-        activity: async (scope, filter) => this.activity.list(scopes.check(scope), filter),
-        change: async (scope, change) => this.changes.ask(scope, change),
-        pass: async (scope, agentId, task) => this.pass(scope, agentId, task),
-      },
-      log: (level, message, data) => this.log(level, `${id}@${version}`, message, data),
-    };
-  }
-
-  /**
-   * So that no plugin can use a tool or send a message without asking first, or spend past the
-   * limit on AI requests.
-   */
-  private guard<T extends PluginType>(
-    user: Manifest,
-    used: Manifest,
-    calls: Interfaces[T],
-    signInId?: Id,
-  ): Interfaces[T] {
-    const act = (scope: Scope, callId: Id, action: Action, run: (details: Json) => Promise<Json>) =>
-      this.gate.act(user.id, scope, callId, action, run);
-    if (used.type === 'tools') {
-      const tools = calls as Tools;
-      const effectOf = (tool: string) => this.connections.effect(used.id, tool);
-      const guarded: Tools = {
-        ...tools,
-        // Plugins see what the core takes each tool to do, not what the tool claims.
-        list: async () =>
-          Promise.all(
-            (await tools.list()).map(async (info) => ({
-              ...info,
-              effect: await effectOf(info.name),
-              untrusted: this.connections.untrusted(used.id, info.name),
-            })),
-          ),
-        call: async (scope, call) => {
-          const action: Action = {
-            name: `${used.id}.${call.tool}`,
-            effect: await effectOf(call.tool),
-            summary: `Use "${call.tool}" from ${used.name}`,
-            details: call.input ?? null,
-            targets: {
-              ...(signInId !== undefined && { account: [signInId] }),
-              ...this.connections.targets(used.id, call.tool, call.input),
-            },
-          };
-          return act(scope, call.id, action, (input) => tools.call(scope, { ...call, input }));
-        },
-      };
-      return guarded as Interfaces[T];
-    }
-    if (used.type === 'channels') {
-      const channel = calls as Channel;
-      const guarded: Channel = {
-        ...channel,
-        send: async (scope, chatId, message, key) => {
-          const action: Action = {
-            name: `${used.id}.send`,
-            effect: 'send',
-            summary: `Send a message with ${used.name}`,
-            details: { chatId, ...message },
-            targets: { chat: [chatId] },
-          };
-          await act(scope, `${used.id}/${key}`, action, async (details) => {
-            // Where it goes stays as it was, whatever else was changed.
-            const changed = { ...(details as object), chatId: undefined } as unknown;
-            await channel.send(scope, chatId, changed as typeof message, key);
-            return null;
-          });
-        },
-      };
-      return guarded as Interfaces[T];
-    }
-    if (used.type === 'gateways') {
-      const libraries = this.documents.beside(calls as Gateways);
-      return this.chatFiles.beside(libraries) as Interfaces[T];
-    }
-    if (used.type === 'agents') {
-      // A plugin may look. Only a person says what an agent is and what it may reach.
-      const agents = calls as Agents;
-      const no = async (): Promise<never> => {
-        throw new PluginFailure('not_allowed', 'Only you can change your agents and skills.');
-      };
-      const guarded: Agents = {
-        ...agents,
-        create: no,
-        update: no,
-        delete: no,
-        saveSkill: no,
-        deleteSkill: no,
-        import: no,
-      };
-      return guarded as Interfaces[T];
-    }
-    if (used.type === 'automation') {
-      // A schedule starts agents on their own, so only a person makes one.
-      const automation = calls as Automation;
-      const no = async (): Promise<never> => {
-        throw new PluginFailure('not_allowed', 'Only you can change your schedules.');
-      };
-      const guarded: Automation = { ...automation, save: no, delete: no, import: no };
-      return guarded as Interfaces[T];
-    }
-    if (used.type === 'safety') {
-      // A plugin may look, but only a person changes what agents may do.
-      const safety = calls as Safety;
-      const no = async (): Promise<never> => {
-        throw new PluginFailure('not_allowed', 'Only you can change what agents may do.');
-      };
-      const guarded: Safety = {
-        ...safety,
-        decide: no,
-        answer: no,
-        saveRule: no,
-        deleteRule: no,
-        import: no,
-      };
-      return guarded as Interfaces[T];
-    }
-    if (used.type === 'memory') return this.memories.guard(calls as Memory) as Interfaces[T];
-    if (used.type === 'models') {
-      return this.costs.meter(used.id, calls as Models) as Interfaces[T];
-    }
-    return calls;
-  }
-
-  private async prepare(
-    { name, dataVersion }: Manifest,
-    plugin: Plugin,
-    core: Core,
-    dataSet: string,
-  ): Promise<void> {
-    const about = { id: dataSet, name, steps: plugin.migrations ?? [] };
-    await moveData({ db: this.db, scopes: this.scopes }, about, core.store, dataVersion);
   }
 }

@@ -39,7 +39,7 @@ export async function activate(
 }
 
 /**
- * Brings NetroBot back when its plugins cannot, not even the one for signing in. It uses no
+ * Brings the product back when its plugins cannot, not even the one for signing in. It uses no
  * plugin, and has a code of its own.
  */
 export class Recovery {
@@ -66,7 +66,7 @@ export class Recovery {
   }
 
   /**
-   * From the next start, only the plugins that came with NetroBot run. What was added is turned
+   * From the next start, only the plugins that came with the product run. What was added is turned
    * off and kept, with its data.
    */
   async restoreOriginals(): Promise<void> {
@@ -85,7 +85,7 @@ export class Recovery {
         pluginId: id,
         dataSet: mine[0]?.dataSet ?? id,
         worked: mine[0]?.worked ?? 0,
-        note: 'NetroBot was brought back to the plugins it came with.',
+        note: 'Brought back to the plugins that were here from the start.',
       });
     }
     const added = this.packages.filter(({ bundled }) => !bundled);

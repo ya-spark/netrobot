@@ -2,7 +2,7 @@ import type { ModelMessage } from '@netrobot/plugin-sdk';
 import type { Run } from '@netrobot/plugin-sdk/agent';
 
 /**
- * Where a job is, kept in NetroBot's own storage. Strands keeps what it does in memory, so this
+ * Where a job is, kept in the product's own storage. Strands keeps what it does in memory, so this
  * is what a job is carried on from after a wait or a restart.
  */
 export interface State {

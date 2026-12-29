@@ -186,7 +186,7 @@ export class Connections {
 
   /**
    * What the core takes a tool to do. A tool's own word is only a claim. One that came with
-   * NetroBot asks a person unless a rule covers it. For one the owner added, the owner says.
+   * The product asks a person unless a rule covers it. For one the owner added, the owner says.
    */
   async effect(pluginId: string, tool: string): Promise<Effect> {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
@@ -356,7 +356,7 @@ export class Connections {
       redirect_uri: redirectUri,
     });
     if (!answer.refresh_token) {
-      throw new PluginFailure('failed', 'The sign-in did not allow NetroBot to stay connected.');
+      throw new PluginFailure('failed', 'The sign-in did not allow the connection to stay.');
     }
     const tokens: Tokens = {
       oauth: {

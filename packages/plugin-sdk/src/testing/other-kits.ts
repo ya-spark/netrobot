@@ -99,9 +99,9 @@ export function toolsKit(kit: Kit<'tools'>, example: { tool: string; input: Json
 
 /** A test copy of the service behind a channel, such as a chat app. */
 export interface ChannelPeer {
-  /** Someone writes to NetroBot. */
+  /** Someone writes to the product. */
   write(text: string): void;
-  /** What NetroBot sent, in order. */
+  /** What the product sent, in order. */
   sent(): string[];
 }
 

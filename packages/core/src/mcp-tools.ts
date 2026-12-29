@@ -35,11 +35,11 @@ export function mcpTools(
   return {
     async start(core) {
       stopping = false;
-      const started = new Client({ name: 'netrobot', version: '0.0.0' });
+      const started = new Client({ name: 'netro', version: '0.0.0' });
       client = started;
       if ('command' in server) {
         const transport = new StdioClientTransport({
-          // The same Node that runs NetroBot, whether or not "node" can be found by name.
+          // The same Node that runs the product, whether or not "node" can be found by name.
           command: server.command === 'node' ? process.execPath : server.command,
           args: server.args ?? [],
           cwd: folder,

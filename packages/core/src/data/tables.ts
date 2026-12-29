@@ -48,7 +48,7 @@ export interface Tables {
     result: Activity['result'];
     decidedBy: string;
   };
-  /** Choices about NetroBot itself. Those of a plugin are kept apart. */
+  /** Choices about the product itself. Those of a plugin are kept apart. */
   options: { workspaceId: Id; name: string; value: string };
 
   /** What plugins store, kept apart for each one. In these two, `pluginId` is its data set. */
@@ -165,7 +165,7 @@ export interface Tables {
   };
 
   libraries: { workspaceId: Id; id: Id; name: string; at: Time };
-  /** Folders on this computer that belong to a library. NetroBot never deletes one. */
+  /** Folders on this computer that belong to a library. The product never deletes one. */
   libraryFolders: { workspaceId: Id; id: Id; libraryId: Id; name: string; path: string };
   /** Which agents may use a library. With no row here, an agent cannot. */
   libraryAgents: { workspaceId: Id; libraryId: Id; agentId: Id };
@@ -181,7 +181,7 @@ export interface Tables {
     state: 'active' | 'kept';
     /** 1 once it has started without a problem. */
     worked: number;
-    /** Why NetroBot chose it, if the owner did not. */
+    /** Why the product chose it, if the owner did not. */
     note: string | null;
     at: Time;
   };

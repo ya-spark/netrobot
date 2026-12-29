@@ -95,7 +95,7 @@ export class Library {
     }
   }
 
-  /** Takes a plugin away. One that came with NetroBot is switched off, and can come back. */
+  /** Takes a plugin away. One that came with the product is switched off, and can come back. */
   async remove(scope: Scope, id: string, { data = false } = {}): Promise<void> {
     this.person(scope);
     const item = this.find(id);
@@ -103,7 +103,7 @@ export class Library {
     const running = this.options.plugins().live();
     const inUse = running.some((loaded) => loaded.package.manifest.id === id);
     if (inUse && singleTypes.includes(type)) {
-      throw bad(`NetroBot needs ${name}. Add its replacement first.`);
+      throw bad(`Nothing works without ${name}. Add its replacement first.`);
     }
     if (type === 'models') {
       const agents = await this.options.plugins().use('agents');

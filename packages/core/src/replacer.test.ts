@@ -306,7 +306,7 @@ test('a broken plugin gives way to the last one that worked', async () => {
   expect(await bot.replacer.notes()).toEqual([
     {
       slot: 'memory',
-      note: 'Breaks later did not work, so NetroBot went back to Example memory.',
+      note: 'Breaks later did not work, so Example memory is in use again.',
     },
   ]);
   // What was saved since is kept, and one click away.

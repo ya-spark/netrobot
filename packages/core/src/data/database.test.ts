@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { type Kysely, sql } from 'kysely';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { connect, type Database, migrate, openDatabase } from './database.js';
-import { dataFolder, prepareFolder } from './folder.js';
+import { prepareFolder } from './folder.js';
+import { dataFolder } from '../home.js';
 import { migrations } from './migrations/index.js';
 
 let root: string;
@@ -136,7 +137,7 @@ test('data from a newer version is refused, and not touched', async () => {
   const db = at('data.db');
   const newer = { ...migrations, '9999-new': { up: async () => {} } };
   await migrate(db, '9999-new', newer);
-  await expect(migrate(db)).rejects.toThrow('a newer version of NetroBot');
+  await expect(migrate(db)).rejects.toThrow('a newer version');
   await migrate(db, '9999-new', newer);
 });
 

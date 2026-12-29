@@ -1,5 +1,5 @@
 /**
- * The interfaces every NetroBot plugin builds on. These rules hold for all of them:
+ * The interfaces every Netro plugin builds on. These rules hold for all of them:
  *
  * - Every call is asynchronous, and passes only plain data that can be sent between
  *   processes. A plugin cannot tell which process it runs in.

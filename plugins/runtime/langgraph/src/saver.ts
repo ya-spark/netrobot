@@ -24,7 +24,7 @@ interface Write {
 }
 
 /**
- * Keeps the state of a job in NetroBot's own storage, so no other database is needed. Only the
+ * Keeps the state of a job in the product's own storage, so no other database is needed. Only the
  * newest checkpoint of each thread is kept, which is all that carrying on needs.
  */
 export class StoreSaver extends BaseCheckpointSaver {

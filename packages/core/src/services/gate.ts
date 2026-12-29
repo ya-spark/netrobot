@@ -220,7 +220,7 @@ class Work {
     if (before?.state === 'running' && !again) {
       const cutOff = new PluginFailure(
         'failed',
-        'NetroBot stopped while this was being done, so it may have happened. Check before trying again.',
+        'The program stopped while this was being done, so it may have happened. Check before trying again.',
       );
       return this.fail(cutOff, 'default');
     }
@@ -321,7 +321,7 @@ class Work {
   private refuseIfPaused() {
     if (!this.core.pause.isOn(this.place.workspaceId)) return;
     // Not kept in the history, because the runtime tries again until the pause is over.
-    throw new PluginFailure('unavailable', 'NetroBot is paused.', { retry: true });
+    throw new PluginFailure('unavailable', 'Everything is paused.', { retry: true });
   }
 
   private async refuse(failure: PluginFailure, decidedBy: DecidedBy): Promise<never> {

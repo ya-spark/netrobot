@@ -36,9 +36,9 @@ export interface Core {
   /**
    * Asks the safety plugin, then runs the action or refuses it. The core already does this
    * when a plugin uses `Tools.call` or `Channel.send`. A plugin uses it for any other action
-   * with an effect outside NetroBot.
+   * with an effect outside the product.
    *
-   * The same `callId` never acts twice, and gives the same result again. If NetroBot stopped in
+   * The same `callId` never acts twice, and gives the same result again. If the product stopped in
    * the middle of it, it fails, because nobody can know whether it happened. Only an action that
    * reads or drafts is then done again.
    */
@@ -149,7 +149,7 @@ export interface EventBus {
   ): Promise<void>;
 }
 
-/** Changes to NetroBot itself, such as those the main assistant asks for. */
+/** Changes to the product itself, such as those the main assistant asks for. */
 export interface Manage {
   plugins(
     scope: Scope,
