@@ -393,6 +393,29 @@ export const words = {
   skillAbout: 'What it is for',
   skillText: 'Instructions',
 
+  tasks: 'Tasks',
+  tasksNote:
+    'What your agents are doing now, and what comes next. Each agent takes one task at a time. One that waits for your answer does not hold up the others.',
+  agentIs: { working: 'Working', asking: 'Needs you', free: 'Free' },
+  next: 'Next',
+  before: 'Done before',
+  askedBy: {
+    person: 'You asked',
+    agent: 'Another agent asked',
+    schedule: 'From a schedule',
+    channel: 'From a chat app',
+    app: 'From another app',
+  },
+  taskEnded: { done: 'Done', stopped: 'Stopped', failed: 'Did not work' },
+  needsApproval: 'Waits for your approval',
+  needsYou: 'Stopped to ask you',
+  sooner: (task: string) => `Do sooner: ${task}`,
+  later: (task: string) => `Do later: ${task}`,
+  takeOff: (task: string) => `Take off the list: ${task}`,
+  stopTask: (task: string) => `Stop: ${task}`,
+  addTask: 'Add a task',
+  addTaskFor: (name: string) => `A task for ${name}`,
+
   schedules: 'Schedules',
   schedulesNote:
     'Work that starts by itself, while NetroBot is running. What an agent may do is the same as when you ask it.',
@@ -509,6 +532,9 @@ export const words = {
   pluginFile: 'A ZIP file',
   pluginType: (type: string) =>
     `${type === 'tools' ? 'A tool pack' : `A plugin of type ${type}`}. What it says it can access:`,
+  versionNow: (version: string) => `version ${version}`,
+  willUpdate: (from: string) => `It updates version ${from}, and keeps its data and keys.`,
+  updateIt: 'Update',
   willReplace: (name: string) => `It replaces ${name}, which is kept so you can go back.`,
   cannotMove: 'Will not move over:',
   useInstead: (name: string) => `Use ${name} instead`,

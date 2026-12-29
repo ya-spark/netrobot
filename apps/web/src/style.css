@@ -682,7 +682,7 @@ main > section > h2 + .quiet {
 
 .card button,
 .card .button {
-  margin: 0 0.5rem 0.25rem 0;
+  margin: 0 0.5rem 0.5rem 0;
 }
 
 .card [role='status'] {
@@ -1979,4 +1979,85 @@ button.small {
 .fold > .inside > form + .items {
   margin-top: 0.75rem;
   border-top: 1px solid var(--line);
+}
+
+/* Tasks */
+
+.tasks h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tasks .task {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.tasks .task > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 30rem) {
+  /* The buttons go below the text, so that it keeps its width. */
+  .tasks .list .task {
+    flex-wrap: wrap;
+  }
+
+  .tasks .list .task > span {
+    flex-basis: 100%;
+  }
+}
+
+.tasks .task .quiet,
+.tasks .task .said {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.tasks .task .said {
+  max-height: 8rem;
+  margin-top: 0.35rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.tasks .now {
+  margin-bottom: 1rem;
+}
+
+.tasks .now .trail {
+  max-height: 20rem;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+}
+
+.tasks .list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tasks .list:empty {
+  display: none;
+}
+
+.tasks .add-task {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.tasks .add-task input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tasks details {
+  margin-top: 0.75rem;
 }

@@ -15,6 +15,7 @@ import { Menu } from './Menu.js';
 import { ProfileScreen } from './Profile.js';
 import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Screens.js';
 import { Setup } from './SignIn.js';
+import { Tasks } from './Tasks.js';
 import { words } from './words.js';
 
 /** The part of the address after "#", which says which screen to show. */
@@ -118,6 +119,7 @@ export function App() {
         )}
         {screen === 'libraries' && <Libraries agents={agents} />}
         {screen === 'skills' && <SkillsScreen agents={agents} reload={state.reload} />}
+        {screen === 'tasks' && <Tasks agents={agents} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'memory' && <MemoryScreen agents={agents} tab={first} />}

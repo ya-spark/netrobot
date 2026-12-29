@@ -247,6 +247,7 @@ export class NetroBot {
     // The runtime asks for these only once it has started.
     const product: Product = {
       steps: migrations,
+      oneAtATime: true,
       profile: (scope) => netrobot.profile.tell(scope),
       beside: (gateways) => netrobot.documents.beside(gateways),
       toolWords: libraryWords,
