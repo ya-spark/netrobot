@@ -1,0 +1,40 @@
+{
+  "id": "browser",
+  "type": "tools",
+  "name": "Browser",
+  "description": "Opens websites, reads them, clicks and fills in forms. Sending a form or buying something waits for your approval. It needs Chrome or Edge on this computer, and it is not signed in anywhere.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "act": true,
+    "commands": ["chrome", "msedge"]
+  },
+  "tools": {
+    "open_page": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "look_at_page": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "press": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "fill_in": {
+      "effect": "draft",
+      "untrusted": true
+    },
+    "send_form": {
+      "effect": "read",
+      "untrusted": true
+    }
+  },
+  "dataVersion": 1
+}

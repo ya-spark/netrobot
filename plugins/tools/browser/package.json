@@ -1,0 +1,12 @@
+{
+  "name": "@netrobot/plugin-tools-browser",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "dependencies": {
+    "@netro-runtime/plugin-sdk": "0.1.0",
+    "playwright-core": "1.66.1"
+  }
+}
