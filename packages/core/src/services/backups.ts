@@ -42,7 +42,11 @@ export class BackupService {
     this.person(scope);
     const settings = await this.settings();
     const last = await getOption<Last>(this.options.db, everywhere, lastOption);
-    return { ...settings, found: await snapshots(settings.to), ...(last && { last }) };
+    return {
+      ...settings,
+      found: await snapshots(settings.to, this.options.folder.name),
+      ...(last && { last }),
+    };
   }
 
   async set(scope: Scope, settings: BackupSettings): Promise<void> {
@@ -62,7 +66,7 @@ export class BackupService {
   async path(scope: Scope, file: string): Promise<string> {
     this.person(scope);
     const { to } = await this.settings();
-    if (!(await snapshots(to)).includes(basename(file))) {
+    if (!(await snapshots(to, this.options.folder.name)).includes(basename(file))) {
       throw new PluginFailure('not_found', 'That backup is not there.');
     }
     return join(to, basename(file));
@@ -85,7 +89,7 @@ export class BackupService {
       const at = new Date().toISOString();
       try {
         const path = await snapshot(this.options.db, this.options.folder, settings.to);
-        await prune(settings.to, settings.keep);
+        await prune(settings.to, this.options.folder.name, settings.keep);
         await setOption(this.options.db, everywhere, lastOption, { at });
         await this.record(`Backed up to ${path}`, 'done');
         return basename(path);

@@ -14,7 +14,6 @@ import {
 import type { PluginPackage } from '../packages.js';
 import type { Plugins } from '../plugins.js';
 import type { Gate } from './gate.js';
-import { librariesId } from './documents.js';
 import type { Scopes } from './scopes.js';
 
 export interface RulesOptions {
@@ -24,6 +23,8 @@ export interface RulesOptions {
   gate: () => Gate;
   /** The names of libraries. */
   libraries: (scope: Scope, ids: Id[]) => Promise<string[]>;
+  /** What a tool that is not from a plugin does, in plain words. */
+  ownTool: (id: string, tool: string) => string | undefined;
 }
 
 type Choice = Pick<Permission, 'agentId' | 'action' | 'only' | 'until'>;
@@ -38,14 +39,6 @@ const doing: Record<Effect, string> = {
   delete: 'move anything to a bin',
   erase: 'delete anything for good',
   run: 'run commands and tools',
-};
-
-const libraryWords: Record<string, string> = {
-  search_documents: 'search documents',
-  list_documents: 'list documents',
-  read_document: 'read documents',
-  save_document: 'save new documents',
-  change_document: 'change documents',
 };
 
 /** The Permissions and Approvals screens. Only a signed-in person changes anything here. */
@@ -160,7 +153,8 @@ export class Rules {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
     const name = found?.manifest.name;
     const tool = rest.join('.');
-    if (pluginId === librariesId) return libraryWords[tool] ?? 'use libraries';
+    const own = this.options.ownTool(pluginId!, tool);
+    if (own !== undefined) return own;
     if (name === undefined || tool === '') return `do "${action}"`;
     if (found!.manifest.type === 'channels' && tool === 'send') return `send messages with ${name}`;
     return `use "${tool.replace(/[_-]+/g, ' ')}" from ${name}`;

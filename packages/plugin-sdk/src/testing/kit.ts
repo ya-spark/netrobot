@@ -15,7 +15,7 @@ export interface Check {
   run(): Promise<void>;
 }
 
-/** A plugin started with a fake core, behind the same boundary as in NetroBot. */
+/** A plugin started with a fake core, behind the same boundary as in the product. */
 export interface Started<T extends PluginType> {
   core: FakeCore;
   plugin: Interfaces[T];

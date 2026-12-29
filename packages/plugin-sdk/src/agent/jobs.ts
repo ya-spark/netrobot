@@ -4,7 +4,7 @@ import {
   type JobStatus,
   type ModelMessage,
   PluginFailure,
-  type Runtime,
+  type Framework,
   type Scope,
   type Step,
   toFailure,
@@ -23,7 +23,7 @@ export interface Outcome {
 }
 
 /**
- * The part of a runtime that a framework does: ask the model and run its tools until the job is
+ * The part of a framework that a framework does: ask the model and run its tools until the job is
  * done or has to wait, and keep enough on the way to carry on after a restart.
  */
 export interface Engine {
@@ -58,7 +58,7 @@ interface Active {
 
 const ended: JobStatus[] = ['done', 'stopped', 'failed'];
 
-function runtime(core: Core, engine: Engine): Runtime & { close(): Promise<void> } {
+function framework(core: Core, engine: Engine): Framework & { close(): Promise<void> } {
   const active = new Map<Id, Active>();
   const watchers = new Map<Id, Set<(step?: Step) => void>>();
   const chats = new Map<Id, Promise<void>>();
@@ -318,13 +318,13 @@ function runtime(core: Core, engine: Engine): Runtime & { close(): Promise<void>
   };
 }
 
-/** A runtime plugin made from an engine. */
+/** A framework plugin made from an engine. */
 export function runtimePlugin(engine: (core: Core) => Engine, prepare?: () => void) {
-  let running: ReturnType<typeof runtime> | undefined;
-  return definePlugin('runtime', {
+  let running: ReturnType<typeof framework> | undefined;
+  return definePlugin('framework', {
     async start(core) {
       prepare?.();
-      running = runtime(core, engine(core));
+      running = framework(core, engine(core));
       return running;
     },
     async stop() {

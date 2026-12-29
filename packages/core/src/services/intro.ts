@@ -1,4 +1,5 @@
-import { type Id, type IntroStep, PluginFailure, type Scope } from '@netrobot/contracts';
+import { type Id, PluginFailure, type Scope } from '@netrobot/contracts';
+import type { IntroStep } from '@netrobot/contracts/api';
 import type { Database } from '../data/database.js';
 import { getOption, setOption } from '../data/options.js';
 import type { CoreChats } from './chats.js';

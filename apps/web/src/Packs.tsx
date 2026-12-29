@@ -1,4 +1,5 @@
-import type { AgentPack, Gateway } from '@netrobot/contracts';
+import type { Gateway } from '@netrobot/contracts';
+import type { AgentPack } from '@netrobot/contracts/api';
 import { useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

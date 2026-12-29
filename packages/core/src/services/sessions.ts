@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Id } from '@netrobot/contracts';
-import type { Database } from '../data/database.js';
+import type { NetroBotDatabase } from '../product-data/database.js';
 
 const lasts = 30 * 24 * 60 * 60_000;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -13,7 +13,7 @@ export interface Session {
 
 /** Who is signed in. Only the core can make a session, whatever plugin checks the password. */
 export class Sessions {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: NetroBotDatabase) {}
 
   /** Gives what the browser is to hold. Only its hash is saved. */
   async create(userId: Id, mustChange: boolean): Promise<string> {

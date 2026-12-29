@@ -1,5 +1,5 @@
 /**
- * The interfaces every NetroBot plugin builds on. These rules hold for all of them:
+ * The interfaces every Netro plugin builds on. These rules hold for all of them:
  *
  * - Every call is asynchronous, and passes only plain data that can be sent between
  *   processes. A plugin cannot tell which process it runs in.
@@ -23,13 +23,7 @@ export * from './manifest.js';
 export * from './memory.js';
 export * from './models.js';
 export * from './plugin.js';
-export * from './runtime.js';
+export * from './framework.js';
 export * from './safety.js';
 
-export * from './api.js';
-
-/** What the server reports about itself. */
-export interface ServerStatus {
-  name: 'NetroBot';
-  version: string;
-}
+export * from './views.js';

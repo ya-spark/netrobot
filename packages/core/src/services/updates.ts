@@ -3,9 +3,11 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { PluginFailure, type Scope, type UpdateState } from '@netrobot/contracts';
+import { PluginFailure, type Scope } from '@netrobot/contracts';
+import type { UpdateState } from '@netrobot/contracts/api';
 import semver from 'semver';
-import { type Database, migrate } from '../data/database.js';
+import { type Database, goBackTo } from '../data/database.js';
+import { migrations } from '../product-data/migrations/index.js';
 import type { DataFolder } from '../data/folder.js';
 import { everywhere, getOption, setOption } from '../data/options.js';
 import { snapshot } from '../data/snapshot.js';
@@ -49,6 +51,8 @@ const bad = (message: string) => new PluginFailure('failed', message);
 
 /** Looks for new versions on GitHub, and installs one only when the owner says so. */
 export class Updates {
+  /** The version of the runtime in the newest release. */
+  private runtime: { release: string; version: string } | undefined;
   private found: { at: number; release?: Release } | undefined;
 
   constructor(private readonly options: UpdatesOptions) {}
@@ -83,7 +87,7 @@ export class Updates {
       const release = await this.newest(choices.channel);
       if (!release) return state;
       const next = semver.clean(release.tag_name)!;
-      return { ...state, newer: next, breaks: this.breaks(next) };
+      return { ...state, newer: next, breaks: await this.breaks(release) };
     } catch (error) {
       return { ...state, problem: (error as Error).message };
     }
@@ -98,7 +102,7 @@ export class Updates {
     if (!release || semver.clean(release.tag_name) !== version) {
       throw bad('That version is not the newest any more. Look again.');
     }
-    const breaks = this.breaks(version);
+    const breaks = await this.breaks(release);
     if (breaks.length > 0 && !anyway) {
       throw bad(`These plugins would stop working: ${breaks.join(', ')}.`);
     }
@@ -144,17 +148,24 @@ export class Updates {
     const own = new URL('../../../../migrations.json', import.meta.url);
     const target = await readFile(list, 'utf8')
       .catch(() => readFile(own, 'utf8'))
-      .then((text) => (JSON.parse(text) as string[]).at(-1));
-    if (target === undefined) throw bad('The version before cannot be found.');
-    await migrate(db, target);
+      .then((text) => JSON.parse(text) as string[]);
+    if (target.length === 0) throw bad('The version before cannot be found.');
+    await goBackTo(db, target, migrations);
     await this.save({ version: current.previous });
   }
 
-  private breaks(version: string): string[] {
+  /** The added plugins that do not work with the runtime inside a release. */
+  private async breaks(release: Release): Promise<string[]> {
+    if (!this.options.packages.some(({ bundled }) => !bundled)) return [];
+    if (this.runtime?.release !== release.tag_name) {
+      const version = (await this.download(release, 'RUNTIME_VERSION')).toString('utf8').trim();
+      this.runtime = { release: release.tag_name, version };
+    }
+    const { version } = this.runtime;
     return this.options.packages
       .filter(
         ({ bundled, manifest }) =>
-          !bundled && !semver.satisfies(version, manifest.netrobot, { includePrerelease: true }),
+          !bundled && !semver.satisfies(version, manifest.runtime, { includePrerelease: true }),
       )
       .map(({ manifest }) => manifest.name);
   }

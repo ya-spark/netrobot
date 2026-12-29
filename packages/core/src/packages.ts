@@ -7,6 +7,7 @@ import {
   type Manifest,
   manifestFile,
   pluginTypes,
+  runtimeVersion,
 } from '@netrobot/contracts';
 import semver from 'semver';
 import { settingsProblem } from './services/settings.js';
@@ -15,7 +16,7 @@ import { settingsProblem } from './services/settings.js';
 export interface PluginPackage {
   manifest: Manifest;
   folder: string;
-  /** Comes with NetroBot, so it runs in the main process. */
+  /** Comes with the product, so it runs in the main process. */
   bundled: boolean;
 }
 
@@ -25,10 +26,16 @@ export interface BadPackage {
   problems: string[];
 }
 
+export interface ReadOptions {
+  bundled: boolean;
+  /** Of the runtime. Only a test uses another one. */
+  version?: string;
+}
+
 /** Reads a plugin's details and checks them, without running any of its code. */
 export async function readPackage(
   folder: string,
-  { bundled, version }: { bundled: boolean; version: string },
+  { bundled, version = runtimeVersion }: ReadOptions,
 ): Promise<PluginPackage | BadPackage> {
   const bad = (...problems: string[]) => ({ folder, problems });
   let content: unknown;
@@ -45,14 +52,14 @@ export async function readPackage(
   if (!checked.ok) return bad(...checked.problems);
   const { manifest } = checked;
 
-  if (!semver.satisfies(version, manifest.netrobot, { includePrerelease: true })) {
+  if (!semver.satisfies(version, manifest.runtime, { includePrerelease: true })) {
     return bad(
-      `${manifest.name} works with NetroBot ${manifest.netrobot}, and this is ${version}.`,
+      `${manifest.name} works with version ${manifest.runtime} of the runtime, and this is ${version}.`,
     );
   }
   if (manifest.interface !== interfaceVersion) {
     return bad(
-      `${manifest.name} uses version ${manifest.interface} of the plugin interface, and this NetroBot uses version ${interfaceVersion}.`,
+      `${manifest.name} uses version ${manifest.interface} of the plugin interface, and this runtime uses version ${interfaceVersion}.`,
     );
   }
   const problem = settingsProblem(manifest);
@@ -81,7 +88,7 @@ export async function readPackage(
 /** Reads every plugin in a folder laid out as `<type>/<name>/`. */
 export async function readPackages(
   root: string,
-  options: { bundled: boolean; version: string },
+  options: ReadOptions,
 ): Promise<(PluginPackage | BadPackage)[]> {
   const found: (PluginPackage | BadPackage)[] = [];
   for (const type of pluginTypes) {

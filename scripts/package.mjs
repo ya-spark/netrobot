@@ -24,7 +24,7 @@ for (const file of ['package.json', 'package-lock.json', 'LICENSE', 'README.md']
   await cp(join(root, file), join(out, file));
 }
 for (const workspace of workspaces) {
-  for (const part of ['package.json', 'netrobot.plugin.json', 'dist']) {
+  for (const part of ['package.json', 'netro.plugin.json', 'dist']) {
     await cp(join(root, workspace, part), join(out, workspace, part), {
       recursive: true,
       filter: (path) => !/\.(test\.js|d\.ts|map)$/.test(path),
@@ -88,8 +88,12 @@ await cp(
 if (!windows) await chmod(join(out, 'netrobot'), 0o755);
 await cp(join(root, 'installer', 'launch.mjs'), join(out, 'launch.mjs'));
 // Says which data this version understands, so that a newer one can convert back to it.
-const { migrations } = await import(
-  new URL('../packages/core/dist/data/migrations/index.js', import.meta.url).href
-);
-await writeFile(join(out, 'migrations.json'), JSON.stringify(Object.keys(migrations)));
+const steps = [];
+for (const part of ['data', 'product-data']) {
+  const { migrations } = await import(
+    new URL(`../packages/core/dist/${part}/migrations/index.js`, import.meta.url).href
+  );
+  steps.push(...Object.keys(migrations));
+}
+await writeFile(join(out, 'migrations.json'), JSON.stringify(steps.sort()));
 console.log(`Made ${out}`);

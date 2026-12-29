@@ -1,4 +1,5 @@
-import type { Agent, Memories, MemoryItem, MemoryPlace, Profile } from '@netrobot/contracts';
+import type { Agent, MemoryItem, MemoryPlace } from '@netrobot/contracts';
+import type { Memories, Profile } from '@netrobot/contracts/api';
 import { type ChangeEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

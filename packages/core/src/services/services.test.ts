@@ -5,7 +5,8 @@ import type { Json, Manifest, Migration, Query, Scope, Store } from '@netrobot/c
 import { fakeCore } from '@netrobot/plugin-sdk/testing';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type Database, openDatabase } from '../data/database.js';
-import { type DataFolder, dataFolder, prepareFolder } from '../data/folder.js';
+import { type DataFolder, prepareFolder } from '../data/folder.js';
+import { dataFolder } from '../product-data/folder.js';
 import { Secrets } from '../data/secrets.js';
 import { CoreChats, PluginChats } from './chats.js';
 import { moveData } from './data-steps.js';

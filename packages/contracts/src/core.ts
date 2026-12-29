@@ -4,7 +4,7 @@ import type { Id, Json, Page, Scope, Time } from './basics.js';
 import type { EventName, PluginType } from './manifest.js';
 import type { MemoryPlace } from './memory.js';
 import type { Interfaces, PluginState } from './plugin.js';
-import type { JobStatus, Step } from './runtime.js';
+import type { JobStatus, Step } from './framework.js';
 import type { Action, Permission } from './safety.js';
 
 /** What the core gives a plugin when it starts. */
@@ -18,7 +18,7 @@ export interface Core {
   readonly folder: string;
   /** Uploads and documents, kept by the core and passed on by id. */
   readonly files: Files;
-  /** Chats and messages, kept by the core so that every runtime sees the same ones. */
+  /** Chats and messages, kept by the core so that every framework sees the same ones. */
   readonly chats: Chats;
   /**
    * The active plugin of a type. Refused unless listed in `permissions.use`. AI requests
@@ -28,7 +28,7 @@ export interface Core {
   /** The memories of the agent that a scope is for. */
   memories(scope: Scope): Promise<MemoryPlace[]>;
   /**
-   * For the runtime: what the agent of this scope is told about the person, how it should talk
+   * For the framework: what the agent of this scope is told about the person, how it should talk
    * and the rules they gave it. Empty for any other plugin.
    */
   profile(scope: Scope): Promise<string>;
@@ -36,9 +36,9 @@ export interface Core {
   /**
    * Asks the safety plugin, then runs the action or refuses it. The core already does this
    * when a plugin uses `Tools.call` or `Channel.send`. A plugin uses it for any other action
-   * with an effect outside NetroBot.
+   * with an effect outside the product.
    *
-   * The same `callId` never acts twice, and gives the same result again. If NetroBot stopped in
+   * The same `callId` never acts twice, and gives the same result again. If the product stopped in
    * the middle of it, it fails, because nobody can know whether it happened. Only an action that
    * reads or drafts is then done again.
    */
@@ -149,7 +149,7 @@ export interface EventBus {
   ): Promise<void>;
 }
 
-/** Changes to NetroBot itself, such as those the main assistant asks for. */
+/** Changes to the product itself, such as those the main assistant asks for. */
 export interface Manage {
   plugins(
     scope: Scope,

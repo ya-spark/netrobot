@@ -1,0 +1,17 @@
+{
+  "id": "example-framework",
+  "type": "framework",
+  "name": "Example framework",
+  "description": "Only for tests.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": "./index.js",
+  "permissions": {
+    "use": ["agents", "models", "memory", "gateways"]
+  },
+  "dataVersion": 1
+}

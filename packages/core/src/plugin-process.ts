@@ -52,7 +52,7 @@ const peer: Peer = new Peer(
 );
 const serve: Record<string, (...args: never[]) => unknown> = {};
 
-// Never outlive NetroBot.
+// Never outlive the product.
 process.on('disconnect', () => process.exit());
 // Pressing Ctrl+C reaches every process. The main one decides when this one stops.
 process.on('SIGINT', () => undefined);

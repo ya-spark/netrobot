@@ -1,13 +1,5 @@
-import type {
-  Activity,
-  Agent,
-  GatewayView,
-  LibraryView,
-  Memories,
-  Page,
-  PluginForm,
-  Template,
-} from '@netrobot/contracts';
+import type { Activity, Agent, Page, PluginForm, Template } from '@netrobot/contracts';
+import type { GatewayView, LibraryView, Memories } from '@netrobot/contracts/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
@@ -314,7 +306,7 @@ const tabs: [string, string][] = [
   ['automation', words.types.automation],
   ['safety', words.types.safety],
   ['agents', words.types.agents],
-  ['runtime', words.types.runtime],
+  ['framework', words.types.framework],
   ['accounts', words.types.accounts],
   ['add', words.addPlugin],
 ];

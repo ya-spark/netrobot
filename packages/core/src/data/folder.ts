@@ -1,9 +1,10 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 /** Everything that belongs to the user, in one place outside the program's own folder. */
 export interface DataFolder {
+  /** Of the product, such as "netrobot". */
+  name: string;
   root: string;
   database: string;
   /** The main key. Never put in a backup beside the data it opens. */
@@ -18,12 +19,13 @@ export interface DataFolder {
   logs: string;
 }
 
-/** `NETROBOT_DATA` chooses another place. */
-export function dataFolder(root = process.env.NETROBOT_DATA || join(homedir(), '.netrobot')) {
+/** Where a product keeps its data. Its name is on the database, the logs and the backups. */
+export function productFolder(name: string, root: string) {
   const at = (name: string) => join(resolve(root), name);
   return {
+    name,
     root: resolve(root),
-    database: at('netrobot.db'),
+    database: at(`${name}.db`),
     key: at('key'),
     files: at('files'),
     libraries: at('libraries'),

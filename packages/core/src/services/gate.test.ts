@@ -258,7 +258,7 @@ test('a password in a result never reaches the agent', async () => {
 
 test('while paused, nothing goes ahead, not even what was just allowed', async () => {
   await pause.set('home', true);
-  await expect(act()).rejects.toMatchObject({ message: 'NetroBot is paused.', retry: true });
+  await expect(act()).rejects.toMatchObject({ message: 'Everything is paused.', retry: true });
   pause = await Pause.open(db);
   gate = newGate();
   await expect(act()).rejects.toThrow('paused');

@@ -8,7 +8,7 @@ export interface Who {
   jobId?: Id;
 }
 
-/** Makes scopes, and recognises its own. They are good until NetroBot stops. */
+/** Makes scopes, and recognises its own. They are good until the product stops. */
 export class Scopes {
   private readonly key = randomBytes(32);
 

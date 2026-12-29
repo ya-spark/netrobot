@@ -5,7 +5,7 @@ import type { Json } from './basics.js';
 export const pluginTypes = [
   'accounts',
   'agents',
-  'runtime',
+  'framework',
   'models',
   'memory',
   'gateways',
@@ -20,7 +20,7 @@ export type PluginType = (typeof pluginTypes)[number];
 export const singleTypes: readonly PluginType[] = [
   'accounts',
   'agents',
-  'runtime',
+  'framework',
   'memory',
   'gateways',
   'safety',
@@ -29,7 +29,13 @@ export const singleTypes: readonly PluginType[] = [
 /** The current major version of each type's interface. */
 export const interfaceVersion = 1;
 
-export const manifestFile = 'netrobot.plugin.json';
+/**
+ * The version of the runtime, which a plugin must work with. It goes up with every change that a
+ * plugin or a product can notice.
+ */
+export const runtimeVersion = '0.1.0';
+
+export const manifestFile = 'netro.plugin.json';
 
 export const eventNames = [
   'message.received',
@@ -112,7 +118,7 @@ const toolFacts = z.strictObject({
 
 /** How a person signs in to the service behind a tool server. */
 export type SignInSpec = z.infer<typeof signIn>;
-/** What a package that comes with NetroBot says one of its tools does. */
+/** What a package that comes with the product says one of its tools does. */
 export type ToolFacts = z.infer<typeof toolFacts>;
 
 /** All refused unless listed here and accepted by the owner. */
@@ -127,11 +133,11 @@ export interface Permissions {
   files?: { path: string; write: boolean }[] | undefined;
   /** Programs it may run. */
   commands?: string[] | undefined;
-  /** May ask the core to change NetroBot itself, through `Core.manage`. */
+  /** May ask the core to change the product itself, through `Core.manage`. */
   manage?: boolean | undefined;
 }
 
-/** What `netrobot.plugin.json` holds. The core reads it without running any plugin code. */
+/** What `netro.plugin.json` holds. The core reads it without running any plugin code. */
 export interface Manifest {
   /** Such as "memory-simple". Never changes. */
   id: string;
@@ -140,8 +146,8 @@ export interface Manifest {
   description: string;
   author: { name: string; url?: string | undefined };
   version: string;
-  /** NetroBot versions it works with, such as ">=1.2 <3". */
-  netrobot: string;
+  /** Versions of the runtime it works with, such as ">=1.2 <3". */
+  runtime: string;
   /** Major version of its type's interface. */
   interface: number;
   /** The file to start. A tool plugin gives an MCP server instead. */
@@ -151,7 +157,7 @@ export interface Manifest {
   settings?: { [key: string]: Json } | undefined;
   /** For a tool server that needs an account. */
   signIn?: SignInSpec | undefined;
-  /** What its tools do. Believed only for a package that comes with NetroBot. */
+  /** What its tools do. Believed only for a package that comes with the product. */
   tools?: Record<string, ToolFacts> | undefined;
   /** Goes up by one each time the plugin stores its data differently. */
   dataVersion: number;
@@ -170,11 +176,11 @@ const manifest = z
     description: text,
     author: z.strictObject({ name: text, url: z.url({ protocol: /^https?$/ }).optional() }),
     version: z.string().refine((v) => semver.valid(v) === v, 'must be a version such as "1.0.0"'),
-    netrobot: z
+    runtime: z
       .string()
       .refine(
         (v) => v.trim() !== '' && semver.validRange(v) !== null,
-        'must say which NetroBot versions it works with, such as ">=1.2 <3"',
+        'must say which versions of the runtime it works with, such as ">=1.2 <3"',
       ),
     interface: z.int().min(1),
     entry: z.union(
@@ -197,7 +203,7 @@ const manifest = z
   })
   .superRefine(({ type, entry, permissions }, ctx) => {
     const isServer = typeof entry !== 'string';
-    // Tools that change NetroBot need the core, which a server cannot reach, so they are code.
+    // Tools that change the product need the core, which a server cannot reach, so they are code.
     const own = type === 'tools' && !isServer && permissions.manage === true;
     if ((type === 'tools') !== isServer && !own) {
       ctx.addIssue({

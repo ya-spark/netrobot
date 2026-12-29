@@ -41,7 +41,7 @@ const manifest = (extra: object = {}) =>
     description: 'Does a thing',
     author: { name: 'Someone' },
     version: '1.0.0',
-    netrobot: '>=0.0.0',
+    runtime: '>=0.0.0',
     interface: 1,
     entry: { mcp: { url: 'https://example.com/mcp' } },
     permissions: { network: ['example.com'] },
@@ -53,7 +53,7 @@ const zip = (files: Record<string, string>) =>
 const ids = () => netrobot.status().map(({ id }) => id);
 
 test('a plugin is read, added and deleted without touching a file', async () => {
-  const bytes = zip({ 'my-tool/netrobot.plugin.json': manifest() });
+  const bytes = zip({ 'my-tool/netro.plugin.json': manifest() });
   const read = await netrobot.library.fromFile(person(), bytes);
   expect(read).toMatchObject({ name: 'My tool', author: 'Someone', needsPassword: false });
   expect(ids()).not.toContain('my-tool');
@@ -65,8 +65,8 @@ test('a plugin is read, added and deleted without touching a file', async () => 
 });
 
 test('a damaged plugin, or one for another version, is refused', async () => {
-  for (const extra of [{ netrobot: '>=99' }, { type: 'nonsense' }]) {
-    const bytes = zip({ 'netrobot.plugin.json': manifest(extra) });
+  for (const extra of [{ runtime: '>=99' }, { type: 'nonsense' }]) {
+    const bytes = zip({ 'netro.plugin.json': manifest(extra) });
     await expect(netrobot.library.fromFile(person(), bytes)).rejects.toMatchObject({
       code: 'invalid',
     });

@@ -242,7 +242,7 @@ function safeNames(names: string[]) {
   };
 }
 
-/** Tools are only described. NetroBot runs them, after asking its safety plugin. */
+/** Tools are only described. The product runs them, after asking its safety plugin. */
 function toTools(tools: ToolInfo[], safe: (name: string) => string): ToolSet {
   return Object.fromEntries(
     tools.map(({ name, description, input }) => [

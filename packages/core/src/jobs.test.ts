@@ -32,8 +32,8 @@ async function packages(path: string): Promise<PluginPackage[]> {
 /** The test plugins, with the runtime that NetroBot comes with. */
 async function start() {
   const items = [
-    ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'runtime'),
-    ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'runtime'),
+    ...(await packages('../test-plugins/good/')).filter((i) => i.manifest.type !== 'framework'),
+    ...(await packages('../../../plugins/')).filter((i) => i.manifest.type === 'framework'),
   ];
   await netrobot?.stop();
   netrobot = await NetroBot.start({ folder, packages: items });
@@ -146,7 +146,7 @@ test('a chat carries on after changing from LangGraph to Strands and back', asyn
   await becomes(waiting.id, 'waiting');
 
   const { others } = await netrobot!.library.shelf(person());
-  expect(others).toContainEqual({ id: 'strands', name: 'Strands', type: 'runtime' });
+  expect(others).toContainEqual({ id: 'strands', name: 'Strands', type: 'framework' });
   const change = await netrobot!.library.plan(person(), 'strands');
   expect(change).toMatchObject({ replaces: 'LangGraph', jobs: [`use ${echo}`] });
   await expect(netrobot!.library.use(person(), 'strands')).rejects.toThrow('not finished');
@@ -154,7 +154,7 @@ test('a chat carries on after changing from LangGraph to Strands and back', asyn
 
   const next = await netrobot!.jobs.send(person(), { agentId, chatId: first.chatId, text: 'on' });
   await becomes(next.id, 'done');
-  await netrobot!.library.goBack(person(), 'runtime');
+  await netrobot!.library.goBack(person(), 'framework');
   const last = await netrobot!.jobs.send(person(), { agentId, chatId: first.chatId, text: 'back' });
   await becomes(last.id, 'done');
   expect(await replies(first.chatId)).toEqual([

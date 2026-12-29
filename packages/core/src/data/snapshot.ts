@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { PluginFailure } from '@netrobot/contracts';
 import { unzipSync, zipSync } from 'fflate';
 import { sql } from 'kysely';
@@ -8,10 +8,8 @@ import { connect, type Database } from './database.js';
 import { type DataFolder, prepareFolder } from './folder.js';
 import { Secrets } from './secrets.js';
 
-const name = /^netrobot-backup-.+\.zip$/;
 /** What is the user's. Never the main key, older backups or logs. */
 const kept = ['files', 'libraries', 'plugins', 'plugin-data', 'skills'] as const;
-const inside = 'netrobot.db';
 
 async function walk(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
@@ -25,14 +23,14 @@ async function walk(folder: string): Promise<string[]> {
   return found.flat();
 }
 
-/** One file with everything, made while NetroBot runs. Gives its path. */
+/** One file with everything, made while the product runs. Gives its path. */
 export async function snapshot(db: Database, folder: DataFolder, to: string): Promise<string> {
   await mkdir(to, { recursive: true });
   const copy = join(folder.backups, `.copy-${randomUUID()}.db`);
   const entries: Record<string, Uint8Array> = {};
   try {
     await sql`vacuum into ${copy}`.execute(db);
-    entries[inside] = await readFile(copy);
+    entries[basename(folder.database)] = await readFile(copy);
   } finally {
     await rm(copy, { force: true });
   }
@@ -42,35 +40,37 @@ export async function snapshot(db: Database, folder: DataFolder, to: string): Pr
     }
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const path = join(to, `netrobot-backup-${stamp}.zip`);
+  const path = join(to, `${folder.name}-backup-${stamp}.zip`);
   // Written under another name first, so that a half-written file is never taken for a backup.
   await writeFile(`${path}.part`, zipSync(entries, { level: 6 }), { mode: 0o600 });
   await rename(`${path}.part`, path);
   return path;
 }
 
-/** The backups in a folder, newest first. */
-export async function snapshots(folder: string): Promise<string[]> {
+/** The backups that a product made in a folder, newest first. */
+export async function snapshots(folder: string, name: string): Promise<string[]> {
   const found = await readdir(folder).catch(() => []);
   return found
-    .filter((file) => name.test(file))
+    .filter((file) => file.startsWith(`${name}-backup-`) && file.endsWith('.zip'))
     .sort()
     .reverse();
 }
 
-export async function prune(folder: string, keep: number): Promise<void> {
-  for (const file of (await snapshots(folder)).slice(keep)) {
+export async function prune(folder: string, name: string, keep: number): Promise<void> {
+  for (const file of (await snapshots(folder, name)).slice(keep)) {
     await rm(join(folder, file), { force: true });
   }
 }
 
 /**
- * Puts a backup in place of the data. Only while NetroBot is stopped. Passwords and keys that
+ * Puts a backup in place of the data. Only while the product is stopped. Passwords and keys that
  * this computer's main key cannot open are taken out, and have to be typed again.
  */
 export async function restore(file: string, folder: DataFolder): Promise<{ lostKeys: boolean }> {
   const entries = unzipSync(await readFile(file));
-  if (!entries[inside]) throw new PluginFailure('invalid', 'This is not a NetroBot backup.');
+  const inside = basename(folder.database);
+  if (!entries[inside])
+    throw new PluginFailure('invalid', 'This is not a backup that can be used here.');
   await prepareFolder(folder);
   const fresh = join(folder.root, `.restoring-${randomUUID()}`);
   for (const [path, bytes] of Object.entries(entries)) {
@@ -78,7 +78,7 @@ export async function restore(file: string, folder: DataFolder): Promise<{ lostK
     const part = path.split('/')[0]!;
     const known = path === inside || (kept as readonly string[]).includes(part);
     if (!known || !to.startsWith(fresh + sep)) {
-      throw new PluginFailure('invalid', 'This backup is not as NetroBot makes them.');
+      throw new PluginFailure('invalid', 'This backup is damaged or was changed.');
     }
     await mkdir(dirname(to), { recursive: true, mode: 0o700 });
     await writeFile(to, bytes, { mode: 0o600 });

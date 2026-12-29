@@ -1,4 +1,5 @@
-import type { Agent, Schedule } from '@netrobot/contracts';
+import type { Agent } from '@netrobot/contracts';
+import type { Schedule } from '@netrobot/contracts/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

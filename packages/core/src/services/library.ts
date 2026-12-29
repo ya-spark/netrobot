@@ -34,7 +34,6 @@ export interface LibraryOptions {
   replacer: () => Replacer;
   /** Whether this is the owner's password. */
   password: (typed: string) => Promise<boolean>;
-  version: string;
   /** What a job was asked to do, for showing it to the owner. */
   describe: (scope: Scope, job: Job) => Promise<string>;
 }
@@ -95,7 +94,7 @@ export class Library {
     }
   }
 
-  /** Takes a plugin away. One that came with NetroBot is switched off, and can come back. */
+  /** Takes a plugin away. One that came with the product is switched off, and can come back. */
   async remove(scope: Scope, id: string, { data = false } = {}): Promise<void> {
     this.person(scope);
     const item = this.find(id);
@@ -103,7 +102,7 @@ export class Library {
     const running = this.options.plugins().live();
     const inUse = running.some((loaded) => loaded.package.manifest.id === id);
     if (inUse && singleTypes.includes(type)) {
-      throw bad(`NetroBot needs ${name}. Add its replacement first.`);
+      throw bad(`Nothing works without ${name}. Add its replacement first.`);
     }
     if (type === 'models') {
       const agents = await this.options.plugins().use('agents');
@@ -231,7 +230,7 @@ export class Library {
       await mkdir(dirname(to), { recursive: true });
       await writeFile(to, bytes);
     }
-    const item = await readPackage(folder, { bundled: false, version: this.options.version });
+    const item = await readPackage(folder, { bundled: false });
     if (!('manifest' in item)) throw bad(item.problems.join(' '));
     const { id, type, name, description, author, version, permissions } = item.manifest;
     this.refuseIfHere(id);

@@ -83,7 +83,7 @@ export class Connections {
       description: web ? server.url : [server.command, ...server.args].join(' '),
       author: { name: addedBy },
       version: '1.0.0',
-      netrobot: '>=0.0.0',
+      runtime: '>=0.0.0',
       interface: 1,
       entry: {
         mcp: web ? { url: server.url } : { command: server.command, args: server.args },
@@ -94,7 +94,7 @@ export class Connections {
     const home = join(folder, 'tools', id);
     await mkdir(home, { recursive: true });
     await writeFile(join(home, manifestFile), JSON.stringify(manifest, null, 2));
-    const item = await readPackage(home, { bundled: false, version: '0.0.0' });
+    const item = await readPackage(home, { bundled: false });
     if (!('manifest' in item)) {
       await rm(home, { recursive: true, force: true });
       throw new PluginFailure('invalid', item.problems.join(' '));
@@ -186,7 +186,7 @@ export class Connections {
 
   /**
    * What the core takes a tool to do. A tool's own word is only a claim. One that came with
-   * NetroBot asks a person unless a rule covers it. For one the owner added, the owner says.
+   * The product asks a person unless a rule covers it. For one the owner added, the owner says.
    */
   async effect(pluginId: string, tool: string): Promise<Effect> {
     const found = this.options.packages.find(({ manifest }) => manifest.id === pluginId);
@@ -356,7 +356,7 @@ export class Connections {
       redirect_uri: redirectUri,
     });
     if (!answer.refresh_token) {
-      throw new PluginFailure('failed', 'The sign-in did not allow NetroBot to stay connected.');
+      throw new PluginFailure('failed', 'The sign-in did not allow the connection to stay.');
     }
     const tokens: Tokens = {
       oauth: {

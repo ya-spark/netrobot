@@ -7,7 +7,7 @@ import { exampleChannel, ExampleChatApp } from './channels.js';
 import { exampleGateways } from './gateways.js';
 import { exampleMemory } from './memory.js';
 import { exampleModels } from './models.js';
-import { exampleRuntime } from './runtime.js';
+import { exampleFramework } from './framework.js';
 import { exampleSafety } from './safety.js';
 import { exampleTools } from './tools.js';
 
@@ -19,7 +19,7 @@ export const examples = {
   accounts: (password: string): Plugin<'accounts'> =>
     definePlugin('accounts', { start: (core) => exampleAccounts(core, password), stop }),
   agents: () => definePlugin('agents', { start: exampleAgents, stop }),
-  runtime: () => definePlugin('runtime', { start: exampleRuntime, stop }),
+  framework: () => definePlugin('framework', { start: exampleFramework, stop }),
   models: () => definePlugin('models', { start: async () => exampleModels(), stop }),
   memory: () => definePlugin('memory', { start: exampleMemory, stop }),
   gateways: () => definePlugin('gateways', { start: exampleGateways, stop }),

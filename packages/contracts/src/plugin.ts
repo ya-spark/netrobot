@@ -8,7 +8,7 @@ import type { Gateways, Tools } from './gateways.js';
 import type { PluginType } from './manifest.js';
 import type { Memory } from './memory.js';
 import type { Models } from './models.js';
-import type { Runtime } from './runtime.js';
+import type { Framework } from './framework.js';
 import type { Safety } from './safety.js';
 
 export type PluginState = 'installed' | 'starting' | 'active' | 'stopping' | 'off' | 'failed';
@@ -17,7 +17,7 @@ export type PluginState = 'installed' | 'starting' | 'active' | 'stopping' | 'of
 export interface Interfaces {
   accounts: Accounts;
   agents: Agents;
-  runtime: Runtime;
+  framework: Framework;
   models: Models;
   memory: Memory;
   gateways: Gateways;

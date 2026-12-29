@@ -74,7 +74,7 @@ export interface LearnerOptions {
   events: EventHub;
   plugins: () => Plugins;
   costs: Costs;
-  /** Removes passwords and keys that NetroBot holds. */
+  /** Removes passwords and keys that the product holds. */
   clean: (text: string) => string;
   log: Log;
 }

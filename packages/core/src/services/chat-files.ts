@@ -74,7 +74,7 @@ const tools = (names: string[]): ToolInfo[] => [
 
 /**
  * The files that agents write in a chat. The core offers the tools itself, so they work with every
- * runtime, and an agent only ever reaches the files of the chat it is working in.
+ * framework, and an agent only ever reaches the files of the chat it is working in.
  */
 export class ChatFiles {
   constructor(private readonly options: ChatFilesOptions) {}

@@ -3,8 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Kysely, sql } from 'kysely';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { connect, type Database, migrate, openDatabase } from './database.js';
-import { dataFolder, prepareFolder } from './folder.js';
+import { openDatabase, withOwnTables } from '../product-data/database.js';
+import { migrations as own } from '../product-data/migrations/index.js';
+import {
+  connect,
+  type Database,
+  goBackTo,
+  migrate,
+  openDatabase as openPlain,
+} from './database.js';
+import { prepareFolder } from './folder.js';
+import { dataFolder } from '../product-data/folder.js';
 import { migrations } from './migrations/index.js';
 
 let root: string;
@@ -25,7 +34,7 @@ function at(name: string) {
   return db;
 }
 
-const steps = Object.keys(migrations);
+const steps = Object.keys({ ...migrations, ...own }).sort();
 
 type Column = { name: string; type: string; notnull: number; pk: number };
 
@@ -88,38 +97,38 @@ test("the user's data is not in the program's own folder", () => {
 
 test.each(steps)('going back from %s, and forward again, loses nothing', async (step) => {
   const db = at('data.db');
-  await migrate(db, step);
+  await migrate(db, own, step);
   await fill(db);
   const before = await contents(db);
   expect(Object.values(before).every(({ length }) => length === 1)).toBe(true);
 
   const previous = steps[steps.indexOf(step) - 1] ?? null;
-  await migrate(db, previous);
+  await migrate(db, own, previous);
   // An older version finds everything as it would have made it.
   const fresh = at('fresh.db');
-  await migrate(fresh, previous);
+  await migrate(fresh, own, previous);
   expect(await shape(db)).toMatchObject(await shape(fresh));
 
-  await migrate(db, step);
+  await migrate(db, own, step);
   expect(await contents(db)).toEqual(before);
 });
 
 test('all the way back and forward loses nothing', async () => {
   const db = at('data.db');
-  await migrate(db);
+  await migrate(db, own);
   await fill(db);
   const [before, form] = [await contents(db), await shape(db)];
-  await migrate(db, null);
-  await migrate(db);
+  await migrate(db, own, null);
+  await migrate(db, own);
   expect(await contents(db)).toEqual(before);
   expect(await shape(db)).toEqual(form);
 });
 
 test('a migration that fails leaves nothing half done', async () => {
   const db = at('data.db');
-  await migrate(db);
+  await migrate(db, own);
   const bad = {
-    ...migrations,
+    ...own,
     '9999-bad': {
       async up(db: Kysely<never>) {
         await db.schema.createTable('half').addColumn('id', 'text').execute();
@@ -127,22 +136,66 @@ test('a migration that fails leaves nothing half done', async () => {
       },
     },
   };
-  await expect(migrate(db, '9999-bad', bad)).rejects.toThrow('stopped');
+  await expect(migrate(db, bad)).rejects.toThrow('stopped');
   expect(await contents(db)).not.toHaveProperty('half');
-  await migrate(db);
+  await migrate(db, own);
 });
 
 test('data from a newer version is refused, and not touched', async () => {
   const db = at('data.db');
-  const newer = { ...migrations, '9999-new': { up: async () => {} } };
-  await migrate(db, '9999-new', newer);
-  await expect(migrate(db)).rejects.toThrow('a newer version of NetroBot');
-  await migrate(db, '9999-new', newer);
+  const newer = { ...own, '9999-new': { up: async () => {} } };
+  await migrate(db, newer);
+  await expect(migrate(db, own)).rejects.toThrow('a newer version');
+  await migrate(db, newer);
+});
+
+test('the runtime alone has none of the tables that only NetroBot uses', async () => {
+  const db = await openPlain(join(root, 'plain.db'));
+  open.push(db);
+  const tables = Object.keys(await contents(db));
+  expect(tables).toContain('jobs');
+  for (const name of ['sessions', 'schedules', 'senders', 'changes', 'libraries']) {
+    expect(tables).not.toContain(name);
+  }
+  // A product that is added later finds its place.
+  await migrate(db, own);
+  await withOwnTables(db).selectFrom('schedules').selectAll().execute();
+});
+
+test('a step can come before one that is already done, and going back undoes it', async () => {
+  const db = at('data.db');
+  await migrate(db, own);
+  await fill(db);
+  const before = await contents(db);
+  const added = {
+    ...own,
+    '0006-between': {
+      up: async (db: Kysely<never>) => {
+        await db.schema.createTable('between').ifNotExists().addColumn('id', 'text').execute();
+      },
+      down: async () => {},
+    },
+  };
+  await migrate(db, added);
+  expect(await contents(db)).toHaveProperty('between');
+  await goBackTo(db, steps, added);
+  // The version before does not know the new step, and still opens the data.
+  await migrate(db, own);
+  expect(await contents(db)).toMatchObject(before);
+
+  // On a new installation the step was done in the middle.
+  const fresh = at('fresh.db');
+  await migrate(fresh, added);
+  await fill(fresh);
+  const made = await contents(fresh);
+  await goBackTo(fresh, steps, added);
+  await migrate(fresh, own);
+  expect(await contents(fresh)).toEqual(made);
 });
 
 test('work beside a transaction that is undone is kept', async () => {
   const db = at('data.db');
-  await migrate(db);
+  await migrate(db, own);
   const option = (name: string) => ({ workspaceId: 'w', name, value: '1' });
   let beside: Promise<unknown> | undefined;
   const undone = db.transaction().execute(async (inside) => {

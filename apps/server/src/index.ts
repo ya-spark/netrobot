@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
-import type { ServerStatus } from '@netrobot/contracts';
+import type { ServerStatus } from '@netrobot/contracts/api';
 import {
   type BadPackage,
+  bringOldPlugins,
   dataFolder,
   openDatabase,
   prepareFolder,
@@ -63,9 +64,10 @@ export interface StartOptions extends ServerOptions {
 /** Every plugin that can be used, and what is wrong with the others. */
 async function findPlugins({ data, bundled = originals }: Pick<StartOptions, 'data' | 'bundled'>) {
   const folder = dataFolder(data);
+  await bringOldPlugins(folder);
   const found = [
-    ...(await readPackages(bundled, { bundled: true, version })),
-    ...(await readPackages(folder.plugins, { bundled: false, version })),
+    ...(await readPackages(bundled, { bundled: true })),
+    ...(await readPackages(folder.plugins, { bundled: false })),
   ];
   const packages = found.filter((item): item is PluginPackage => 'manifest' in item);
   const bad = found.filter((item): item is BadPackage => 'problems' in item);

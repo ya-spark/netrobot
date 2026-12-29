@@ -51,16 +51,16 @@ test('a scheduled backup runs on time and restores on another computer', async (
   await netrobot.backups.set(person(), { every: 'day', to, keep: 2 });
   await netrobot.backups.tick();
   await netrobot.backups.tick();
-  expect(await snapshots(to)).toHaveLength(1);
+  expect(await snapshots(to, 'netrobot')).toHaveLength(1);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
   await netrobot.backups.tick();
-  expect(await snapshots(to)).toHaveLength(2);
+  expect(await snapshots(to, 'netrobot')).toHaveLength(2);
   vi.useRealTimers();
 
   await netrobot.stop();
   const other = dataFolder(join(base, 'other'));
-  const [newest] = await snapshots(to);
+  const [newest] = await snapshots(to, 'netrobot');
   // Another computer has a main key of its own.
   await start(other);
   await netrobot.saveSettings(person(), 'openai', { apiKey: 'their-own' });

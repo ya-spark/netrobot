@@ -1,17 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import {
-  type Id,
-  PluginFailure,
-  type Rule,
-  type Run,
-  type Schedule,
-  type Scope,
-  toFailure,
-} from '@netrobot/contracts';
+import { type Id, PluginFailure, type Rule, type Scope, toFailure } from '@netrobot/contracts';
+import type { Run, Schedule } from '@netrobot/contracts/api';
 import { Cron } from 'croner';
-import type { Database } from '../data/database.js';
+import type { NetroBotDatabase } from '../product-data/database.js';
 import type { Log } from '../data/log.js';
-import type { Tables } from '../data/tables.js';
+import type { NetroBotTables } from '../product-data/tables.js';
 import type { Plugins } from '../plugins.js';
 import type { CoreChats } from './chats.js';
 import type { EventHub } from './events.js';
@@ -20,7 +13,7 @@ import type { Pause } from './pause.js';
 import type { Scopes } from './scopes.js';
 
 export interface SchedulerOptions {
-  db: Database;
+  db: NetroBotDatabase;
   scopes: Scopes;
   chats: CoreChats;
   events: EventHub;
@@ -39,7 +32,7 @@ const late = 3 * minute;
 /** How long to wait before each new try. */
 const waits = [1, 5, 15, 60].map((minutes) => minutes * minute);
 
-type Row = Tables['runs'];
+type Row = NetroBotTables['runs'];
 
 /**
  * Starts work at its time. A run that fails because something was out of reach is tried again,

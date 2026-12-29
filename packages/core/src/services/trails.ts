@@ -7,7 +7,7 @@ import type {
   JobEvent,
   JobStatus,
   Json,
-  Runtime,
+  Framework,
   Scope,
   Step,
   Trail,
@@ -20,7 +20,7 @@ import type { Log } from '../data/log.js';
 export interface TrailsOptions {
   db: Database;
   log: Log;
-  runtime: () => Promise<Runtime>;
+  framework: () => Promise<Framework>;
   /** Takes out passwords and keys. */
   clean: (text: string) => string;
   /** The file that a tool call wrote. */
@@ -45,13 +45,13 @@ interface Live {
   since: number;
   /** When the answer began, for as long as nothing else follows it. */
   answering: number | undefined;
-  /** Set when there is more to follow, although the runtime said that this stretch ended. */
+  /** Set when there is more to follow, although the framework said that this stretch ended. */
   more: boolean;
   tell: Set<(event?: JobEvent) => void>;
 }
 
 /**
- * Keeps what each job did on the way to its answer, to be shown with it. It follows the runtime
+ * Keeps what each job did on the way to its answer, to be shown with it. It follows the framework
  * itself, so that nothing is lost when no browser is open, or when one is opened halfway.
  */
 export class Trails {
@@ -62,7 +62,7 @@ export class Trails {
 
   constructor(private readonly options: TrailsOptions) {}
 
-  /** Called whenever the runtime was told to work on a job. */
+  /** Called whenever the framework was told to work on a job. */
   follow(scope: Scope, job: Job): void {
     const already = this.live.get(job.id);
     if (already) {
@@ -97,7 +97,7 @@ export class Trails {
       const trail = (await this.saved(scope.workspaceId, job.id)) ?? { steps: [], ms: 0 };
       yield { type: 'trail', trail, text: '' };
       // It says why, if the job failed.
-      yield* (await this.options.runtime()).watch(scope, job.id);
+      yield* (await this.options.framework()).watch(scope, job.id);
       return;
     }
     const events: (JobEvent | undefined)[] = [];
@@ -133,7 +133,7 @@ export class Trails {
     );
   }
 
-  /** The runtime stops next, and ends what is being followed. */
+  /** The framework stops next, and ends what is being followed. */
   stop(): void {
     this.stopped = true;
     for (const live of this.live.values()) for (const tell of live.tell) tell();
@@ -142,19 +142,19 @@ export class Trails {
   private async run(scope: Scope, live: Live): Promise<void> {
     const { id, chatId } = live.job;
     try {
-      const runtime = await this.options.runtime();
+      const framework = await this.options.framework();
       // Listening comes first, so that looking up what was saved misses nothing.
-      const steps = atOnce(runtime.watch(scope, id));
+      const steps = atOnce(framework.watch(scope, id));
       const earlier = await this.saved(live.workspaceId, id);
       if (earlier) {
         live.steps = earlier.steps;
         live.before = earlier.ms;
       }
-      let status = await this.take(live, steps, runtime, scope);
+      let status = await this.take(live, steps, framework, scope);
       while (!this.stopped && (live.more || status === 'running' || status === 'queued')) {
         live.more = false;
         await sleep(50);
-        status = await this.take(live, runtime.watch(scope, id), runtime, scope);
+        status = await this.take(live, framework.watch(scope, id), framework, scope);
       }
       if (!this.stopped && status !== 'waiting' && status !== 'paused') {
         for (const step of live.steps) {
@@ -179,7 +179,7 @@ export class Trails {
   private async take(
     live: Live,
     steps: AsyncIterable<Step>,
-    runtime: Runtime,
+    framework: Framework,
     scope: Scope,
   ): Promise<JobStatus> {
     let begun = false;
@@ -196,7 +196,7 @@ export class Trails {
     live.since = Date.now();
     live.answering = undefined;
     await this.save(live);
-    return runtime.status(scope, live.job.id);
+    return framework.status(scope, live.job.id);
   }
 
   private async add(live: Live, step: Step): Promise<void> {

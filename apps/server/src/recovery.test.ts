@@ -42,20 +42,20 @@ async function addBroken(type: string) {
     description: 'x',
     author: { name: 'x' },
     version: '1.0.0',
-    netrobot: '*',
+    runtime: '*',
     interface: 1,
     permissions: {},
     dataVersion: 1,
     entry: type === 'tools' ? { mcp: { command: 'no-such-program' } } : './index.mjs',
   };
-  await writeFile(join(folder, 'netrobot.plugin.json'), JSON.stringify(manifest));
+  await writeFile(join(folder, 'netro.plugin.json'), JSON.stringify(manifest));
   await writeFile(join(folder, 'index.mjs'), 'process.exit(1);');
 }
 
 test('brings back the originals when every added plugin is broken', async () => {
   // Each broken one is in use, as after a replacement that worked once.
   const { dataFolder, withRecovery } = await import('@netrobot/core');
-  const types = ['accounts', 'agents', 'runtime', 'memory', 'gateways', 'safety'];
+  const types = ['accounts', 'agents', 'framework', 'memory', 'gateways', 'safety'];
   const many = ['models', 'channels', 'automation', 'tools'];
   for (const type of [...types, ...many]) await addBroken(type);
   await withRecovery(dataFolder(data), [], async (recovery) => {

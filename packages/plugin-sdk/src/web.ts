@@ -58,7 +58,7 @@ function get(url: URL, allowed: (address: string) => boolean): Promise<IncomingM
       lookup: guarded(allowed),
       agent: false,
       signal: AbortSignal.timeout(20_000),
-      headers: { 'user-agent': 'NetroBot', accept: 'text/html,text/plain,application/json' },
+      headers: { 'user-agent': 'Netro', accept: 'text/html,text/plain,application/json' },
     })
       .on('response', done)
       .on('error', fail)

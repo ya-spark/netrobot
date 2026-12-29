@@ -1,0 +1,63 @@
+import type { Id, Time } from '@netrobot/contracts';
+import type { Tables } from '../data/tables.js';
+
+/** The runtime's tables, and those that only NetroBot has. */
+export interface NetroBotTables extends Tables {
+  sessions: {
+    /** A hash of what the browser holds. */
+    id: string;
+    userId: Id;
+    mustChange: number;
+    expires: Time;
+  };
+
+  senders: {
+    workspaceId: string;
+    channelId: string;
+    senderId: string;
+    name: string;
+    state: 'waiting' | 'allowed' | 'blocked' | 'owner';
+    externalId: string;
+    agentId: string | null;
+    chatId: string | null;
+  };
+
+  changes: {
+    workspaceId: string;
+    id: string;
+    agentId: string;
+    change: string;
+    shown: string;
+    at: string;
+  };
+
+  /** When each schedule runs next, and the chat its work goes to. */
+  schedules: {
+    workspaceId: Id;
+    ruleId: Id;
+    spec: string;
+    next: Time | null;
+    chatId: Id | null;
+  };
+
+  /** Each time a schedule ran, or did not. */
+  runs: {
+    workspaceId: Id;
+    id: Id;
+    ruleId: Id;
+    at: Time;
+    jobId: Id | null;
+    state: 'started' | 'done' | 'retrying' | 'failed' | 'missed';
+    attempts: number;
+    nextTry: Time | null;
+    note: string | null;
+  };
+
+  libraries: { workspaceId: Id; id: Id; name: string; at: Time };
+
+  /** Folders on this computer that belong to a library. NetroBot never deletes one. */
+  libraryFolders: { workspaceId: Id; id: Id; libraryId: Id; name: string; path: string };
+
+  /** Which agents may use a library. With no row here, an agent cannot. */
+  libraryAgents: { workspaceId: Id; libraryId: Id; agentId: Id };
+}

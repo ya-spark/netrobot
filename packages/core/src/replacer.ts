@@ -49,14 +49,14 @@ export interface Plan {
   left: LeftBehind[];
   /** Why nothing can be moved, when the present plugin is broken. */
   unreadable?: string;
-  /** Jobs that have to be stopped, because another runtime cannot carry on with them. */
+  /** Jobs that have to be stopped, because another framework cannot carry on with them. */
   jobs: Job[];
 }
 
 type Activation = Omit<Tables['activations'], 'seq'> & { seq: number };
 
 /**
- * NetroBot never goes back to an older one of these by itself. The older safety plugin may not
+ * The product never goes back to an older one of these by itself. The older safety plugin may not
  * have a rule that was added since, and the older accounts plugin may still take an old password.
  */
 const ownerDecides: readonly PluginType[] = ['accounts', 'safety'];
@@ -84,7 +84,7 @@ export class Replacer {
     }
     const taken = new Set(active.map(({ slot }) => slot));
     const known = new Set(rows.map(({ pluginId }) => pluginId));
-    // The ones that come with NetroBot go first where only one can be on.
+    // The ones that come with the product go first where only one can be on.
     const fresh = [...this.core.packages].sort((a, b) => Number(b.bundled) - Number(a.bundled));
     for (const item of fresh) {
       const { id, type } = item.manifest;
@@ -229,7 +229,7 @@ export class Replacer {
     });
   }
 
-  /** Why NetroBot itself chose the plugin in a slot, if it did. */
+  /** Why the product itself chose the plugin in a slot, if it did. */
   async notes(): Promise<{ slot: string; note: string }[]> {
     const rows = await this.rows();
     return rows.flatMap(({ slot, note, state }) =>
@@ -280,7 +280,7 @@ export class Replacer {
     }
   }
 
-  /** When a plugin fails, the last one that worked takes over, so that NetroBot stays usable. */
+  /** When a plugin fails, the last one that worked takes over, so that the product stays usable. */
   private async fallBack(slot: string): Promise<void> {
     const { plugins, log } = this.core;
     const broken = plugins.current(slot);
@@ -301,7 +301,7 @@ export class Replacer {
     for (const choice of choices) {
       try {
         const opened = await plugins.open(choice);
-        const note = `${name} did not work, so NetroBot went back to ${choice.manifest.name}.`;
+        const note = `${name} did not work, so ${choice.manifest.name} is in use again.`;
         await this.record(slot, choice.manifest.id, opened.dataSet, note);
         plugins.swap(opened);
         if (broken) await plugins.close(broken);
@@ -341,11 +341,13 @@ export class Replacer {
   }
 
   private async jobs(old: Loaded): Promise<Job[]> {
-    if (old.package.manifest.type !== 'runtime' || !this.isActive(old.package.manifest.id)) {
+    if (old.package.manifest.type !== 'framework' || !this.isActive(old.package.manifest.id)) {
       return [];
     }
-    const runtime = this.core.plugins.direct<'runtime'>(old);
-    const all = await Promise.all((await this.scopes()).map((scope) => runtime.unfinished(scope)));
+    const framework = this.core.plugins.direct<'framework'>(old);
+    const all = await Promise.all(
+      (await this.scopes()).map((scope) => framework.unfinished(scope)),
+    );
     return all.flat().map(({ job }) => job);
   }
 
@@ -359,9 +361,9 @@ export class Replacer {
         `${jobs.length} ${one ? 'job is' : 'jobs are'} not finished. Finish or stop ${one ? 'it' : 'them'} first.`,
       );
     }
-    const runtime: Interfaces['runtime'] = this.core.plugins.direct<'runtime'>(old);
+    const framework: Interfaces['framework'] = this.core.plugins.direct<'framework'>(old);
     for (const scope of await this.scopes()) {
-      for (const { job } of await runtime.unfinished(scope)) await runtime.stop(scope, job.id);
+      for (const { job } of await framework.unfinished(scope)) await framework.stop(scope, job.id);
     }
   }
 

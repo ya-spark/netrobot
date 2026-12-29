@@ -253,7 +253,7 @@ test('gives up if the work under way takes too long', async () => {
 });
 
 test('unfinished jobs are listed, and stopped only if the owner agrees', async () => {
-  await start([...originals, second('runtime')]);
+  await start([...originals, second('framework')]);
   const gateway = await (
     await bot.plugins.use('gateways')
   ).save(person(), { name: 'Everyday', tools: [{ pluginId: 'example-tools' }] });
@@ -271,8 +271,8 @@ test('unfinished jobs are listed, and stopped only if the owner agrees', async (
   const text = `use ${gateway.id}.example-tools.echo`;
   const message = await bot.chats.add(person(), { chatId, from: 'user', text }, 'm');
   const scope = bot.scopes.make({ workspaceId: 'home', agentId: agent.id, jobId: 'job-1' });
-  const runtime = await bot.plugins.use('runtime');
-  await runtime.start(scope, {
+  const framework = await bot.plugins.use('framework');
+  await framework.start(scope, {
     id: 'job-1',
     agentId: agent.id,
     chatId,
@@ -280,17 +280,17 @@ test('unfinished jobs are listed, and stopped only if the owner agrees', async (
     from: { type: 'person', id: 'yas' },
   });
   // It waits for a person to allow the tool.
-  await vi.waitFor(async () => expect(await runtime.status(scope, 'job-1')).toBe('waiting'));
+  await vi.waitFor(async () => expect(await framework.status(scope, 'job-1')).toBe('waiting'));
 
-  const plan = await bot.replacer.plan(second('runtime'));
+  const plan = await bot.replacer.plan(second('framework'));
   expect(plan.jobs.map(({ id }) => id)).toEqual(['job-1']);
-  await expect(bot.replacer.replace(person(), second('runtime'), plan)).rejects.toThrow(
+  await expect(bot.replacer.replace(person(), second('framework'), plan)).rejects.toThrow(
     '1 job is not finished.',
   );
-  expect(inUse('runtime')).toBe('example-runtime');
-  expect(await runtime.status(scope, 'job-1')).toBe('waiting');
-  await bot.replacer.replace(person(), second('runtime'), plan, { stopJobs: true });
-  expect(inUse('runtime')).toBe('second-runtime');
+  expect(inUse('framework')).toBe('example-framework');
+  expect(await framework.status(scope, 'job-1')).toBe('waiting');
+  await bot.replacer.replace(person(), second('framework'), plan, { stopJobs: true });
+  expect(inUse('framework')).toBe('second-framework');
 });
 
 test('a broken plugin gives way to the last one that worked', async () => {
@@ -306,7 +306,7 @@ test('a broken plugin gives way to the last one that worked', async () => {
   expect(await bot.replacer.notes()).toEqual([
     {
       slot: 'memory',
-      note: 'Breaks later did not work, so NetroBot went back to Example memory.',
+      note: 'Breaks later did not work, so Example memory is in use again.',
     },
   ]);
   // What was saved since is kept, and one click away.
@@ -344,7 +344,7 @@ test('refuses what makes no sense', async () => {
   await expect(plan(one('memory'))).rejects.toThrow('is in use already');
   await expect(plan(one('tools'))).rejects.toThrow('A tool is not replaced');
   await expect(plan(second('automation'))).rejects.toThrow('nothing for Second automation');
-  const needsRuntime = second('models');
-  needsRuntime.manifest.permissions = { use: ['runtime'] };
-  await expect(plan(needsRuntime, 'example-models')).rejects.toThrow('need the other to start');
+  const needsFramework = second('models');
+  needsFramework.manifest.permissions = { use: ['framework'] };
+  await expect(plan(needsFramework, 'example-models')).rejects.toThrow('need the other to start');
 });

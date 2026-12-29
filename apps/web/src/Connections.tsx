@@ -1,4 +1,5 @@
-import type { Agent, GatewayView, ToolServer } from '@netrobot/contracts';
+import type { Agent, ToolServer } from '@netrobot/contracts';
+import type { GatewayView } from '@netrobot/contracts/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

@@ -64,7 +64,7 @@ async function model(url: string | URL | Request, init?: RequestInit) {
   );
 }
 
-async function start(runtime: string) {
+async function start(framework: string) {
   asked = [];
   says = [];
   hold = undefined;
@@ -76,7 +76,7 @@ async function start(runtime: string) {
     folder,
     packages: found
       .filter((item): item is PluginPackage => 'manifest' in item)
-      .filter(({ manifest }) => manifest.type !== 'runtime' || manifest.id === runtime),
+      .filter(({ manifest }) => manifest.type !== 'framework' || manifest.id === framework),
   });
   await netrobot.firstAgent(person());
   await netrobot.finishSetup(person(), 'ollama');
@@ -116,9 +116,9 @@ const file = (name: string, text: string): Said => ({
   call: { name: 'write_file', arguments: { name, text } },
 });
 
-describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
+describe.each(['langgraph', 'strands'])('with %s', (framework) => {
   test('what an agent thought and did is kept with its answer', async () => {
-    await start(runtime);
+    await start(framework);
     says = [
       { thinking: 'A plan is wanted.', content: 'I will write it.', ...file('plan', '# Plan') },
       { thinking: 'It is there.', content: 'It is ready.' },
@@ -142,7 +142,7 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
   });
 
   test('a file is written again as a new version, and goes with its chat', async () => {
-    await start(runtime);
+    await start(framework);
     says = [file('plan.md', '# One')];
     const { id, chatId } = await say('Write a plan');
     await ended(id);
@@ -180,13 +180,13 @@ describe.each(['langgraph', 'strands'])('with %s', (runtime) => {
   });
 
   test('one who writes from a channel is not offered files they could not see', async () => {
-    await start(runtime);
+    await start(framework);
     await ended((await say('Hi', { from: 'channel' })).id);
     expect(asked[0]!.tools!.map((tool) => tool.function.name)).not.toContain('write_file');
   });
 
   test('a new answer takes the place of the last one, once it is complete', async () => {
-    await start(runtime);
+    await start(framework);
     says = [{ content: 'First.' }];
     const first = await say('Hi');
     await ended(first.id);

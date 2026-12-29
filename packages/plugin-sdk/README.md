@@ -1,12 +1,12 @@
 # Plugin SDK
 
-Everything you need to write a NetroBot plugin. The interfaces are still drafts, and can change until the first public release.
+Everything you need to write a Netro plugin. The interfaces are still drafts, and can change until the first public release.
 
 ## Start from the example
 
 Copy the [starter folder](starter), a small memory plugin in one file:
 
-- `netrobot.plugin.json` says what the plugin is, and what it may do.
+- `netro.plugin.json` says what the plugin is, and what it may do.
 - `index.js` holds the code. It imports only `@netrobot/plugin-sdk`.
 - `index.test.js` runs every check that a memory plugin must pass.
 

@@ -6,13 +6,6 @@ import type { Generated } from 'kysely';
  * user, so that others can be added without a rewrite. JSON is kept as text.
  */
 export interface Tables {
-  sessions: {
-    /** A hash of what the browser holds. */
-    id: string;
-    userId: Id;
-    mustChange: number;
-    expires: Time;
-  };
   /** One AI request. */
   usage: {
     workspaceId: Id;
@@ -48,7 +41,7 @@ export interface Tables {
     result: Activity['result'];
     decidedBy: string;
   };
-  /** Choices about NetroBot itself. Those of a plugin are kept apart. */
+  /** Choices about the product itself. Those of a plugin are kept apart. */
   options: { workspaceId: Id; name: string; value: string };
 
   /** What plugins store, kept apart for each one. In these two, `pluginId` is its data set. */
@@ -125,51 +118,6 @@ export interface Tables {
   /** What a person changed an action to before allowing it. */
   edits: { workspaceId: Id; approvalId: Id; details: string };
 
-  /** When each schedule runs next, and the chat its work goes to. */
-  senders: {
-    workspaceId: string;
-    channelId: string;
-    senderId: string;
-    name: string;
-    state: 'waiting' | 'allowed' | 'blocked' | 'owner';
-    externalId: string;
-    agentId: string | null;
-    chatId: string | null;
-  };
-  changes: {
-    workspaceId: string;
-    id: string;
-    agentId: string;
-    change: string;
-    shown: string;
-    at: string;
-  };
-  schedules: {
-    workspaceId: Id;
-    ruleId: Id;
-    spec: string;
-    next: Time | null;
-    chatId: Id | null;
-  };
-  /** Each time a schedule ran, or did not. */
-  runs: {
-    workspaceId: Id;
-    id: Id;
-    ruleId: Id;
-    at: Time;
-    jobId: Id | null;
-    state: 'started' | 'done' | 'retrying' | 'failed' | 'missed';
-    attempts: number;
-    nextTry: Time | null;
-    note: string | null;
-  };
-
-  libraries: { workspaceId: Id; id: Id; name: string; at: Time };
-  /** Folders on this computer that belong to a library. NetroBot never deletes one. */
-  libraryFolders: { workspaceId: Id; id: Id; libraryId: Id; name: string; path: string };
-  /** Which agents may use a library. With no row here, an agent cannot. */
-  libraryAgents: { workspaceId: Id; libraryId: Id; agentId: Id };
-
   /** Which plugin does each job, and those that did it before. */
   activations: {
     seq: Generated<number>;
@@ -181,7 +129,7 @@ export interface Tables {
     state: 'active' | 'kept';
     /** 1 once it has started without a problem. */
     worked: number;
-    /** Why NetroBot chose it, if the owner did not. */
+    /** Why the product chose it, if the owner did not. */
     note: string | null;
     at: Time;
   };

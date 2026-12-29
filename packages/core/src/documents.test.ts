@@ -64,7 +64,7 @@ const agent = async (name = 'Other') =>
   ).id;
 const as = (agentId: string) =>
   netrobot.scopes.make({ workspaceId: 'home', agentId, jobId: 'job' });
-/** The gateways as a runtime gets them. */
+/** The gateways as a framework gets them. */
 const gateways = async () => netrobot.documents.beside(await netrobot.plugins.use('gateways'));
 const toolsOf = async (agentId: string) =>
   (await (await gateways()).toolsFor(as(agentId))).map(({ name }) => name);

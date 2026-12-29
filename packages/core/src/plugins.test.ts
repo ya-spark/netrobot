@@ -55,7 +55,7 @@ test.each([true, false])('starts every type, in order (bundled: %s)', async (bun
   ]);
   const place = (type: string) => started.indexOf(`example-${type}`);
   for (const needed of ['agents', 'models', 'memory', 'gateways']) {
-    expect(place(needed)).toBeLessThan(place('runtime'));
+    expect(place(needed)).toBeLessThan(place('framework'));
   }
   expect(place('agents')).toBeLessThan(place('gateways'));
 });
@@ -106,7 +106,7 @@ test('one that hangs at the start holds up only those that need it', async () =>
   );
   const start = all.start([...(await packages('trouble')), ...(await packages('good'))]);
   await vi.waitFor(() => {
-    expect(active).toContain('example-runtime');
+    expect(active).toContain('example-framework');
     expect(active).toContain('troubled');
   }, 10_000);
 
