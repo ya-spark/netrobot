@@ -44,6 +44,21 @@ function useNow(running: boolean): number {
   return now;
 }
 
+/** Each step, with what the model shared of its thinking. */
+export const Steps = ({ trail }: { trail: TrailInfo }) => (
+  <ol>
+    {trail.steps.map((step, at) =>
+      step.type === 'tool' ? (
+        <Tool key={at} step={step} />
+      ) : (
+        <li key={at} className={step.type}>
+          <Reply text={step.text} />
+        </li>
+      ),
+    )}
+  </ol>
+);
+
 /**
  * How an answer came about: one line that opens to show what the model shared of its thinking.
  * While the agent works, the tools it uses are in sight under it.
@@ -87,17 +102,7 @@ export function Trail(props: {
         </button>
       )}
       {open ? (
-        <ol>
-          {steps.map((step, at) =>
-            step.type === 'tool' ? (
-              <Tool key={at} step={step} />
-            ) : (
-              <li key={at} className={step.type}>
-                <Reply text={step.text} />
-              </li>
-            ),
-          )}
-        </ol>
+        <Steps trail={trail} />
       ) : (
         running &&
         tools.length > 0 && (

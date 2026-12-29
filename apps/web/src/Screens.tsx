@@ -246,7 +246,11 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
           </span>
         </>
       }
-      about={plugin.description}
+      about={
+        plugin.added
+          ? `${plugin.description} (${words.versionNow(plugin.version)})`
+          : plugin.description
+      }
       open={plugin.problem !== undefined}
     >
       {(plugin.settings?.schema as { help?: string } | undefined)?.help && (

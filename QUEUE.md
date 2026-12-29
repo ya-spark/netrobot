@@ -10,17 +10,17 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 | --------------------------------- | ------------------------------------------------------------------------------------------------- | ------ |
 | N01 New names                     | The main assistant is called Netro Assistant, and Netroflow is shown as "under development"       | Done   |
 | N02 Skills and settings from chat | Netro Assistant drafts and changes skills, and changes the settings of plugins, each with a click | Done   |
-| N03 Plugin versions               | Shows the version of a plugin, and updates an added one in place                                  | Queued |
+| N03 Plugin versions               | Shows the version of a plugin, and updates an added one in place                                  | Done   |
 | N04 From Activity to the job      | An entry in Activity opens the chat it belongs to                                                 | Done   |
 | N05 What came from Gmail          | Disconnecting can also delete what was saved from Gmail                                           | Queued |
-| N06 Phone and keyboard            | Every screen works in a phone's browser, and with a keyboard only                                 | Queued |
+| N06 Phone and keyboard            | Every screen works in a phone's browser, and with a keyboard only                                 | Done   |
 
 ## 2. Next
 
 | Item                      | Needs                              | Status |
 | ------------------------- | ---------------------------------- | ------ |
-| 019 Agent task list       | The runtime in its own repo        | Queued |
-| 020 Live activity         | 019                                | Queued |
+| 019 Agent task list       | The runtime in its own repo        | Done   |
+| 020 Live activity         | 019                                | Done   |
 | 021 Workflows             | 020                                | Queued |
 | 026 Events and conditions | 021                                | Queued |
 | 029 Slack                 |                                    | Queued |
