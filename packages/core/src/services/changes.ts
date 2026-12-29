@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import {
   type Change,
   type Id,
+  type Json,
   ownMemory,
   PluginFailure,
+  type PluginForm,
   type Scope,
   toFailure,
 } from '@netrobot/contracts';
@@ -17,7 +19,19 @@ import type { Memories } from './memories.js';
 import type { Rules } from './rules.js';
 import type { Scheduler } from './scheduler.js';
 import type { Scopes } from './scopes.js';
+import { shown as visible, type Skills } from './skills.js';
 import { plain, when } from './words.js';
+
+type Values = { [name: string]: Json };
+
+/** One setting, as the plugin describes it. */
+interface Field {
+  title?: string;
+  type?: string;
+  minimum?: number;
+  maximum?: number;
+  writeOnly?: boolean;
+}
 
 export interface ChangesOptions {
   memories: Memories;
@@ -28,6 +42,9 @@ export interface ChangesOptions {
   library: () => Library;
   rules: () => Rules;
   scheduler: () => Scheduler;
+  skills: Skills;
+  forms: (scope: Scope) => Promise<PluginForm[]>;
+  saveSettings: (scope: Scope, pluginId: string, values: Values) => Promise<void>;
   jobs: Jobs;
   owner: () => Scope;
   /** The one agent that may ask for changes. */
@@ -53,6 +70,8 @@ const inWords = ({ title, parts }: Shown) =>
 
 const part = (label: string, text: string) => ({ label, text });
 
+const longestSkill = 200_000;
+
 const no = (message: string) => new PluginFailure('not_allowed', message);
 
 /**
@@ -74,6 +93,7 @@ export class Changes {
     if (agentId === undefined || agentId !== (await this.options.main(workspaceId))) {
       throw no('Only the main assistant can ask for changes to NetroBot.');
     }
+    if (change.type === 'plugin.settings') await this.refuseSettings(change);
     const shown = await this.describe(change);
     if (await this.onlyHoldsBack(change)) {
       await this.apply(change, true);
@@ -215,6 +235,24 @@ export class Changes {
       }
       case 'plugin.delete':
         return this.options.library().remove(owner, change.pluginId);
+      case 'plugin.settings': {
+        const { values } = await this.settings(change.pluginId);
+        const settings = change.settings as Values;
+        return this.options.saveSettings(owner, change.pluginId, { ...values, ...settings });
+      }
+      case 'skill.save': {
+        const list = await agents();
+        const isNew = change.skill.id === undefined;
+        const saved = await list.saveSkill(owner, change.skill);
+        const main = await this.options.main(owner.workspaceId);
+        const agent = main === undefined ? undefined : await list.get(owner, main);
+        if (isNew && agent) {
+          await list.update(owner, agent.id, { skillIds: [...agent.skillIds, saved.id] });
+        }
+        return;
+      }
+      case 'skill.delete':
+        return this.options.skills.delete(owner, change.skillId);
       default:
         throw new PluginFailure('unavailable', 'Do this one on its screen in NetroBot.');
     }
@@ -300,8 +338,92 @@ export class Changes {
         return only(`Add the plugin "${change.from}"`);
       case 'plugin.delete':
         return only(`Delete the plugin "${change.pluginId}"`);
+      case 'plugin.settings': {
+        const { name, fields, values } = await this.settings(change.pluginId);
+        return {
+          title: `Change the settings of ${name}`,
+          parts: Object.entries(change.settings as Values).map(([key, value]) =>
+            part(
+              fields[key]?.title ?? key,
+              `${visible(plain(value))} (now ${key in values ? plain(values[key]!) : 'not set'})`,
+            ),
+          ),
+        };
+      }
+      case 'skill.save': {
+        const { id, name, description, text, files } = change.skill;
+        if (name.trim() === '' || text.trim() === '' || text.length > longestSkill) {
+          throw new PluginFailure(
+            'invalid',
+            'A skill needs a name and a text that is not too long.',
+          );
+        }
+        const main = await this.options.main(owner.workspaceId);
+        const users = agents.filter((one) =>
+          id === undefined ? one.id === main : one.skillIds.includes(id),
+        );
+        return {
+          title: `${id === undefined ? 'Add' : 'Change'} the skill "${visible(name)}"`,
+          parts: [
+            part('What it is for', visible(description)),
+            part('Who uses it', users.map((one) => one.name).join(', ') || 'Nobody yet'),
+            ...(files.length > 0 ? [part('Files', files.map(({ path }) => path).join(', '))] : []),
+            part('Instructions', visible(text)),
+          ],
+        };
+      }
+      case 'skill.delete': {
+        const skills = await (await this.options.plugins().use('agents')).skills(owner);
+        const skill = skills.find(({ id }) => id === change.skillId);
+        if (!skill) throw new PluginFailure('not_found', 'That skill does not exist.');
+        return only(`Delete the skill "${skill.name}"`);
+      }
       default:
         throw new PluginFailure('unavailable', 'Do this one on its screen in NetroBot.');
+    }
+  }
+
+  /** The settings of a plugin that is on, without its passwords and keys. */
+  private async settings(pluginId: string) {
+    const forms = await this.options.forms(this.options.owner());
+    const form = forms.find(({ id }) => id === pluginId);
+    if (!form) throw new PluginFailure('not_found', 'That plugin is not on.');
+    const { schema, values = {} } = form.settings ?? {};
+    const fields = (schema as { properties?: Record<string, Field> })?.properties ?? {};
+    return { name: form.name, fields, values: values as Values };
+  }
+
+  /** Says what can be set, so that the assistant can ask again with a value that fits. */
+  private async refuseSettings(change: Change & { type: 'plugin.settings' }): Promise<void> {
+    const { name, fields } = await this.settings(change.pluginId);
+    const open = Object.entries(fields).filter(([, { writeOnly }]) => !writeOnly);
+    const list = open.map(([key, { title, type }]) => `${key} (${title ?? key}, ${type})`);
+    const settings = Object.entries((change.settings ?? {}) as Values);
+    if (settings.length === 0) throw new PluginFailure('invalid', 'Say what to set.');
+    for (const [key, value] of settings) {
+      const field = Object.hasOwn(fields, key) ? fields[key] : undefined;
+      if (field?.writeOnly) {
+        throw no('Keys and passwords are typed by the user, on the Plugins screen.');
+      }
+      if (!field) {
+        throw new PluginFailure(
+          'invalid',
+          `${name} has no setting "${key}". It has: ${list.join('; ') || 'none'}.`,
+        );
+      }
+      const { type, minimum = -Infinity, maximum = Infinity } = field;
+      const fits =
+        type === 'integer' || type === 'number'
+          ? typeof value === 'number' &&
+            (type === 'number' || Number.isInteger(value)) &&
+            value >= minimum &&
+            value <= maximum
+          : typeof value === type;
+      if (!fits) {
+        const least = minimum > -Infinity ? `, at least ${minimum}` : '';
+        const most = maximum < Infinity ? `, at most ${maximum}` : '';
+        throw new PluginFailure('invalid', `"${key}" must be of type ${type}${least}${most}.`);
+      }
     }
   }
 

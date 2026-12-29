@@ -36,6 +36,10 @@ const text = (input: Input, name: string): string => {
   return value.trim();
 };
 
+/** Arguments are texts, and settings can also be a number or a yes or no. */
+const valueOf = (value: string): Json =>
+  /^(true|false|-?\d+(\.\d+)?)$/.test(value) ? (JSON.parse(value) as Json) : value;
+
 function tools(core: Core): Record<string, Tool> {
   const agents = () => core.use('agents');
   const gateways = () => core.use('gateways');
@@ -114,6 +118,70 @@ function tools(core: Core): Record<string, Tool> {
           name,
           description,
         })),
+    },
+    read_skill: {
+      description: 'Reads the instructions of a skill.',
+      input: { skill: 'Its name.' },
+      async run(scope, input) {
+        const all = await (await agents()).skills(scope);
+        const { name, description, text: body } = await one(all, text(input, 'skill'), 'skill');
+        return { name, description, instructions: body };
+      },
+    },
+    create_skill: {
+      description:
+        'Writes a skill: instructions for a job that comes up again. You use it once the user agrees. To give it to another agent, use change_agent afterwards.',
+      input: {
+        name: 'A short name.',
+        description: 'What it is for, and when to use it, in one line.',
+        instructions: 'What to do, step by step.',
+      },
+      async run(scope, input) {
+        const name = text(input, 'name');
+        const all = await (await agents()).skills(scope);
+        if (all.some((skill) => skill.name.toLowerCase() === name.toLowerCase())) {
+          throw new PluginFailure('invalid', `There is a skill "${name}" already. Change it.`);
+        }
+        return change(scope, {
+          type: 'skill.save',
+          skill: {
+            name,
+            description: text(input, 'description'),
+            text: text(input, 'instructions'),
+            files: [],
+            madeBy: 'agent',
+          },
+        });
+      },
+    },
+    change_skill: {
+      description: 'Changes a skill. Read it first, and give the whole of the new instructions.',
+      input: {
+        skill: 'Its name.',
+        'description?': 'What it is for, in one line.',
+        'instructions?': 'All of the new instructions.',
+      },
+      async run(scope, input) {
+        const all = await (await agents()).skills(scope);
+        const found = await one(all, text(input, 'skill'), 'skill');
+        return change(scope, {
+          type: 'skill.save',
+          skill: {
+            ...found,
+            ...(typeof input.description === 'string' && { description: input.description }),
+            ...(typeof input.instructions === 'string' && { text: input.instructions }),
+          },
+        });
+      },
+    },
+    delete_skill: {
+      description: 'Deletes a skill.',
+      input: { skill: 'Its name.' },
+      async run(scope, input) {
+        const all = await (await agents()).skills(scope);
+        const { id } = await one(all, text(input, 'skill'), 'skill');
+        return change(scope, { type: 'skill.delete', skillId: id });
+      },
     },
     list_tool_groups: {
       description: 'Lists the gateways, which are what an agent can be given access to.',
@@ -300,6 +368,21 @@ function tools(core: Core): Record<string, Tool> {
       input: { plugin: 'Its id, from list_plugins.' },
       run: (scope, input) =>
         change(scope, { type: 'plugin.delete', pluginId: text(input, 'plugin') }),
+    },
+    change_plugin_setting: {
+      description:
+        'Changes one setting of a plugin. A name that does not exist is answered with those that do. The user types keys and passwords on the Plugins screen.',
+      input: {
+        plugin: 'Its id, from list_plugins.',
+        setting: 'The name of the setting.',
+        value: 'A text, a number, or true or false.',
+      },
+      run: (scope, input) =>
+        change(scope, {
+          type: 'plugin.settings',
+          pluginId: text(input, 'plugin'),
+          settings: { [text(input, 'setting')]: valueOf(text(input, 'value')) },
+        }),
     },
     stop_everything: {
       description: 'Pauses everything: no agent acts until the user starts it again.',

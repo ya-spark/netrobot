@@ -9,7 +9,7 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 | Item                              | What it adds                                                                                      | Status |
 | --------------------------------- | ------------------------------------------------------------------------------------------------- | ------ |
 | N01 New names                     | The main assistant is called Netro Assistant, and Netroflow is shown as "under development"       | Done   |
-| N02 Skills and settings from chat | Netro Assistant drafts and changes skills, and changes the settings of plugins, each with a click | Queued |
+| N02 Skills and settings from chat | Netro Assistant drafts and changes skills, and changes the settings of plugins, each with a click | Done   |
 | N03 Plugin versions               | Shows the version of a plugin, and updates an added one in place                                  | Queued |
 | N04 From Activity to the job      | An entry in Activity opens the chat it belongs to                                                 | Queued |
 | N05 What came from Gmail          | Disconnecting can also delete what was saved from Gmail                                           | Queued |

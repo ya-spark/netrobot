@@ -74,6 +74,24 @@
     },
     "resume_everything": {
       "effect": "read"
+    },
+    "list_skills": {
+      "effect": "read"
+    },
+    "read_skill": {
+      "effect": "read"
+    },
+    "create_skill": {
+      "effect": "read"
+    },
+    "change_skill": {
+      "effect": "read"
+    },
+    "delete_skill": {
+      "effect": "read"
+    },
+    "change_plugin_setting": {
+      "effect": "read"
     }
   },
   "dataVersion": 1

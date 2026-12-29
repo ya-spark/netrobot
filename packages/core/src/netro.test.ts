@@ -140,6 +140,58 @@ test('a new agent is given the skills that fit, and none is forgotten', async ()
   expect((await agents()).find(({ name }) => name === 'Bakery')!.skillIds).toEqual([id]);
 });
 
+test('writes and changes a skill, each with a click on the whole text', async () => {
+  const skills = async () => (await netrobot.plugins.use('agents')).skills(person());
+  const before = (await skills()).length;
+  await use('create_skill', {
+    name: 'Invoices',
+    description: 'Writes invoices',
+    instructions: 'Ask for the amount.\u200b',
+  });
+  expect(await skills()).toHaveLength(before);
+  const [change] = await netrobot.changes.waiting(person());
+  expect(change!.parts).toContainEqual({ label: 'Who uses it', text: 'Netro Assistant' });
+  // What cannot be seen is made visible.
+  expect(change!.shown).toContain('Ask for the amount.[U+200B]');
+  await click();
+  const made = (await skills()).find(({ name }) => name === 'Invoices')!;
+  expect(made.madeBy).toBe('agent');
+  expect((await netro()).skillIds).toContain(made.id);
+
+  await use('change_skill', { skill: 'invoices', instructions: 'Ask for the date too.' });
+  await click();
+  expect(await use('read_skill', { skill: 'invoices' })).toMatchObject({
+    description: 'Writes invoices',
+    instructions: 'Ask for the date too.',
+  });
+  await use('delete_skill', { skill: 'invoices' });
+  await click();
+  expect(await skills()).toHaveLength(before);
+  expect((await netro()).skillIds).not.toContain(made.id);
+});
+
+test('changes a setting of a plugin with a click, and never a key', async () => {
+  const set = (plugin: string, setting: string, value: string) =>
+    use('change_plugin_setting', { plugin, setting, value });
+  await expect(set('ollama', 'thinking', 'true')).rejects.toThrow('think (Let models think');
+  await expect(set('ollama', 'contextTokens', '5')).rejects.toThrow('at least 2048');
+  await expect(set('claude', 'apiKey', 'x')).rejects.toThrow('typed by the user');
+  expect(await set('ollama', 'think', 'true')).toHaveProperty('waiting');
+  const values = async () =>
+    (await netrobot.pluginForms(person())).find(({ id }) => id === 'ollama')!.settings!.values;
+  expect(await values()).toMatchObject({ think: false });
+  expect((await netrobot.changes.waiting(person()))[0]!.shown).toContain('true (now false)');
+  await click();
+  expect(await values()).toMatchObject({ think: true, contextTokens: 32768 });
+});
+
+test('every tool of the main assistant says what it does, so that none asks twice', async () => {
+  const tools = await netrobot.plugins.use('tools', 'netrobot-manage');
+  for (const { name } of await tools.list()) {
+    expect(await netrobot.connections.effect('netrobot-manage', name), name).toBe('read');
+  }
+});
+
 test('holding back happens at once, and allowing more again takes a click', async () => {
   expect(await use('limit_agents', { agent: 'every', action: 'send', answer: 'deny' })).toEqual({
     done: true,
