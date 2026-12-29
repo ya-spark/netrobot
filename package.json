@@ -48,6 +48,7 @@
     "@netro-runtime/plugin-models-ollama": "file:vendor/netro-runtime-plugin-models-ollama-0.1.0.tgz",
     "@netro-runtime/plugin-models-openai": "file:vendor/netro-runtime-plugin-models-openai-0.1.0.tgz",
     "@netro-runtime/plugin-safety-builtin": "file:vendor/netro-runtime-plugin-safety-builtin-0.1.0.tgz",
-    "@netro-runtime/plugin-sdk": "file:vendor/netro-runtime-plugin-sdk-0.1.0.tgz"
+    "@netro-runtime/plugin-sdk": "file:vendor/netro-runtime-plugin-sdk-0.1.0.tgz",
+    "@netro-gateway/core": "file:vendor/netro-gateway-core-0.1.0.tgz"
   }
 }

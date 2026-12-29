@@ -320,10 +320,10 @@ export const words = {
   opening: 'Opening Google…',
   setUpOnce: 'Only the first time: make your own Google key',
   whyKey:
-    'Google lets a program on your own computer read your mail only with a key made in your own Google account. It is free, and works for that account only.',
+    'Google lets a program on your own computer in only with a key made in your own Google account. It is free, and one key works for Gmail, Calendar, Drive and the others here.',
   keyStepOpen: 'Open Google’s key page',
   keyStepOpenNote:
-    'and sign in with the Gmail account you want to connect. Keep “Desktop app” selected, accept the terms and press Continue.',
+    'and sign in with the Google account you want to connect. Keep “Desktop app” selected, accept the terms and press Continue.',
   keyStepSave: 'Press “Download JSON”. Google shows the secret only this once.',
   keyStepChoose: 'Choose that file here. Google’s sign-in then opens by itself.',
   keyFile: 'Key file',
@@ -341,6 +341,11 @@ export const words = {
   disconnect: 'Disconnect',
 
   freeKey: 'Get a free key',
+  /** What to choose when making a key, by the id of the service. */
+  keyNotes: {
+    github:
+      'Choose which repositories it may use. Then allow reading and writing for Contents, Issues and Pull requests, and reading for Actions. Leave out what your agents do not need.',
+  } as Record<string, string>,
   accountKey: 'Key',
   newKey: 'Key saved. Type another to replace it.',
 

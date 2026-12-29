@@ -22,6 +22,6 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 - **Thinking:** press the line above an answer to see what the agent did and what its model shares of its thinking. For Ollama, turn this on under **Plugins**.
 - **Activity:** everything that was done, and who allowed it.
 - **Pause everything:** stops every agent at once.
-- **Gateways:** the tools your agents can use, such as web search, Gmail or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.
+- **Gateways:** the tools your agents can use, such as web search, Gmail, Google Calendar, Google Drive, GitHub or any MCP server. Link one or more to each agent. **Netro gateway** is there from the start.
 - **Plugins:** add tool packs with new tools, or chat from your phone with Telegram.
 - **Backups:** off until you turn them on in **Settings**.

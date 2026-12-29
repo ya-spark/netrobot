@@ -206,6 +206,7 @@ function KeyAccount({ server, connected, reload }: AccountProps) {
           <a href={setupUrl} target="_blank" rel="noreferrer">
             {words.freeKey}
           </a>
+          {words.keyNotes[server.id] && <> {words.keyNotes[server.id]}</>}
         </p>
       )}
       <label>

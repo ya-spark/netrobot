@@ -1,0 +1,78 @@
+{
+  "id": "google-tasks",
+  "type": "tools",
+  "name": "Google Tasks",
+  "description": "Reads, adds, moves and completes your tasks.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://tasksmcp.googleapis.com/mcp/v1"
+    }
+  },
+  "permissions": {
+    "network": ["tasksmcp.googleapis.com", "oauth2.googleapis.com"]
+  },
+  "signIn": {
+    "oauth": {
+      "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenUrl": "https://oauth2.googleapis.com/token",
+      "revokeUrl": "https://oauth2.googleapis.com/revoke",
+      "scopes": [
+        "https://www.googleapis.com/auth/tasks.readonly",
+        "https://www.googleapis.com/auth/tasks"
+      ],
+      "params": {
+        "access_type": "offline",
+        "prompt": "consent"
+      },
+      "client": "google",
+      "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+    }
+  },
+  "tools": {
+    "get_task": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_tasks": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_task_lists": {
+      "effect": "read"
+    },
+    "complete_task": {
+      "effect": "change"
+    },
+    "create_task": {
+      "effect": "change"
+    },
+    "create_task_list": {
+      "effect": "change"
+    },
+    "move_task": {
+      "effect": "change"
+    },
+    "uncomplete_task": {
+      "effect": "change"
+    },
+    "undelete_task": {
+      "effect": "change"
+    },
+    "update_task": {
+      "effect": "change"
+    },
+    "update_task_list": {
+      "effect": "change"
+    },
+    "delete_task": {
+      "effect": "delete"
+    }
+  },
+  "dataVersion": 1
+}

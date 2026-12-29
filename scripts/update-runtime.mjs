@@ -76,3 +76,5 @@ for (const [path, item] of Object.entries(made.packages)) {
   made.packages[path] = Object.fromEntries(parts);
 }
 await save(lockPath, made);
+// It also keeps an installed package whose version did not change, so all are installed again.
+npm(root, 'ci');
