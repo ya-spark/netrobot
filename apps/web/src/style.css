@@ -1212,6 +1212,11 @@ main > section.chat {
   border-radius: 8px;
 }
 
+.work-folder select {
+  display: block;
+  margin: 0.25rem 0;
+}
+
 .pane .work-folder > p {
   font-weight: 550;
   overflow-wrap: anywhere;
