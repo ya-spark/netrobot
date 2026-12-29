@@ -6,7 +6,7 @@ import {
   Plugins,
   type PluginsOptions,
   readPackages,
-} from '@netrobot/core';
+} from '@netrobot/core/runtime';
 import { fakeCore } from '@netrobot/plugin-sdk/testing';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -110,7 +110,7 @@ test('one that hangs at the start holds up only those that need it', async () =>
     expect(active).toContain('troubled');
   }, 10_000);
 
-  // Stopping NetroBot does not wait for the hung one either.
+  // Stopping does not wait for the hung one either.
   await all.stop();
   await start;
   const on = all.status().filter(({ state }) => state === 'active' || state === 'starting');

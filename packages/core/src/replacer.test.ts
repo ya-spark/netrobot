@@ -5,24 +5,24 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
-  dataFolder,
   type Limits,
-  NetroBot,
+  type NetroRuntime,
   type Plan,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core';
+} from '@netrobot/core/runtime';
 import type { Json, Movable, PluginType } from '@netrobot/plugin-sdk';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
-let bot: NetroBot;
+let bot: NetroRuntime;
 
 beforeEach(async () => {
-  folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
 });
 afterEach(async () => {
-  await bot?.stop().catch(() => undefined);
+  await stopRuntime(bot).catch(() => undefined);
   await rm(folder.root, { recursive: true, maxRetries: 5 });
 });
 
@@ -49,7 +49,7 @@ const second = (type: PluginType): PluginPackage => {
 };
 
 async function start(packages: PluginPackage[], limits: Partial<Limits> = {}, drain?: number) {
-  bot = await NetroBot.start({
+  bot = await startRuntime({
     folder,
     packages: [...packages],
     limits: { restartDelays: [0], ...limits },
@@ -58,7 +58,7 @@ async function start(packages: PluginPackage[], limits: Partial<Limits> = {}, dr
   return bot;
 }
 const restart = async (packages: PluginPackage[], limits: Partial<Limits> = {}) => {
-  await bot.stop();
+  await stopRuntime(bot);
   return start(packages, limits);
 };
 

@@ -4,23 +4,23 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
-  dataFolder,
-  NetroBot,
+  type NetroRuntime,
   type PluginPackage,
   readPackages,
-} from '@netrobot/core';
+} from '@netrobot/core/runtime';
 import type { Scope } from '@netrobot/plugin-sdk';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { startRuntime, stopRuntime, testFolder } from './testing/start.js';
 
 let folder: DataFolder;
-let netrobot: NetroBot | undefined;
+let runtime: NetroRuntime | undefined;
 
 beforeEach(async () => {
-  folder = dataFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  folder = testFolder(await mkdtemp(join(tmpdir(), 'netrobot-')));
 });
 afterEach(async () => {
-  await netrobot?.stop();
-  netrobot = undefined;
+  await stopRuntime(runtime);
+  runtime = undefined;
   await rm(folder.root, { recursive: true, maxRetries: 5 });
 });
 
@@ -35,11 +35,11 @@ async function packages(name: string, bundled = false): Promise<PluginPackage[]>
 
 /** Starts, or starts again on the same data. */
 async function start(items: PluginPackage[]) {
-  await netrobot?.stop();
-  netrobot = await NetroBot.start({ folder, packages: items, limits: { restartDelays: [0] } });
-  const bad = netrobot.status().filter(({ state }) => !['active', 'installed'].includes(state));
+  await stopRuntime(runtime);
+  runtime = await startRuntime({ folder, packages: items, limits: { restartDelays: [0] } });
+  const bad = runtime.status().filter(({ state }) => !['active', 'installed'].includes(state));
   expect(bad).toEqual([]);
-  return netrobot;
+  return runtime;
 }
 
 test.each([true, false])(
@@ -134,8 +134,8 @@ test.each([true, false])(
     expect(await texts()).toEqual(['Likes tea!']);
 
     // The older one does not know the newer form, so it must not touch it.
-    await bot.stop();
-    bot = netrobot = await NetroBot.start({ folder, packages: [first!] });
+    await stopRuntime(bot);
+    bot = runtime = await startRuntime({ folder, packages: [first!] });
     expect(bot.status()).toMatchObject([
       { state: 'failed', problem: expect.stringContaining('saved by a newer version') as string },
     ]);
@@ -156,7 +156,7 @@ test('what a plugin prints goes to the technical log, without passwords', async 
   const place = { workspaceId: 'home', pluginId: 'example-memory', name: 'key' };
   await bot.secrets.set(place, 'hunter2secret');
   bot.log('info', 'example-memory', 'Signing in with hunter2secret');
-  const log = await readFile(join(folder.logs, 'netrobot.log'), 'utf8');
+  const log = await readFile(join(folder.logs, 'test.log'), 'utf8');
   expect(log).toContain('Signing in with [hidden]');
   expect(log).not.toContain('hunter2');
 });
