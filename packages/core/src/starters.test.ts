@@ -1,13 +1,12 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   type DataFolder,
   dataFolder,
   NetroBot,
   type PluginPackage,
-  readPackages,
+  originals,
 } from '@netrobot/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -15,8 +14,7 @@ let folder: DataFolder;
 let netrobot: NetroBot;
 
 async function start() {
-  const root = fileURLToPath(new URL('../../../plugins/', import.meta.url));
-  const found = await readPackages(root, { bundled: true, version: '0.5.0' });
+  const found = await originals();
   netrobot = await NetroBot.start({
     folder,
     packages: found.filter((item): item is PluginPackage => 'manifest' in item),

@@ -1,6 +1,6 @@
+import { type DataFolder, productFolder } from '@netro-runtime/core';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { type DataFolder, productFolder } from '../data/folder.js';
 
 /** Where NetroBot keeps what belongs to the user. `NETROBOT_DATA` chooses another place. */
 export function dataFolder(

@@ -1,4 +1,4 @@
-import type { Agent, Costs } from '@netrobot/contracts';
+import type { Agent, Costs } from '@netro-runtime/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';

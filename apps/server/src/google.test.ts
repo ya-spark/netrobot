@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -34,6 +34,8 @@ beforeAll(async () => {
   const bundled = join(root, 'plugins');
   const from = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
   await cp(from('packages/core/test-plugins/good'), bundled, { recursive: true });
+  // So that the copies still find the SDK.
+  await symlink(from('node_modules'), join(root, 'node_modules'), 'junction');
   await cp(from('plugins/tools/gmail'), join(bundled, 'tools/gmail'), { recursive: true });
   const file = join(bundled, 'tools/gmail/netro.plugin.json');
   const manifest = JSON.parse(await readFile(file, 'utf8'));

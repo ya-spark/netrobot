@@ -1,5 +1,5 @@
-import type { Agent, ChatFile, Gateway, PluginForm, Skill } from '@netrobot/contracts';
-import type { LibraryView, Memories } from '@netrobot/contracts/api';
+import type { Agent, ChatFile, Gateway, PluginForm, Skill } from '@netro-runtime/contracts';
+import type { LibraryView, Memories } from '@netrobot/api';
 import { type ReactNode, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Copy } from './Copy.js';

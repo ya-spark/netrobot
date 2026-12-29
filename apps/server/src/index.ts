@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
-import type { ServerStatus } from '@netrobot/contracts/api';
+import type { ServerStatus } from '@netrobot/api';
 import {
   type BadPackage,
   bringOldPlugins,
@@ -12,6 +12,7 @@ import {
   snapshot,
   NetroBot,
   type PluginPackage,
+  originals,
   readPackages,
   withRecovery,
 } from '@netrobot/core';
@@ -24,8 +25,6 @@ import { Sharing } from './sharing.js';
 const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
-
-const originals = fileURLToPath(new URL('../../../plugins', import.meta.url));
 
 export interface ServerOptions {
   /** Folder holding the built web app. */
@@ -57,16 +56,16 @@ export interface StartOptions extends ServerOptions {
   networkPort?: number;
   /** Where everything that belongs to the user is kept. */
   data?: string;
-  /** The folder with the plugins that come with NetroBot. */
+  /** A folder of plugins to use instead of those that come with NetroBot, for tests. */
   bundled?: string;
 }
 
 /** Every plugin that can be used, and what is wrong with the others. */
-async function findPlugins({ data, bundled = originals }: Pick<StartOptions, 'data' | 'bundled'>) {
+async function findPlugins({ data, bundled }: Pick<StartOptions, 'data' | 'bundled'>) {
   const folder = dataFolder(data);
   await bringOldPlugins(folder);
   const found = [
-    ...(await readPackages(bundled, { bundled: true })),
+    ...(bundled ? await readPackages(bundled, { bundled: true }) : await originals()),
     ...(await readPackages(folder.plugins, { bundled: false })),
   ];
   const packages = found.filter((item): item is PluginPackage => 'manifest' in item);

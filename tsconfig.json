@@ -1,27 +1,32 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/contracts" },
-    { "path": "packages/plugin-sdk" },
-    { "path": "packages/core" },
-    { "path": "apps/server" },
-    { "path": "apps/cli" },
-    { "path": "plugins/accounts/local" },
-    { "path": "plugins/channels/telegram" },
-    { "path": "plugins/agents/standard" },
-    { "path": "plugins/gateways/builtin" },
-    { "path": "plugins/automation/schedules" },
-    { "path": "plugins/memory/simple" },
-    { "path": "plugins/tools/web" },
-    { "path": "plugins/tools/netrobot" },
-    { "path": "plugins/safety/builtin" },
-    { "path": "plugins/memory/builtin" },
-    { "path": "plugins/models/claude" },
-    { "path": "plugins/models/bedrock" },
-    { "path": "plugins/models/openai" },
-    { "path": "plugins/models/gemini" },
-    { "path": "plugins/models/ollama" },
-    { "path": "plugins/framework/langgraph" },
-    { "path": "plugins/framework/strands" }
+    {
+      "path": "packages/api"
+    },
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "apps/server"
+    },
+    {
+      "path": "apps/cli"
+    },
+    {
+      "path": "plugins/accounts/local"
+    },
+    {
+      "path": "plugins/channels/telegram"
+    },
+    {
+      "path": "plugins/automation/schedules"
+    },
+    {
+      "path": "plugins/tools/web"
+    },
+    {
+      "path": "plugins/tools/netrobot"
+    }
   ]
 }

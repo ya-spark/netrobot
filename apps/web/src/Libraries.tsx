@@ -1,5 +1,5 @@
-import type { Agent } from '@netrobot/contracts';
-import type { FolderList, LibraryView } from '@netrobot/contracts/api';
+import type { Agent } from '@netro-runtime/contracts';
+import type { FolderList, LibraryView } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

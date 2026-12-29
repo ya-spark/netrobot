@@ -9,7 +9,7 @@ import {
   type Scope,
   type ToolInfo,
   type Tools,
-} from '@netrobot/plugin-sdk';
+} from '@netro-runtime/plugin-sdk';
 
 type Input = Record<string, unknown>;
 

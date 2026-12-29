@@ -1,4 +1,4 @@
-import type { Agent, Skill, SkillPreview } from '@netrobot/contracts';
+import type { Agent, Skill, SkillPreview } from '@netro-runtime/contracts';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';

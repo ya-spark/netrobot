@@ -1,4 +1,4 @@
-import type { Agent } from '@netrobot/contracts';
+import type { Agent } from '@netro-runtime/contracts';
 import { useState } from 'react';
 import { call } from './api.js';
 import { Avatar } from './Avatar.js';

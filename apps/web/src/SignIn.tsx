@@ -1,5 +1,5 @@
-import type { PluginForm } from '@netrobot/contracts';
-import type { SignInState } from '@netrobot/contracts/api';
+import type { PluginForm } from '@netro-runtime/contracts';
+import type { SignInState } from '@netrobot/api';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { App } from './App.js';

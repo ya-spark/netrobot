@@ -1,4 +1,4 @@
-import type { Scope } from '@netrobot/contracts';
+import type { Scope } from '@netro-runtime/contracts';
 import type { NetroBot } from '@netrobot/core';
 import type { FastifyInstance } from 'fastify';
 import { largestDocument } from '@netrobot/core';

@@ -1,5 +1,5 @@
-import type { Id, Time } from '@netrobot/contracts';
-import type { Tables } from '../data/tables.js';
+import type { Id, Time } from '@netro-runtime/contracts';
+import type { Tables } from '@netro-runtime/core';
 
 /** The runtime's tables, and those that only NetroBot has. */
 export interface NetroBotTables extends Tables {

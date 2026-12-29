@@ -1,4 +1,4 @@
-import type { PluginPreview, PluginShelf, PluginSwitch } from '@netrobot/contracts';
+import type { PluginPreview, PluginShelf, PluginSwitch } from '@netro-runtime/contracts';
 import { useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { words } from './words.js';

@@ -15,8 +15,8 @@ new RuleTester({ languageOptions: { parser: tseslint.parser } }).run('plugin-imp
   valid: [
     { filename: simple, code: "import { a } from './store.js'" },
     { filename: simple, code: "import data from '../data.json'" },
-    { filename: simple, code: "import type { Memory } from '@netrobot/contracts'" },
-    { filename: simple, code: "import { test } from '@netrobot/plugin-sdk/testing'" },
+    { filename: simple, code: "import type { Memory } from '@netro-runtime/contracts'" },
+    { filename: simple, code: "import { test } from '@netro-runtime/plugin-sdk/testing'" },
     { filename: simple, code: "import { readFile } from 'node:fs/promises'" },
     { filename: core, code: "import { a } from './other.js'" },
   ],
@@ -38,7 +38,7 @@ new RuleTester({ languageOptions: { parser: tseslint.parser } }).run('plugin-imp
     },
     {
       filename: simple,
-      code: "type A = import('@netrobot/memory-default').A",
+      code: "type A = import('@netro-runtime/plugin-memory-simple').A",
       errors: [{ messageId: 'package' }],
     },
     {

@@ -1,7 +1,7 @@
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { manifestFile } from '@netrobot/contracts';
-import type { DataFolder } from '../data/folder.js';
+import { manifestFile } from '@netro-runtime/contracts';
+import type { DataFolder } from '@netro-runtime/core';
 
 const oldFile = 'netrobot.plugin.json';
 
