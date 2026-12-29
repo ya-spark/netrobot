@@ -61,6 +61,8 @@ export class NetroBot {
   readonly skills: NetroRuntime['skills'];
   readonly learner: NetroRuntime['learner'];
   readonly memories: NetroRuntime['memories'];
+  /** The folders on this computer that agents may work in. */
+  readonly folders: NetroRuntime['folders'];
   readonly chats: NetroRuntime['chats'];
   readonly jobs: NetroRuntime['jobs'];
   readonly files: NetroRuntime['files'];
@@ -109,6 +111,7 @@ export class NetroBot {
     this.skills = runtime.skills;
     this.learner = runtime.learner;
     this.memories = runtime.memories;
+    this.folders = runtime.folders;
     this.chats = runtime.chats;
     this.jobs = runtime.jobs;
     this.files = runtime.files;
