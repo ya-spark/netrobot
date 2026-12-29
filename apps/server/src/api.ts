@@ -332,6 +332,19 @@ export function api(
       },
     );
 
+    /** What the agents do now, what is on their lists and what they did last. */
+    routes.get<{ Querystring: { agentId?: string } }>('/api/tasks', (request) =>
+      core().jobs.list(me(), request.query.agentId),
+    );
+    routes.post<Params & { Body: { before?: string } }>(
+      '/api/tasks/:id/move',
+      body([], { before: text }),
+      async (request) => {
+        await core().jobs.move(me(), request.params.id, request.body.before);
+        return {};
+      },
+    );
+
     /** Answers the same message again. */
     routes.post<Params>('/api/jobs/:id/again', async (request) => ({
       jobId: (await core().jobs.again(me(), request.params.id)).id,

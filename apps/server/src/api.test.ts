@@ -70,6 +70,18 @@ test('a new owner gets a reply after a password and an AI model, and nothing els
   });
 });
 
+test('the tasks of an agent are listed with what came of them', async () => {
+  const { agents } = await call<{ agents: { id: string }[] }>('/api/state');
+  const agentId = agents[0]!.id;
+  await call(`/api/agents/${agentId}/messages`, 'POST', { text: 'look this up' });
+  await vi.waitFor(async () => {
+    const [task] = await call<object[]>(`/api/tasks?agentId=${agentId}`);
+    expect(task).toMatchObject({ text: 'look this up', outcome: 'done' });
+    expect(task).toHaveProperty('result');
+  });
+  await expect(call('/api/tasks/none/move', 'POST', {})).rejects.toMatchObject({ status: 404 });
+});
+
 test('signing out ends the session', async () => {
   const mine = session;
   await call('/api/auth/sign-out', 'POST');

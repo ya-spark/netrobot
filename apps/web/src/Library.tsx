@@ -71,6 +71,7 @@ export function Library({ reload }: { reload(): Promise<void> }) {
           <p className="quiet">{words.writtenBy(read.author)}</p>
           <p>{words.pluginType(read.type)}</p>
           <pre>{JSON.stringify(read.access, null, 2)}</pre>
+          {read.updates && <p>{words.willUpdate(read.updates)}</p>}
           {read.replaces && <p className="notice">{words.willReplace(read.replaces)}</p>}
           {read.left.map((reason) => (
             <p key={reason} className="notice">
@@ -97,12 +98,12 @@ export function Library({ reload }: { reload(): Promise<void> }) {
                   ...(read.needsPassword && { password }),
                 });
                 setRead(undefined);
-                setPackAdded(read.type === 'tools');
+                setPackAdded(read.type === 'tools' && !read.updates);
                 setPassword('');
               })
             }
           >
-            {words.add}
+            {read.updates ? words.updateIt : words.add}
           </button>
         </>
       )}
