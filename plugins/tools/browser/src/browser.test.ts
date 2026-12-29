@@ -1,3 +1,4 @@
+import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type Core, isPluginError, type Json, PluginFailure } from '@netro-runtime/plugin-sdk';
@@ -297,3 +298,42 @@ test(
     ]);
   },
 );
+
+test('no page gets out beside the way that is watched', { timeout: 60_000 }, async () => {
+  const packets: string[] = [];
+  const udp = createSocket('udp4').on('message', (one) => packets.push(one.toString('latin1')));
+  await new Promise<void>((done) => udp.bind(0, '127.0.0.1', done));
+  const { port } = udp.address();
+  // Calls between browsers, from the page and from a window inside it, and HTTP/3.
+  pages['/udp'] =
+    `<title>Udp</title><label>Full name <input oninput="go()"></label><p id="tried"></p>
+    <script>
+      const http3 = 'new WebTransport("https://127.0.0.1:${port}").ready.catch(() => {})';
+      const call = (from) => {
+        const peer = new from.RTCPeerConnection({ iceServers: [
+          { urls: 'stun:127.0.0.1:${port}' },
+          { urls: 'turn:127.0.0.1:${port}?transport=udp', username: 'x', credential: 'x' }] });
+        peer.createDataChannel('a');
+        peer.setLocalDescription();
+      };
+      const attempt = (what) => { try { what() } catch {} };
+      const go = () => {
+        attempt(() => call(window));
+        attempt(() => call(document.body.appendChild(document.createElement('iframe')).contentWindow));
+        attempt(() => eval(http3));
+        attempt(() => new Worker(URL.createObjectURL(new Blob([http3]))));
+        tried.textContent = 'Tried';
+      };
+      go();
+    </script>`;
+  try {
+    const shown = await use('open_page', { url: `${address}/udp` });
+    expect(shown.text).toContain('Tried');
+    const field = named(shown, 'textbox "Full name"');
+    await use('fill_in', { page: shown.page, ref: field, value: 'Sam' });
+    await new Promise((done) => setTimeout(done, 3000));
+    expect(packets.length).toBe(0);
+  } finally {
+    udp.close();
+  }
+});
