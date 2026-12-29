@@ -40,7 +40,7 @@ const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner'
 const agents = () => netrobot.plugins.use('agents');
 const skills = async () => (await agents()).skills(person());
 const netro = async () =>
-  (await (await agents()).list(person())).find(({ name }) => name === 'Netro')!;
+  (await (await agents()).list(person())).find(({ name }) => name === 'Netro Assistant')!;
 
 test('setup gives Netro the starter skills, the web, and daily news switched off', async () => {
   expect(await skills()).toEqual([]);

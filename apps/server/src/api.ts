@@ -810,7 +810,7 @@ export function api(
 
     routes.get<{ Querystring: Record<string, string> }>('/api/activity', async (request) => {
       const { agentId, pluginId, result, text: words, since, until, after } = request.query;
-      return core().activity.list(me(), {
+      return core().history(me(), {
         ...(agentId && { agentId }),
         ...(pluginId && { pluginId }),
         ...((result === 'done' || result === 'failed' || result === 'refused') && { result }),

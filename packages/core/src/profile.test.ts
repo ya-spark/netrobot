@@ -180,7 +180,7 @@ test('questions can be skipped, one or all, and nothing is saved', async () => {
   expect((await said(chatId)).at(-1)).toContain('What would you like help with first?');
   expect(await netrobot.profile.get(person())).toEqual({
     about: '',
-    name: 'Netro',
+    name: 'Netro Assistant',
     personality: '',
     rules: '',
     checkIn: null,

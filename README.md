@@ -2,7 +2,7 @@
 
 An open source AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email. Sending and deleting wait for your approval. You can set rules that allow more, but deleting something for good and paying always ask.
 
-The project has just started. You can chat with agents using your own AI key or a model on your computer through [Ollama](https://ollama.com). It remembers useful things, which you can see and delete. Tools, email and schedules come next.
+Everything for the first version is built, but there is no release yet. You chat with **Netro Assistant**, which can set up agents of your own. Use your own AI key, or a model on your computer through [Ollama](https://ollama.com). What comes next is in the [queue](QUEUE.md).
 
 ## Try it
 
@@ -18,13 +18,15 @@ Forgot your password? Run `npm start -- reset-password`. Nothing is lost. To use
 
 Everything that belongs to you is kept in the folder `.netrobot` in your home folder. To use another one, add `--data <folder>`. The file `key` in it opens your saved passwords, so never share it or keep it with a backup.
 
+On Linux, `scripts/run.sh`, `scripts/stop.sh` and `scripts/restart.sh` run NetroBot in the background.
+
 Ready-made installers, Docker and other ways to run it are in the [install guide](docs/install.md).
 
 ## If it stops working
 
 A plugin that fails gives way to the last one that worked. If that is not enough, make a recovery code with `npm start -- recovery-code`, keep it somewhere safe, and open `/recovery` on the address NetroBot shows. It opens only on the computer that runs NetroBot, and can bring back the plugins it came with. `npm start -- restore-originals` does the same without the page.
 
-## What the first version will do
+## What it does
 
 - Chat with agents you create from templates
 - Work on a task until it is done, and stop to ask when it needs you or reaches your limits

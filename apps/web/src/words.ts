@@ -469,7 +469,7 @@ export const words = {
   confirmChange: 'Make this change',
   refuseChange: 'No',
   made: (title: string) => `Done: ${title}`,
-  bringNetroBack: 'Bring back Netro',
+  bringNetroBack: 'Bring back Netro Assistant',
   otherDevices: 'Other devices',
   shareHome: 'Let other devices on my home network open NetroBot',
   shareWarning:
@@ -501,6 +501,9 @@ export const words = {
   confirmBack: (version: string) =>
     `Go back to ${version}? Your data is kept. NetroBot stops, and you open it again.`,
   addPlugin: 'Add a plugin',
+  netroflow: 'Netroflow',
+  netroflowAbout: 'Our own agent framework. You will be able to choose it here later.',
+  underDevelopment: 'Under development',
   pluginWarning:
     'Adding a plugin is like installing any program. It can do harm. Add only plugins from people you trust.',
   pluginFile: 'A ZIP file',
@@ -520,6 +523,7 @@ export const words = {
   alsoData: (name: string) => `Also delete ${name}'s data and saved keys? Cancel keeps them.`,
 
   openChat: 'Open chat',
+  openItsChat: 'Open the chat it was done in',
   agentName: 'Name',
   role: 'Role',
   avatar: 'Avatar (one emoji)',

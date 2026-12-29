@@ -1,5 +1,6 @@
 /** What NetroBot's server sends to its web app. */
 import type {
+  Activity,
   Agent,
   ChatFile,
   Gateway,
@@ -28,6 +29,9 @@ export interface AppState {
   /** The month's limit for AI costs, once 80% of it is spent. */
   nearCap?: { spent: number; cap: number };
 }
+
+/** An entry in the history, and the chat it was done in if that is still there. */
+export type ActivityEntry = Activity & { chat?: { agentId: Id; chatId: Id } };
 
 export interface ProviderModels {
   pluginId: string;

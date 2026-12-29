@@ -1,7 +1,9 @@
 import {
+  type ActivityFilter,
   type Agent,
   type Id,
   type Json,
+  type Page,
   PluginFailure,
   type PluginForm,
   type Scope,
@@ -16,6 +18,7 @@ import {
   type Product,
   setOption,
 } from '@netro-runtime/core';
+import type { ActivityEntry } from '@netrobot/api';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
 import { Changes } from './services/changes.js';
@@ -210,6 +213,9 @@ export class NetroBot {
       library: () => this.library,
       rules: () => this.rules,
       scheduler: () => this.scheduler,
+      skills: this.skills,
+      forms: (scope) => this.pluginForms(scope),
+      saveSettings: (scope, pluginId, values) => this.saveSettings(scope, pluginId, values),
       jobs: this.jobs,
       owner: () => this.ownerScope(),
       main: (workspaceId) => this.main.id(workspaceId),
@@ -498,6 +504,33 @@ export class NetroBot {
       after = page.next;
     } while (after !== undefined);
     return texts.join('\n');
+  }
+
+  /** What was done, newest first, with the chat each entry belongs to. */
+  async history(scope: Scope, filter: ActivityFilter): Promise<Page<ActivityEntry>> {
+    const { workspaceId } = this.scopes.check(scope);
+    const page = await this.activity.list(scope, filter);
+    const jobIds = page.items.flatMap(({ jobId }) => jobId ?? []);
+    const jobs = await this.runtime.db
+      .selectFrom('jobs')
+      .select(['id', 'chatId'])
+      .where('workspaceId', '=', workspaceId)
+      .where('id', 'in', jobIds)
+      .execute();
+    const chatOf = new Map(jobs.map(({ id, chatId }) => [id, chatId]));
+    const place = ({ chatId, jobId }: ActivityEntry) => chatId ?? chatOf.get(jobId ?? '');
+    const wanted = [...new Set(page.items.flatMap((entry) => place(entry) ?? []))];
+    const chats = await this.runtime.db
+      .selectFrom('chats')
+      .select(['id', 'agentId'])
+      .where('workspaceId', '=', workspaceId)
+      .where('id', 'in', wanted)
+      .execute();
+    const items = page.items.map((entry) => {
+      const chat = chats.find(({ id }) => id === place(entry));
+      return chat ? { ...entry, chat: { agentId: chat.agentId, chatId: chat.id } } : entry;
+    });
+    return { ...page, items };
   }
 
   /** When scheduled work ends, the main assistant says so in its newest chat. */

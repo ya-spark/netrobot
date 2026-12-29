@@ -1,5 +1,5 @@
 import type { Activity, Agent, Page, PluginForm, Template } from '@netro-runtime/contracts';
-import type { GatewayView, LibraryView, Memories } from '@netrobot/api';
+import type { ActivityEntry, GatewayView, LibraryView, Memories } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
@@ -65,7 +65,7 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
     query.set('until', next.toISOString());
   }
   if (after) query.set('after', after);
-  const { value, problem } = useLoaded<Page<Activity>>(`/api/activity?${query}`, 5000);
+  const { value, problem } = useLoaded<Page<ActivityEntry>>(`/api/activity?${query}`, 5000);
 
   const change = (part: Partial<typeof filter>) => {
     setAfter(undefined);
@@ -171,6 +171,11 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
                   <td>
                     <details>
                       <summary>{entry.summary}</summary>
+                      {entry.chat && (
+                        <a href={`#/chat/${entry.chat.agentId}/${entry.chat.chatId}`}>
+                          {words.openItsChat}
+                        </a>
+                      )}{' '}
                       <code>{entry.action}</code>
                     </details>
                   </td>
@@ -329,6 +334,14 @@ export function Plugins({ tab }: { tab?: string | undefined }) {
         .map((plugin) => (
           <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
         ))}
+      {now === 'framework' && (
+        <div className="card">
+          <h2>
+            {words.netroflow} <span className="badge">{words.underDevelopment}</span>
+          </h2>
+          <p className="quiet">{words.netroflowAbout}</p>
+        </div>
+      )}
     </section>
   );
 }
