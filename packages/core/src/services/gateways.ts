@@ -1,5 +1,12 @@
 import { type Id, PluginFailure, type Scope } from '@netro-runtime/contracts';
-import { type Database, getOption, type Plugins, setOption } from '@netro-runtime/core';
+import {
+  type Database,
+  getOption,
+  type NetroRuntime,
+  type PluginPackage,
+  type Plugins,
+  setOption,
+} from '@netro-runtime/core';
 import type { GatewayView } from '@netrobot/api';
 
 const webTools = 'web';
@@ -7,7 +14,9 @@ const option = 'defaultGateway';
 
 export interface GatewaysOptions {
   db: Database;
+  packages: PluginPackage[];
   plugins: () => Plugins;
+  connections: () => NetroRuntime['connections'];
   /** The main assistant, which the default gateway belongs to. */
   main: (workspaceId: Id) => Promise<Id | undefined>;
 }
@@ -30,6 +39,50 @@ export class GatewayService {
       throw new PluginFailure('invalid', 'The default gateway stays. You can empty it instead.');
     }
     await (await this.options.plugins().use('gateways')).delete(scope, id);
+  }
+
+  /**
+   * Adds the gateway of someone else, such as n8n, and gives it to these agents. It gets a gateway
+   * of its own here, so that an agent can have it, our own, or both.
+   */
+  async addOther(
+    scope: Scope,
+    other: { otherGateway: string; name: string; url: string; agentIds: Id[] },
+  ): Promise<{ id: Id; serverId: string }> {
+    const { agentIds, ...server } = other;
+    const serverId = await this.options.connections().add(scope, server);
+    try {
+      const gateways = await this.options.plugins().use('gateways');
+      const { id } = await gateways.save(scope, {
+        name: server.name,
+        tools: [{ pluginId: serverId }],
+      });
+      const agents = await this.options.plugins().use('agents');
+      for (const agent of await agents.list(scope)) {
+        if (!agentIds.includes(agent.id)) continue;
+        await agents.update(scope, agent.id, { gatewayIds: [...agent.gatewayIds, id] });
+      }
+      return { id, serverId };
+    } catch (error) {
+      await this.removeServer(scope, serverId);
+      throw error;
+    }
+  }
+
+  /** Removes a server the owner added. The gateway that was made for it goes too. */
+  async removeServer(scope: Scope, serverId: string): Promise<void> {
+    const connections = this.options.connections();
+    const all = await this.list(scope);
+    const isOther = this.options.packages.some(
+      ({ manifest }) => manifest.id === serverId && manifest.otherGateway !== undefined,
+    );
+    await connections.remove(scope, serverId);
+    if (!isOther) return;
+    const gateways = await this.options.plugins().use('gateways');
+    for (const { id, tools, isDefault } of all) {
+      const isOnlyFor = tools.length > 0 && tools.every(({ pluginId }) => pluginId === serverId);
+      if (isOnlyFor && !isDefault) await gateways.delete(scope, id);
+    }
   }
 
   /**

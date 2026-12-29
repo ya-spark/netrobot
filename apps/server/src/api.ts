@@ -397,6 +397,20 @@ export function api(
       return {};
     });
 
+    /** The kinds of gateways that someone else makes, such as n8n. */
+    routes.get('/api/other-gateways', () => core().connections.others());
+    type Other = { otherGateway: string; name: string; url: string; agentIds: string[] };
+    routes.post<{ Body: Other }>(
+      '/api/other-gateways',
+      body(['otherGateway', 'name', 'url', 'agentIds'], {
+        otherGateway: text,
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        url: { type: 'string', minLength: 1, maxLength: 2000 },
+        agentIds: { type: 'array', maxItems: 100, items: text },
+      }),
+      (request) => core().gateways.addOther(me(), request.body),
+    );
+
     routes.get('/api/servers', () => core().connections.list(me()));
     routes.post<{ Body: { name: string; command?: string; args?: string[]; url?: string } }>(
       '/api/servers',
@@ -501,7 +515,7 @@ export function api(
     );
 
     routes.delete<Params>('/api/servers/:id', async (request) => {
-      await core().connections.remove(me(), request.params.id);
+      await core().gateways.removeServer(me(), request.params.id);
       return {};
     });
 

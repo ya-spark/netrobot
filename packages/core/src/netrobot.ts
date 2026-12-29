@@ -194,6 +194,8 @@ export class NetroBot {
     });
     this.gateways = new GatewayService({
       db,
+      packages: options.packages,
+      connections: () => this.connections,
       plugins: () => this.plugins,
       main: (workspaceId) => this.main.id(workspaceId),
     });

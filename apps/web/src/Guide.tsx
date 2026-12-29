@@ -28,9 +28,12 @@ const sections = new Map(
     }),
 );
 
-/** The steps to get the key or account that a plugin needs, if there are any. */
+/**
+ * The steps to get the key or account that a plugin needs, if there are any. For the gateway of
+ * someone else, it is the section with its name.
+ */
 export const guideFor = (pluginId: string) =>
-  sections.get(pluginId.startsWith('google-') ? 'Google' : (headings[pluginId] ?? ''));
+  sections.get(pluginId.startsWith('google-') ? 'Google' : (headings[pluginId] ?? pluginId));
 
 /** Those steps, closed until the person wants them. */
 export function Guide({ pluginId }: { pluginId: string }) {

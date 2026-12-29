@@ -65,7 +65,9 @@ for (const path of Object.keys(lock.packages)) {
 }
 await save(lockPath, lock);
 // npm keeps what is installed if the version is the same, even if the file is not.
-await rm(join(root, 'node_modules/@netro-runtime'), { recursive: true, force: true });
+for (const scope of ['@netro-runtime', '@netro-gateway']) {
+  await rm(join(root, 'node_modules', scope), { recursive: true, force: true });
+}
 await rm(join(root, 'node_modules/.package-lock.json'), { force: true });
 npm(root, 'install');
 

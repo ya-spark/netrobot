@@ -1,3 +1,4 @@
+import { otherGateways } from '@netro-runtime/core';
 import { expect, it } from 'vitest';
 import { guideFor } from './Guide.js';
 
@@ -35,4 +36,8 @@ it('opens the same Google page as the plugins do', () => {
   const pages = needsKey.flatMap(({ signIn }) => signIn?.oauth?.setupUrl ?? []);
   expect(pages.length).toBeGreaterThan(0);
   for (const page of pages) expect(guideFor('gmail')).toContain(`](${page})`);
+});
+
+it('has a guide for every gateway of someone else', () => {
+  expect(otherGateways.filter(({ id }) => !guideFor(id))).toEqual([]);
 });
