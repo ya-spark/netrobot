@@ -1,8 +1,9 @@
-import type { Agent, Json, Waiting } from '@netro-runtime/contracts';
+import type { Agent, Asked, Json, Waiting } from '@netro-runtime/contracts';
 import type { PendingChange } from '@netrobot/api';
 import { useState } from 'react';
 import { call } from './api.js';
 import { Box, Boxes } from './Box.js';
+import { AskedBox } from './Asked.js';
 import { ChangeBox } from './Changes.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
@@ -130,22 +131,27 @@ function ApprovalBox(props: { item: Waiting; who: string; answered(): Promise<vo
 export interface QuestionsProps {
   waiting: Waiting[];
   changes: PendingChange[];
+  /** What services ask in the middle of a call. */
+  asked: Asked[];
   agents: Agent[];
   /** Called when one was answered, to look again at what is left. */
   answered(): Promise<void>;
 }
 
 /** Everything that waits for the person's answer: actions of agents, and changes to NetroBot. */
-export function Questions({ waiting, changes, agents, answered }: QuestionsProps) {
+export function Questions({ waiting, changes, asked, agents, answered }: QuestionsProps) {
   // What was just agreed to stays in sight, so that pressing the button has an answer.
   const [made, setMade] = useState<string[]>([]);
-  if (waiting.length + changes.length + made.length === 0) return null;
+  if (waiting.length + changes.length + asked.length + made.length === 0) return null;
   return (
     <Boxes>
       {made.map((title, at) => (
         <p key={at} className="made" role="status">
           <Icon name="approvals" /> {words.made(title)}
         </p>
+      ))}
+      {asked.map((item) => (
+        <AskedBox key={item.id} asked={item} answered={answered} />
       ))}
       {changes.map((change) => (
         <ChangeBox
@@ -173,7 +179,7 @@ export const Approvals = (props: QuestionsProps) => (
   <section>
     <h1>{words.approvals}</h1>
     <p className="quiet">{words.approvalsNote}</p>
-    {props.waiting.length + props.changes.length === 0 && (
+    {props.waiting.length + props.changes.length + props.asked.length === 0 && (
       <p className="empty">
         <Icon name="approvals" /> {words.nothingWaiting}
       </p>

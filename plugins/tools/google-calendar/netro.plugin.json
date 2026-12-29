@@ -1,0 +1,88 @@
+{
+  "id": "google-calendar",
+  "type": "tools",
+  "name": "Google Calendar",
+  "description": "Reads your calendars, finds a free time, and makes and changes events.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://calendarmcp.googleapis.com/mcp/v1"
+    }
+  },
+  "permissions": {
+    "network": ["calendarmcp.googleapis.com", "oauth2.googleapis.com"]
+  },
+  "signIn": {
+    "oauth": {
+      "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenUrl": "https://oauth2.googleapis.com/token",
+      "revokeUrl": "https://oauth2.googleapis.com/revoke",
+      "scopes": [
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+        "https://www.googleapis.com/auth/calendar.events.freebusy",
+        "https://www.googleapis.com/auth/calendar.events.readonly",
+        "https://www.googleapis.com/auth/calendar.events"
+      ],
+      "params": {
+        "access_type": "offline",
+        "prompt": "consent"
+      },
+      "client": "google",
+      "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+    }
+  },
+  "tools": {
+    "get_event": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_calendars": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_events": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "search_events": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "suggest_time": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "create_event": {
+      "effect": "send",
+      "alone": "change",
+      "recipients": {
+        "from": ["attendees", "attendeeEmails"]
+      }
+    },
+    "update_event": {
+      "effect": "send",
+      "recipients": {
+        "from": ["addedAttendees", "addedAttendeeEmails", "removedAttendeeEmails"],
+        "unless": ["eventId"],
+        "other": ["eventId"]
+      }
+    },
+    "respond_to_event": {
+      "effect": "send",
+      "recipients": {
+        "from": [],
+        "unless": ["eventId"],
+        "other": ["eventId"]
+      }
+    },
+    "delete_event": {
+      "effect": "delete"
+    }
+  },
+  "dataVersion": 1
+}

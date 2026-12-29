@@ -285,3 +285,10 @@ test('another program starts work with the key of its address, and not without',
   await call(`/api/schedules/${id}`, 'DELETE');
   expect((await send(key)).status).toBe(403);
 });
+
+test('a question from a service that no longer waits cannot be answered', async () => {
+  expect(await call('/api/questions')).toEqual([]);
+  await expect(call('/api/questions/gone', 'POST', { values: {} })).rejects.toMatchObject({
+    status: 404,
+  });
+});

@@ -146,7 +146,7 @@ export function Chat(props: Props) {
     // A new status means the job moved on, and there is more to follow.
   }, [jobId, status, reload]);
 
-  const asked = questions.waiting.length + questions.changes.length;
+  const asked = questions.waiting.length + questions.changes.length + questions.asked.length;
   const running = live !== undefined && live.status === undefined && status !== 'failed';
   const speaking = running && live.text !== '';
   useEffect(() => onSpeaking(speaking), [speaking, onSpeaking]);

@@ -1,0 +1,71 @@
+{
+  "id": "google-sheets",
+  "type": "tools",
+  "name": "Google Sheets",
+  "description": "Reads and edits spreadsheets.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://sheetsmcp.googleapis.com/mcp/v1"
+    }
+  },
+  "permissions": {
+    "network": ["sheetsmcp.googleapis.com", "oauth2.googleapis.com"]
+  },
+  "signIn": {
+    "oauth": {
+      "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenUrl": "https://oauth2.googleapis.com/token",
+      "revokeUrl": "https://oauth2.googleapis.com/revoke",
+      "scopes": [
+        "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/spreadsheets.readonly",
+        "https://www.googleapis.com/auth/spreadsheets"
+      ],
+      "params": {
+        "access_type": "offline",
+        "prompt": "consent"
+      },
+      "client": "google",
+      "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+    }
+  },
+  "tools": {
+    "get_spreadsheet": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_values": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "append_values": {
+      "effect": "change"
+    },
+    "batch_clear_values": {
+      "effect": "change"
+    },
+    "copy_sheet_to_another_spreadsheet": {
+      "effect": "change"
+    },
+    "insert_dimension": {
+      "effect": "change"
+    },
+    "update_formulas": {
+      "effect": "change"
+    },
+    "update_spreadsheet": {
+      "effect": "change"
+    },
+    "update_values": {
+      "effect": "change"
+    }
+  },
+  "dataVersion": 1
+}

@@ -1,0 +1,114 @@
+{
+  "id": "google-drive",
+  "type": "tools",
+  "name": "Google Drive",
+  "description": "Finds, reads, makes and shares files.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://drivemcp.googleapis.com/mcp/v1"
+    }
+  },
+  "permissions": {
+    "network": ["drivemcp.googleapis.com", "oauth2.googleapis.com"]
+  },
+  "signIn": {
+    "oauth": {
+      "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenUrl": "https://oauth2.googleapis.com/token",
+      "revokeUrl": "https://oauth2.googleapis.com/revoke",
+      "scopes": [
+        "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/drive.file"
+      ],
+      "params": {
+        "access_type": "offline",
+        "prompt": "consent"
+      },
+      "client": "google",
+      "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+    }
+  },
+  "tools": {
+    "download_file_content": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_file_metadata": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_file_permissions": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "get_shared_drive_metadata": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_file_revisions": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_recent_files": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "list_shared_drives": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "read_file_content": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "search_files": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "copy_file": {
+      "effect": "change"
+    },
+    "create_file": {
+      "effect": "change"
+    },
+    "upload_file_revision": {
+      "effect": "change"
+    },
+    "add_comment_reply": {
+      "effect": "post"
+    },
+    "resolve_comment_thread": {
+      "effect": "post"
+    },
+    "request_access": {
+      "effect": "send",
+      "recipients": {
+        "from": [],
+        "unless": ["fileId"],
+        "other": ["fileId"]
+      }
+    },
+    "share_file": {
+      "effect": "send",
+      "recipients": {
+        "from": ["emailAddress"],
+        "needs": ["emailAddress"],
+        "unless": ["chatSpaceId", "permissionId"],
+        "other": ["chatSpaceId", "permissionId"]
+      }
+    },
+    "trash_file": {
+      "effect": "delete"
+    },
+    "update_file": {
+      "effect": "run"
+    }
+  },
+  "dataVersion": 1
+}

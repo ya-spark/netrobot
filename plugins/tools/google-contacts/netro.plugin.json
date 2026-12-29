@@ -1,0 +1,52 @@
+{
+  "id": "google-contacts",
+  "type": "tools",
+  "name": "Google Contacts",
+  "description": "Finds people and their addresses.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": {
+    "mcp": {
+      "url": "https://people.googleapis.com/mcp/v1"
+    }
+  },
+  "permissions": {
+    "network": ["people.googleapis.com", "oauth2.googleapis.com"]
+  },
+  "signIn": {
+    "oauth": {
+      "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenUrl": "https://oauth2.googleapis.com/token",
+      "revokeUrl": "https://oauth2.googleapis.com/revoke",
+      "scopes": [
+        "https://www.googleapis.com/auth/directory.readonly",
+        "https://www.googleapis.com/auth/userinfo.profile",
+        "https://www.googleapis.com/auth/contacts.readonly"
+      ],
+      "params": {
+        "access_type": "offline",
+        "prompt": "consent"
+      },
+      "client": "google",
+      "setupUrl": "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+    }
+  },
+  "tools": {
+    "get_user_profile": {
+      "effect": "read"
+    },
+    "search_contacts": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "search_directory_people": {
+      "effect": "read",
+      "untrusted": true
+    }
+  },
+  "dataVersion": 1
+}
