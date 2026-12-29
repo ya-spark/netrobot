@@ -22,7 +22,7 @@
     "@netro-runtime/plugin-safety-builtin": "0.1.0",
     "@netro-runtime/plugin-sdk": "0.1.0",
     "@netrobot/api": "0.0.0",
-    "croner": "^11.2.0",
+    "croner": "^11.2.1",
     "fflate": "^0.8.2",
     "kysely": "^0.29.10",
     "semver": "^7.8.6",
