@@ -1,0 +1,45 @@
+{
+  "id": "netro-code",
+  "type": "tools",
+  "name": "Netro Code",
+  "description": "Gives a coding task to Netro Code, which works in a folder of this computer. What it wants to change or run waits for your approval here. Netro Code has to be installed and set up.",
+  "author": {
+    "name": "NetroBot"
+  },
+  "version": "1.0.0",
+  "runtime": ">=0.0.0",
+  "interface": 1,
+  "entry": "./dist/index.js",
+  "permissions": {
+    "act": true,
+    "events": ["job.finished"],
+    "commands": ["netro"]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "title": "What it does without asking: with \"ask\" nothing, with \"auto\" it changes files and runs commands in the project, and with \"plan\" it only reads and makes a plan",
+        "enum": ["ask", "auto", "plan"],
+        "default": "ask"
+      },
+      "command": {
+        "type": "string",
+        "title": "The Netro program. Give the whole path if NetroBot does not find it",
+        "default": "netro"
+      }
+    }
+  },
+  "tools": {
+    "code_task": {
+      "effect": "read",
+      "untrusted": true
+    },
+    "wait_for_code_task": {
+      "effect": "read",
+      "untrusted": true
+    }
+  },
+  "dataVersion": 1
+}

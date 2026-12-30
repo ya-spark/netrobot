@@ -17,15 +17,17 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 
 ## 2. Next
 
-| Item                      | Needs                       | Status |
-| ------------------------- | --------------------------- | ------ |
-| 019 Agent task list       | The runtime in its own repo | Done   |
-| 020 Live activity         | 019                         | Done   |
-| 021 Workflows             | 020                         | Done   |
-| 026 Events and conditions | 021                         | Done   |
-| 029 Slack                 |                             | Done   |
-| 030 Discord               |                             | Done   |
-| 044 Browser control       |                             | Done   |
+| Item                      | Needs                                                | Status |
+| ------------------------- | ---------------------------------------------------- | ------ |
+| 019 Agent task list       | The runtime in its own repo                          | Done   |
+| 020 Live activity         | 019                                                  | Done   |
+| 021 Workflows             | 020                                                  | Done   |
+| 026 Events and conditions | 021                                                  | Done   |
+| 029 Slack                 |                                                      | Done   |
+| 030 Discord               |                                                      | Done   |
+| 044 Browser control       |                                                      | Done   |
+| N07 Coding tasks          | [Netro Code](https://github.com/ya-spark/netro-code) | Done   |
+| N08 Code section          | N07                                                  | Queued |
 
 ## 3. Waiting for the owner
 
