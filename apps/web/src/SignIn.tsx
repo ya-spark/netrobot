@@ -113,19 +113,27 @@ function NewPassword({ done }: { done(recoveryCode?: string): Promise<void> }) {
 
 interface Schema {
   help?: string;
-  properties?: Record<string, { writeOnly?: boolean; title?: string; help?: string }>;
+  properties?: Record<
+    string,
+    { type?: string; writeOnly?: boolean; title?: string; help?: string }
+  >;
 }
 
 /** One way to get an AI model: a key from a provider, or a model on this computer. */
 function Choice({ plugin, done }: { plugin: PluginForm; done(): Promise<void> }) {
   const schema = plugin.settings?.schema as Schema | undefined;
-  const secret = Object.entries(schema?.properties ?? {}).find(([, field]) => field.writeOnly);
+  const fields = Object.entries(schema?.properties ?? {});
+  const secret = fields.find(([, field]) => field.writeOnly);
+  // Another way than a key, such as the AWS keys that the computer has already.
+  const other = secret && fields.find(([, field]) => field.type === 'boolean');
   const [key, setKey] = useState('');
+  const [without, setWithout] = useState(false);
   const { send, busy, problem } = useSend(async () => {
     if (secret) {
       await call(`/api/plugins/${plugin.id}/settings`, 'PUT', {
         ...plugin.settings?.values,
-        [secret[0]]: key,
+        ...(other && { [other[0]]: without }),
+        ...(!without && { [secret[0]]: key }),
       });
     }
     await call('/api/setup', 'POST', {
@@ -140,7 +148,17 @@ function Choice({ plugin, done }: { plugin: PluginForm; done(): Promise<void> })
       <p>{plugin.description}</p>
       {schema?.help && <p>{schema.help}</p>}
       <Guide pluginId={plugin.id} />
-      {secret && (
+      {other && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={without}
+            onChange={(event) => setWithout(event.target.checked)}
+          />
+          {other[1].title ?? other[0]}
+        </label>
+      )}
+      {secret && !without && (
         <>
           {secret[1].help && (
             <p>

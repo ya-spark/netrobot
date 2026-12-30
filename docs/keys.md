@@ -66,6 +66,8 @@ You can start free, with some models and a limit on how much you use. To use mor
 
 AWS bills your account for what you use.
 
+**With an access key instead:** if the computer that NetroBot runs on has `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in its environment variables, tick **Use the AWS keys from the environment variables**, and skip steps 5 to 7. It takes the region from `AWS_REGION`, and `AWS_SESSION_TOKEN` if there is one. NetroBot reads them each time and never saves them. Set them before NetroBot starts.
+
 **If it does not work**
 
 - "Access denied": the model is not turned on yet. Do steps 3 and 4 and wait up to 15 minutes.
