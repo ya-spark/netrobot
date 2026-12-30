@@ -19,6 +19,7 @@ import {
 } from '@netrobot/core';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { api, owner } from './api.js';
+import type { CodeOptions } from './code.js';
 import { recoveryPage } from './recovery.js';
 import { writeFile } from 'node:fs/promises';
 import { isRunning, markRunning } from './running.js';
@@ -60,6 +61,8 @@ export interface StartOptions extends ServerOptions {
   data?: string;
   /** A folder of plugins to use instead of those that come with NetroBot, for tests. */
   bundled?: string;
+  /** Another program in place of Netro Code, for tests. */
+  code?: Partial<CodeOptions>;
 }
 
 /** Every plugin that can be used, and what is wrong with the others. */
@@ -181,6 +184,7 @@ export async function startServer(options: StartOptions = {}): Promise<{
         }
       },
     },
+    options.code,
   );
   recoveryPage(server, {
     core: () => core,

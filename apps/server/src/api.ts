@@ -32,6 +32,7 @@ import type {
 import rateLimit from '@fastify/rate-limit';
 import { isWorkflowTask, type NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { Code, codeRoutes, type CodeOptions } from './code.js';
 import { folderRoutes } from './folders.js';
 import { libraryRoutes } from './libraries.js';
 import { isLocal, isShared } from './recovery.js';
@@ -88,8 +89,20 @@ export function api(
   version: string,
   sharing: () => Sharing | undefined = () => undefined,
   data?: { restore(file: string): Promise<{ lostKeys: boolean }> },
+  netroCode: Partial<CodeOptions> = {},
 ) {
   const me = (): Scope => core().scopes.make(owner);
+  const code = new Code({
+    // The plugin that lets agents use it says where the program is.
+    command: async () => {
+      const forms = await core().pluginForms(me());
+      const { values = {} } = forms.find(({ id }) => id === 'netro-code')?.settings ?? {};
+      const { command } = values as { command?: unknown };
+      return typeof command === 'string' && command.trim() !== '' ? command : 'netro';
+    },
+    ...netroCode,
+  });
+  server.addHook('onClose', () => code.stop());
 
   server.register(async (routes) => {
     // Only for the routes that ask for it.
@@ -179,6 +192,7 @@ export function api(
       return {
         version,
         paused: core().isPaused(me()),
+        codeAsks: code.asks(),
         agents,
         mainMissing: core().main.possible() && !listed.some(({ id }) => id === main),
         setup: await core().needsSetup(me()),
@@ -709,6 +723,7 @@ export function api(
 
     libraryRoutes(routes, core, me);
     folderRoutes(routes, core, me);
+    codeRoutes(routes, code, core, me);
 
     routes.get('/api/skills', async () => await agents().then((a) => a.skills(me())));
     routes.post<{ Body: { link?: string; name?: string; file?: string } }>(
@@ -1008,6 +1023,7 @@ export function api(
       body(['paused'], { paused: { type: 'boolean' } }),
       async (request) => {
         await core().pauseEverything(me(), request.body.paused);
+        if (request.body.paused) code.stopWork();
         return {};
       },
     );

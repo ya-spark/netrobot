@@ -29,6 +29,8 @@ export interface AppState {
   intro: boolean;
   /** The month's limit for AI costs, once 80% of it is spent. */
   nearCap?: { spent: number; cap: number };
+  /** How many chats with Netro Code wait for an answer. */
+  codeAsks: number;
 }
 
 /** An entry in the history, and the chat it was done in if that is still there. */
@@ -307,4 +309,67 @@ export interface FolderList {
 export interface ServerStatus {
   name: 'NetroBot';
   version: string;
+}
+
+/** A project folder that Netro Code knows. */
+export interface CodeProject {
+  name: string;
+  root: string;
+}
+
+export interface CodeProjects {
+  /** Whether Netro Code is there to be used. */
+  installed: boolean;
+  projects: CodeProject[];
+}
+
+export interface CodeChat {
+  id: Id;
+  title: string;
+  updatedAt?: string;
+}
+
+/** A change to one file, with "+" and "-" in front of each line that differs. */
+export interface CodeDiff {
+  path: string;
+  lines: string;
+}
+
+export type CodeItem =
+  | { type: 'user' | 'agent'; text: string }
+  | {
+      type: 'step';
+      id: string;
+      title: string;
+      state: 'doing' | 'done' | 'failed';
+      text?: string;
+      diffs?: CodeDiff[];
+    };
+
+/** What Netro Code asks before it goes on. */
+export interface CodeQuestion {
+  id: Id;
+  title: string;
+  text?: string;
+  diffs: CodeDiff[];
+  options: { id: string; name: string; yes: boolean }[];
+}
+
+/** A choice for a chat, such as its mode or its AI model. */
+export interface CodeOption {
+  id: string;
+  name: string;
+  value: string;
+  choices: { value: string; name: string; about?: string }[];
+}
+
+/** News of a chat with Netro Code. */
+export interface CodeNews {
+  /** The first of the items that are new or different. Those before it stay as they were. */
+  from: number;
+  items: CodeItem[];
+  working: boolean;
+  question?: CodeQuestion;
+  options: CodeOption[];
+  problem?: string;
 }

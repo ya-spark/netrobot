@@ -138,11 +138,12 @@ test('a rule for changes in the folder covers no command, and an edited answer i
 });
 
 test('a long task can be waited for, and ends with the job', async () => {
-  await start('', 300);
+  // So short that it is over before the program has started.
+  await start('', 1);
   const call = () => use('1', 'code_task', { folder: work, task: 'Take long' });
   await expect(call()).rejects.toMatchObject(waits);
   await answer(true);
-  await expect.poll(async () => JSON.stringify(await call())).toContain('"chat":"s1"');
+  expect(JSON.stringify(await call())).toContain('"chat":"s1"');
   expect(JSON.stringify(await use('2', 'wait_for_code_task', { chat: 's1' }))).toContain('working');
   await expect(use('3', 'code_task', { folder: work, task: 'Another' })).rejects.toThrow(
     'already working',
