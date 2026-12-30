@@ -11,6 +11,9 @@ import type { GatewayView } from '@netrobot/api';
 
 const webTools = 'web';
 const option = 'defaultGateway';
+const renamed = 'gatewayRenamed';
+const name = 'External services';
+const oldName = 'Netro gateway';
 
 export interface GatewaysOptions {
   db: Database;
@@ -96,7 +99,6 @@ export class GatewayService {
     const before = await this.id(scope);
     if (before !== undefined && all.some(({ id }) => id === before)) return before;
 
-    const name = 'Netro gateway';
     // Made when a search key was added, before there was a default.
     const web = all.find(
       (one) => one.name === 'Web' && one.tools.length === 1 && one.tools[0]!.pluginId === webTools,
@@ -115,6 +117,25 @@ export class GatewayService {
     }
     await setOption(this.options.db, scope.workspaceId, option, id);
     return id;
+  }
+
+  /** Gives a default gateway from before it was called this the new name, once. */
+  async rename(scope: Scope): Promise<void> {
+    const { db, plugins } = this.options;
+    if (await getOption(db, scope.workspaceId, renamed)) return;
+    const id = await this.id(scope);
+    if (id === undefined) return;
+    const gateways = await plugins().use('gateways');
+    const gateway = (await gateways.list(scope)).find((one) => one.id === id);
+    // Any other name is the user's own choice.
+    if (gateway?.name === oldName) await gateways.save(scope, { ...gateway, name });
+    // The starter skill for news tells the user which gateway to give an agent.
+    const agents = await plugins().use('agents');
+    for (const skill of await agents.skills(scope)) {
+      const text = skill.text.replaceAll(`the "${oldName}"`, `the "${name}" gateway`);
+      if (text !== skill.text) await agents.saveSkill(scope, { ...skill, text });
+    }
+    await setOption(db, scope.workspaceId, renamed, true);
   }
 
   private id(scope: Scope): Promise<Id | undefined> {
