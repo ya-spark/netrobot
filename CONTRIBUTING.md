@@ -23,7 +23,7 @@ npm start
 3. Run `npm run check`, and `npm run format` if it asks.
 4. Open a pull request that says what changes for the user.
 
-Plugins never import each other; they use what the core gives them. To write one, start with the plugin SDK. Its guide is in `node_modules/@netro-runtime/plugin-sdk/README.md` after `npm ci`. The code that runs agents is in the Netro runtime, so that other products can share it. Its repository is not public yet, so open an issue here if something in it should change. Never put a password or key in the code, a test or an issue.
+Plugins never import each other; they use what the core gives them. To write one, start with the plugin SDK. Its guide is in `node_modules/@netro-runtime/plugin-sdk/README.md` after `npm ci`. The code that runs agents is in the Netro runtime, so that other products can share it. Its repository is [netro-runtime](https://github.com/ya-spark/netro-runtime). Never put a password or key in the code, a test or an issue.
 
 ## Share an agent
 
