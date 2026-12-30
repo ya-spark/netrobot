@@ -39,7 +39,7 @@ test('Netro starts with a gateway that can search the web, and it stays', async 
   const netro = (await netrobot.firstAgent(person()))!;
   const [first, ...others] = await netrobot.gateways.list(person());
   expect(first).toMatchObject({
-    name: 'Netro gateway',
+    name: 'External services',
     isDefault: true,
     tools: [{ pluginId: 'web' }],
   });
@@ -61,7 +61,44 @@ test('one who had a Web gateway keeps it and its key as the default', async () =
   const web = await (await gateways()).save(person(), { name: 'Web', tools });
   await netrobot.firstAgent(person());
   const [first] = await netrobot.gateways.list(person());
-  expect(first).toEqual({ id: web.id, name: 'Netro gateway', tools, isDefault: true });
+  expect(first).toEqual({ id: web.id, name: 'External services', tools, isDefault: true });
+});
+
+test('the default gateway from before gets its new name once, and keeps the rest', async () => {
+  const signInId = await netrobot.connections.signIn(person(), 'web', { TAVILY_API_KEY: 'k' });
+  const id = await netrobot.gateways.default(person());
+  const old = { id, name: 'Netro gateway', tools: [{ pluginId: 'web', signInId }] };
+  await (await gateways()).save(person(), old);
+  const skill = await (
+    await agents()
+  ).saveSkill(person(), {
+    name: 'Daily news',
+    description: 'News',
+    text: 'Say that the user can give you the "Netro gateway" on the Agents page.',
+    files: [],
+    madeBy: 'person',
+  });
+  const first = async () => (await netrobot.gateways.list(person()))[0]!;
+
+  await netrobot.gateways.rename(person());
+  expect(await first()).toEqual({ ...old, name: 'External services', isDefault: true });
+  const skills = await (await agents()).skills(person());
+  expect(skills.find((one) => one.id === skill.id)).toEqual({
+    ...skill,
+    text: 'Say that the user can give you the "External services" gateway on the Agents page.',
+  });
+
+  // A name the user gives it afterwards stays, also the old one.
+  await (await gateways()).save(person(), old);
+  await netrobot.gateways.rename(person());
+  expect((await first()).name).toBe('Netro gateway');
+});
+
+test('a default gateway with a name of the user keeps it', async () => {
+  const id = await netrobot.gateways.default(person());
+  await (await gateways()).save(person(), { id, name: 'My tools', tools: [] });
+  await netrobot.gateways.rename(person());
+  expect((await netrobot.gateways.list(person()))[0]!.name).toBe('My tools');
 });
 
 test('a new search key reaches every gateway with web tools', async () => {
@@ -139,5 +176,5 @@ test('n8n gets a gateway of its own, which an agent can have beside ours', async
 
   await netrobot.gateways.removeServer(person(), serverId);
   expect(await names()).not.toContain('n8n');
-  expect(await names()).toContain('Netro gateway');
+  expect(await names()).toContain('External services');
 });
