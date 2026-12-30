@@ -1,6 +1,5 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, relative } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -161,8 +160,6 @@ export class Code {
 
   private async open(folder: string): Promise<Program> {
     if (!isAbsolute(folder)) throw new PluginFailure('invalid', 'Give the whole path.');
-    if (!(await stat(folder).catch(() => undefined))?.isDirectory())
-      throw new PluginFailure('not_found', `There is no folder ${folder}.`);
     if (!this.program) {
       const { args = [], env = {} } = this.options;
       const opening = this.options.command().then(async (command) => {
@@ -200,7 +197,7 @@ async function said<T>(work: Promise<T>): Promise<T> {
         'Netro Code has no AI model yet. Run "netro code --setup" in a terminal once.',
       );
     if (code === -32_002) throw new PluginFailure('not_found', 'That chat is not there any more.');
-    throw failed(typeof data === 'string' ? data : message);
+    throw failed(typeof data === 'string' ? data : message.replace('Internal error: ', ''));
   }
 }
 

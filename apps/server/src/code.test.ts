@@ -102,7 +102,7 @@ test('it says what is wrong, and begins again after Netro Code has ended', async
   await writeFile(join(folder, 'open'), '');
   await expect(code.begin(folder)).rejects.toThrow('It is open.');
   await expect(code.begin('shop')).rejects.toMatchObject({ code: 'invalid' });
-  await expect(code.begin(join(root, 'nowhere'))).rejects.toMatchObject({ code: 'not_found' });
+  await expect(code.begin(join(root, 'nowhere'))).rejects.toThrow(/^There is no such folder\.$/);
 
   const without = start({ command: async () => join(root, 'nothing-here') });
   expect(await without.projects()).toEqual({ installed: false, projects: [] });

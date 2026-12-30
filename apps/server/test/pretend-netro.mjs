@@ -31,6 +31,7 @@ let count = 0;
 agent({ name: 'pretend' })
   .onRequest(calls.initialize, () => ({ protocolVersion: 1, agentCapabilities: {} }))
   .onRequest(calls.session.new, ({ params }) => {
+    if (!existsSync(params.cwd)) throw RequestError.internalError('There is no such folder.');
     if (existsSync(join(params.cwd, 'open'))) throw RequestError.internalError('It is open.');
     return { sessionId: `new${++count}`, configOptions: configOptions() };
   })
