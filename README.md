@@ -1,6 +1,6 @@
 # NetroBot
 
-An open source AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email. Sending and deleting wait for your approval. You can set rules that allow more, but deleting something for good and paying always ask.
+An AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email. Sending and deleting wait for your approval. You can set rules that allow more, but deleting something for good and paying always ask.
 
 Everything for the first version is built, but there is no release yet. You chat with **Netro Assistant**, which can set up agents of your own. Use your own AI key, or a model on your computer through [Ollama](https://ollama.com). What comes next is in the [queue](QUEUE.md).
 
@@ -60,6 +60,4 @@ To write a plugin, start with the plugin SDK. Its guide is in `node_modules/@net
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems privately as [SECURITY.md](SECURITY.md) says.
 
-## Licence
-
-NetroBot is under the [MIT licence](LICENSE).
+Copyright (c) 2026 Yaseen M. All rights reserved.

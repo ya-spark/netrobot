@@ -2,7 +2,7 @@
   "name": "@netrobot/plugin-tools-netro-code",
   "version": "1.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": "./dist/index.js",
   "dependencies": {

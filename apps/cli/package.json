@@ -2,7 +2,7 @@
   "name": "@netrobot/cli",
   "version": "0.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "netrobot": "./dist/index.js"

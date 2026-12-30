@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Contributions are under the [MIT licence](LICENSE), the same as NetroBot.
+Thank you for helping. NetroBot is proprietary, as its [licence](LICENSE) says.
 
 ## Set up
 
