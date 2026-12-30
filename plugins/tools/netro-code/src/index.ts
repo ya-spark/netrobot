@@ -135,6 +135,8 @@ export function netroCodeTools(core: Core, options: NetroCodeOptions = {}) {
   /** Passes on what it asks, until it is done. The answers are always those of the person. */
   async function follow(scope: Scope, one: Open): Promise<Json> {
     const { task } = one;
+    // Without its chat, nobody could ask for the result later.
+    await task.begun;
     const until = Date.now() + patience;
     for (;;) {
       if (!(await task.news(until - Date.now())))

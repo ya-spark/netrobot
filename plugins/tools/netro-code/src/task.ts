@@ -50,6 +50,9 @@ export class Task {
   private readonly kinds = new Map<string, string>();
   private readonly changed = new Set<string>();
   private text = '';
+  private started: () => void = () => undefined;
+  /** Once it has a chat, or has failed before that. */
+  readonly begun = new Promise<void>((done) => (this.started = done));
   private connection: ClientConnection | undefined;
   private wake: () => void = () => undefined;
   private isOver = false;
@@ -60,6 +63,7 @@ export class Task {
     this.result = this.run().finally(() => {
       this.isOver = true;
       this.question = undefined;
+      this.started();
       this.end();
       this.wake();
     });
@@ -117,6 +121,11 @@ export class Task {
         ),
       );
       child.once('close', () => failing(failed(said.trim() || 'Netro Code has ended.')));
+      const slow = setTimeout(
+        () => failing(failed('Netro Code did not start within a minute.')),
+        60_000,
+      );
+      void this.begun.then(() => clearTimeout(slow));
     });
     gone.catch(() => undefined);
 
@@ -157,6 +166,7 @@ export class Task {
         await agent.request(session.load, { sessionId: chat, cwd: folder, mcpServers: [] });
         this.chat = chat;
       }
+      this.started();
       const sessionId = this.chat;
       await agent.request(session.setConfigOption, { sessionId, configId: 'mode', value: mode });
       // What was said before is not the answer.
