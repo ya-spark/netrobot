@@ -15,6 +15,8 @@ interface Props {
   detail: string | undefined;
   /** How many approvals wait. */
   count: number;
+  /** How many chats with Netro Code wait for an answer. */
+  codeAsks: number;
   speaking: boolean;
   paused: boolean;
   mainMissing: boolean;
@@ -23,7 +25,18 @@ interface Props {
 
 /** The menu. It can shrink to its icons, and on a phone it opens over the screen. */
 export function Menu(props: Props) {
-  const { agents, current, screen, detail, count, speaking, paused, mainMissing, reload } = props;
+  const {
+    agents,
+    current,
+    screen,
+    detail,
+    count,
+    codeAsks,
+    speaking,
+    paused,
+    mainMissing,
+    reload,
+  } = props;
   const [open, setOpen] = useState(false);
   const [small, setSmall] = useState(() => localStorage.getItem('menu') === 'small');
   const chatting = !screen || screen === 'chat';
@@ -121,6 +134,7 @@ export function Menu(props: Props) {
           {link('tasks', words.tasks)}
           {link('workflows', words.workflows)}
           {link('schedules', words.schedules)}
+          {link('code', words.code, codeAsks)}
           {link('activity', words.activity)}
           <h2>{words.setUp}</h2>
           {link('profile', words.profile)}

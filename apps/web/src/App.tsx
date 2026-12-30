@@ -6,6 +6,7 @@ import { Approvals } from './Approvals.js';
 import { Permissions } from './Permissions.js';
 import { Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
+import { CodeScreen } from './Code.js';
 import { Chat } from './Chat.js';
 import { GatewaysScreen } from './Connections.js';
 import { money } from './Costs.js';
@@ -54,7 +55,7 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused, nearCap, setup, mainMissing, intro } = state.value;
+  const { agents, paused, nearCap, setup, mainMissing, intro, codeAsks } = state.value;
   if (setup) {
     // After setup the chat opens on the hello that was just written.
     const done = async () => {
@@ -87,6 +88,7 @@ export function App() {
         screen={screen}
         detail={first}
         count={count}
+        codeAsks={codeAsks}
         speaking={speaking}
         paused={paused}
         mainMissing={mainMissing}
@@ -127,6 +129,9 @@ export function App() {
         {screen === 'tasks' && <Tasks agents={agents} />}
         {screen === 'workflows' && <Workflows agents={agents} />}
         {screen === 'schedules' && <Schedules agents={agents} />}
+        {screen === 'code' && (
+          <CodeScreen folder={first} chatId={second} reloadState={state.reload} />
+        )}
         {screen === 'activity' && <ActivityScreen agents={agents} />}
         {screen === 'memory' && <MemoryScreen agents={agents} tab={first} />}
         {screen === 'profile' && <ProfileScreen reload={state.reload} />}

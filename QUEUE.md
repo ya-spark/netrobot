@@ -27,7 +27,7 @@ The work that is left for NetroBot, in order. Take the first queued item whose n
 | 030 Discord               |                                                      | Done   |
 | 044 Browser control       |                                                      | Done   |
 | N07 Coding tasks          | [Netro Code](https://github.com/ya-spark/netro-code) | Done   |
-| N08 Code section          | N07                                                  | Queued |
+| N08 Code section          | N07                                                  | Done   |
 
 ## 3. Waiting for the owner
 

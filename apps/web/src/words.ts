@@ -467,6 +467,7 @@ export const words = {
   addTask: 'Add a task',
   addTaskFor: (name: string) => `A task for ${name}`,
 
+  code: 'Code',
   workflows: 'Workflows',
   workflowsNote:
     'Steps that run in the same order every time. Start one here, from a schedule, or by asking an agent. If a step does not work, the workflow stops and says why.',
@@ -671,4 +672,22 @@ export const words = {
   create: 'Create',
   delete: 'Delete agent',
   confirmDelete: (name: string) => `Delete ${name}? This cannot be undone.`,
+
+  codeAbout:
+    'Work on your projects with Netro Code. It reads and changes the code in a folder, runs tests and uses git. It asks you before each change, unless you choose otherwise.',
+  codeMissing: 'Netro Code is not installed on the computer that NetroBot runs on.',
+  codeInstall: 'How to install it',
+  codeInstallThen:
+    'Then run "netro code" in a terminal once, to choose its AI model. If NetroBot still does not find it, give its place in the settings of the Netro Code plugin, under Plugins.',
+  codeProjects: 'Projects',
+  codeOpen: 'Open a folder',
+  codeNoProjects: 'No projects yet. Open the folder of one to begin.',
+  codeAll: 'All projects',
+  codeNew: 'New chat in this project',
+  codeHello: (name: string) => `What should Netro Code do in ${name}?`,
+  codeType: 'Ask for a change, or ask about the code',
+  codeAsks: 'Netro Code asks',
+  codeReview: 'Go through the changes',
+  codeUndo: 'Undo the last step',
+  codeLost: 'The connection to NetroBot was lost. Trying again.',
 };
