@@ -2,7 +2,7 @@
   "name": "@netrobot/web",
   "version": "0.0.0",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "build": "vite build",

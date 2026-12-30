@@ -79,7 +79,7 @@ ${cards.join('\n')}`;
 }
 
 const home = `<h1>NetroBot</h1>
-<p>An open source AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email.</p>
+<p>An AI assistant that runs on your own computer. Create agents, connect your tools, and let them handle everyday work such as email.</p>
 <ul>
 <li>Sending and deleting wait for your approval.</li>
 <li>Your data stays on your computer. No account, no server of ours, no usage data.</li>
@@ -87,7 +87,7 @@ const home = `<h1>NetroBot</h1>
 </ul>
 <p><a href="install.html">Install NetroBot</a>, then follow <a href="start.html">your first ten minutes</a>.</p>
 <pre>curl -fsSL https://raw.githubusercontent.com/ya-spark/netrobot/main/installer/install.sh | sh</pre>
-<p class="quiet">Free and open source under the <a href="${repo}/blob/main/LICENSE">MIT licence</a>.</p>`;
+<p class="quiet">Copyright (c) 2026 Yaseen M. All rights reserved. See the <a href="${repo}/blob/main/LICENSE">licence</a>.</p>`;
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });

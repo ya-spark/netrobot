@@ -1,7 +1,7 @@
 {
   "name": "netrobot",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": ">=24"
