@@ -7,6 +7,7 @@ import { Icon } from './Icon.js';
 import { ChooseFolder } from './Libraries.js';
 import { Reply } from './Reply.js';
 import { words } from './words.js';
+import { served } from './base.js';
 
 const at = (folder: string, id?: string) =>
   `#/code/${encodeURIComponent(folder)}${id === undefined ? '' : `/${id}`}`;
@@ -139,7 +140,7 @@ function useNews(folder: string, id: string | undefined) {
     let events: EventSource | undefined;
     let again: ReturnType<typeof setTimeout> | undefined;
     const open = () => {
-      events = new EventSource(address);
+      events = new EventSource(served(address));
       events.onmessage = ({ data }) => {
         const news = JSON.parse(data as string) as CodeNews;
         setLost(undefined);

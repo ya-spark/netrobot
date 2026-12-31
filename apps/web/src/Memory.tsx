@@ -6,6 +6,7 @@ import { Fold } from './Fold.js';
 import { Icon } from './Icon.js';
 import { Tabs } from './Tabs.js';
 import { words } from './words.js';
+import { served } from './base.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
@@ -366,10 +367,10 @@ export function MemoryScreen({ agents, tab }: { agents: Agent[]; tab?: string | 
           <h2>{words.moveMemories}</h2>
           <div className="card">
             <p>
-              <a className="button" href="/api/memories/export?as=text" download>
+              <a className="button" href={served('/api/memories/export?as=text')} download>
                 {words.downloadText}
               </a>
-              <a className="button" href="/api/memories/export" download>
+              <a className="button" href={served('/api/memories/export')} download>
                 {words.downloadData}
               </a>
             </p>

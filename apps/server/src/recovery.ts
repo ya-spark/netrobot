@@ -9,19 +9,43 @@ export interface RecoveryOptions {
   restart: () => Promise<void>;
 }
 
+// In a container, this computer's browser arrives from the container's own private network.
+const isNear = (ip: string) =>
+  process.env.NETROBOT_CONTAINER ? isPrivate(ip) : /^(::ffff:)?127\.|^::1$/.test(ip);
+
 /**
  * True only for a browser on this computer. A page on another website can send requests to this
  * computer too, but those carry its own address, or a name that is not this computer's.
  */
 export function isLocal({ ip, headers }: Pick<FastifyRequest, 'ip' | 'headers'>): boolean {
-  // In a container, this computer's browser arrives from the container's own private network.
-  const near = process.env.NETROBOT_CONTAINER ? isPrivate(ip) : /^(::ffff:)?127\.|^::1$/.test(ip);
-  if (!near) return false;
+  if (!isNear(ip)) return false;
   // Something passed it on, so it may come from anywhere.
   if (headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined) return false;
   const { host, origin } = headers;
   if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return false;
   return origin === undefined || origin === `http://${host}`;
+}
+
+/** The addresses the owner gave in NETROBOT_PUBLIC_URL, such as "https://example.com/netrobot". */
+export const publicUrls = (value = process.env.NETROBOT_PUBLIC_URL ?? ''): URL[] =>
+  value
+    .split(',')
+    .map((one) => URL.parse(one.trim().replace(/\/+$/, '')))
+    .filter((url): url is URL => url?.protocol === 'https:');
+
+/**
+ * The public address a request came in by, through a proxy on the same computer that adds HTTPS.
+ * Without NETROBOT_PUBLIC_URL there is none. The proxy has to remove the address's path.
+ */
+export function publicAddress({
+  ip,
+  headers,
+}: Pick<FastifyRequest, 'ip' | 'headers'>): URL | undefined {
+  if (!isNear(ip) || headers['x-forwarded-proto'] !== 'https') return undefined;
+  const { host, origin } = headers;
+  return publicUrls().find(
+    (url) => url.host === host && (origin === undefined || origin === url.origin),
+  );
 }
 
 /** A browser on another device of the home network, once the owner turned that on. */

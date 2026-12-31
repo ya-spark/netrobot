@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
 import { words } from './words.js';
+import { served } from './base.js';
 
 type Repeat = keyof typeof words.repeats;
 
@@ -48,7 +49,7 @@ const isEvent = (type: string): type is 'mail' | 'web' => type === 'mail' || typ
 const Access = ({ id, secret }: { id: string; secret: string }) => (
   <div className="notice" role="status">
     <p>{words.keyOnce}</p>
-    <pre>{`POST ${location.origin}/api/hooks/${id}\nAuthorization: Bearer ${secret}`}</pre>
+    <pre>{`POST ${location.origin}${served(`/api/hooks/${id}`)}\nAuthorization: Bearer ${secret}`}</pre>
   </div>
 );
 

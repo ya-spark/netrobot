@@ -72,6 +72,16 @@ ssh -L 4310:127.0.0.1:4310 you@your-server
 
 Then open http://localhost:4310 on your own computer. Do not open the port in the server's firewall.
 
+## Behind your own website
+
+You can put NetroBot on a public address, such as `https://example.com/netrobot`. Anyone who finds it can try your password, and whoever signs in can use your accounts and run code where NetroBot runs, so choose a long one.
+
+1. Choose your password first, from the computer that runs NetroBot. Until then, the public address refuses.
+2. Set `NETROBOT_PUBLIC_URL` to the address. Separate several with commas.
+3. Run a proxy on the same computer that adds HTTPS, removes the path (`/netrobot`) and passes on the host name, as Caddy does. Send `/netrobot` to `/netrobot/`.
+
+The recovery page stays on the computer that runs NetroBot.
+
 ## Your phone on the same network
 
 In **Settings**, turn on **Let other devices on my home network open NetroBot**, and open the address it shows. The connection is encrypted with a certificate your computer made itself, so the phone warns you once. It is off at first. You can also chat through [Telegram](https://telegram.org), which needs nothing open.
