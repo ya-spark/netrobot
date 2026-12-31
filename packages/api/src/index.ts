@@ -33,6 +33,16 @@ export interface AppState {
   nearCap?: { spent: number; cap: number };
   /** How many chats with Netro Code wait for an answer. */
   codeAsks: number;
+  /** What ended while the person was looking at something else. */
+  unseen: Unseen;
+}
+
+export interface Unseen {
+  /** Runs of schedules, and how many of them did not work. */
+  runs: number;
+  failed: number;
+  /** Chats with a new answer. */
+  chats: { agentId: Id; chatId: Id }[];
 }
 
 /** An entry in the history, and the chat it was done in if that is still there. */
@@ -56,6 +66,8 @@ export interface ChatView {
   files: ChatFile[];
   /** Set while the main assistant is getting to know the person here. */
   intro?: IntroStep;
+  /** The run of a schedule that this chat belongs to. */
+  run?: ScheduledRun;
 }
 
 /** A question of the first chat. The question itself is the newest message. */
@@ -126,15 +138,34 @@ export interface Run {
   at: string;
   state: 'started' | 'done' | 'retrying' | 'failed' | 'missed';
   note?: string;
+  /** How long it took, in milliseconds. */
+  ms?: number;
+  /** True if it is over and the person has not looked at it. */
+  unseen?: boolean;
+  /** Its chat, if that is still there. */
+  chat?: { agentId: Id; chatId: Id };
+  /** The run of a workflow that it started, if that is still there. */
+  workflowRunId?: Id;
+}
+
+/** With the schedule it belongs to. */
+export type ScheduledRun = Run & { ruleId: Id; name: string };
+
+/** A run on its own, with the steps of the workflow it started. */
+export interface RunView {
+  run: ScheduledRun;
+  workflow?: WorkflowRun;
 }
 
 /** A schedule, with when it runs next and what happened last. */
 export interface Schedule {
   rule: Rule;
   next?: string;
-  /** Where its work is written. */
-  chatId?: Id;
-  runs: Run[];
+  last?: Run;
+  /** How many of its runs the person has not looked at. */
+  unseen: number;
+  /** The channel that tells the person when a run did not work. */
+  alert?: string;
 }
 
 /** One step of a workflow. The words of a step can hold "{{before}}", for what the step before gave. */

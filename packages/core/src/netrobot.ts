@@ -30,6 +30,7 @@ import { Happenings } from './services/happenings.js';
 import { Intro } from './services/intro.js';
 import { MainAgent } from './services/main-agent.js';
 import { Packs } from './services/packs.js';
+import { PastChats } from './services/past-chats.js';
 import { ProfileService } from './services/profile.js';
 import { Scheduler } from './services/scheduler.js';
 import { sessionsIn } from './services/sessions.js';
@@ -87,6 +88,8 @@ export class NetroBot {
   readonly secrets: NetroRuntime['secrets'];
   readonly log: NetroRuntime['log'];
   readonly packs: Packs;
+  /** The chats of each agent, and those with an answer that was not looked at. */
+  readonly pastChats: PastChats;
   readonly scheduler: Scheduler;
   readonly workflows: Workflows;
   /** Work that starts when something happens. */
@@ -142,6 +145,7 @@ export class NetroBot {
     this.secrets = runtime.secrets;
     this.log = runtime.log;
     this.sessions = sessionsIn(db);
+    this.pastChats = new PastChats({ db, scopes, events: this.events });
     this.scheduler = new Scheduler({
       db,
       scopes,
@@ -152,6 +156,10 @@ export class NetroBot {
       jobs: this.jobs,
       plugins: () => this.plugins,
       workflows: () => this.workflows,
+      origins: this.origins,
+      pastChats: this.pastChats,
+      said: (scope, chatId, jobId) => this.said(scope, chatId, jobId),
+      alert: (channelId, text, key) => this.channels.tellOwner(channelId, text, key),
       owner: () => this.ownerScope(),
     });
     this.workflows = new Workflows({
@@ -190,6 +198,7 @@ export class NetroBot {
       events: this.events,
       log,
       jobs: this.jobs,
+      pastChats: this.pastChats,
       gate: () => this.gate,
       rules: () => this.rules,
       plugins: () => this.plugins,
@@ -308,7 +317,10 @@ export class NetroBot {
       steps: migrations,
       oneAtATime: true,
       showsQuestions: true,
-      profile: (scope) => netrobot.profile.tell(scope),
+      profile: async (scope) => {
+        const told = [await netrobot.profile.tell(scope), await netrobot.scheduler.earlier(scope)];
+        return told.filter(Boolean).join('\n\n');
+      },
       memories: (scope) => netrobot.channels.memories(scope),
       forbid: async ({ scope, action }) =>
         settingUp.test(action.name) && (await netrobot.channels.isShared(scope))
@@ -674,7 +686,7 @@ export class NetroBot {
     const owner = this.ownerScope();
     const main = await this.main.id('home');
     if (!main || !(await (await this.plugins.use('agents')).get(owner, main))) return;
-    const [newest] = (await this.chats.list(owner, main)).items;
+    const [newest] = (await this.pastChats.list(owner, main)).items;
     const chatId =
       newest?.id ?? (await this.chats.create(owner, { agentId: main, title: 'News' })).id;
     await this.chats.add(owner, { chatId, from: 'agent', text }, key);

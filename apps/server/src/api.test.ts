@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import type { AppState, ChatView, RunView, Schedule } from '@netrobot/api';
 import { startServer } from './index.js';
 
 let data: string;
@@ -267,11 +268,49 @@ test('another program starts work with the key of its address, and not without',
   expect((await send(key)).status).toBe(202);
   expect((await send(key)).status).toBe(202);
   await vi.waitFor(async () => {
-    const all = await call<{ rule: { id: string }; runs: { state: string }[] }[]>('/api/schedules');
-    expect(all.find((one) => one.rule.id === id)!.runs).toMatchObject([{ state: 'done' }]);
+    const { items } = await call<{ items: { state: string }[] }>(`/api/schedules/${id}/runs`);
+    expect(items).toMatchObject([{ state: 'done' }]);
   });
   await call(`/api/schedules/${id}`, 'DELETE');
   expect((await send(key)).status).toBe(403);
+});
+
+test('a run opens as a chat, is new until then, and joins the past chats once carried on', async () => {
+  const { agents } = await call<AppState>('/api/state');
+  const agentId = agents[0]!.id;
+  const { id } = await call<{ id: string }>('/api/schedules', 'PUT', {
+    name: 'Morning',
+    paused: true,
+    alert: 'telegram',
+    on: { type: 'time', cron: '0 9 * * *', timeZone: 'UTC' },
+    start: { type: 'agent', agentId, text: 'Good morning' },
+  });
+  const { runId } = await call<{ runId: string }>(`/api/schedules/${id}/run`, 'POST');
+  await vi.waitFor(async () => {
+    expect((await call<AppState>('/api/state')).unseen.runs).toBeGreaterThan(0);
+  });
+  const { run } = await call<RunView>(`/api/runs/${runId}`);
+  expect(run).toMatchObject({ name: 'Morning', ruleId: id, unseen: true });
+  const { chatId } = run.chat!;
+  const view = () => call<ChatView>(`/api/chats/${chatId}`);
+  expect((await view()).run!.id).toBe(runId);
+  await call(`/api/chats/${chatId}/seen`, 'POST');
+  expect((await view()).run!.unseen).toBeUndefined();
+
+  const past = async () =>
+    (await call<{ items: { id: string }[] }>(`/api/chats?agentId=${agentId}`)).items;
+  expect((await past()).some((chat) => chat.id === chatId)).toBe(false);
+  await call(`/api/agents/${agentId}/messages`, 'POST', { chatId, text: 'Tell me more' });
+  expect((await past()).some((chat) => chat.id === chatId)).toBe(true);
+
+  await call(`/api/schedules/${id}/paused`, 'POST', { paused: false });
+  const all = await call<Schedule[]>('/api/schedules');
+  expect(all.find(({ rule }) => rule.id === id)).toMatchObject({
+    alert: 'telegram',
+    rule: { paused: false },
+  });
+  await call(`/api/schedules/${id}`, 'DELETE');
+  await expect(call(`/api/runs/${runId}`)).rejects.toMatchObject({ status: 404 });
 });
 
 test('a question from a service that no longer waits cannot be answered', async () => {

@@ -1,5 +1,5 @@
 import type { Agent, Chat as ChatInfo, ChatFile, JobEvent, Page } from '@netro-runtime/contracts';
-import type { ChatView, ProviderModels, SentMessage } from '@netrobot/api';
+import type { ChatView, ProviderModels, SentMessage, Unseen } from '@netrobot/api';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { call, upload, useLoaded } from './api.js';
 import { Questions, type QuestionsProps } from './Approvals.js';
@@ -11,6 +11,7 @@ import { Icon } from './Icon.js';
 import { begin, follow, type Live, writtenBy } from './live.js';
 import { AgentPane, canShow, FilePane } from './Pane.js';
 import { Reply } from './Reply.js';
+import { RunBar } from './Schedules.js';
 import { Trail } from './Trail.js';
 import { words } from './words.js';
 import { served } from './base.js';
@@ -27,10 +28,18 @@ interface Props {
   /** Whether the first chat is still to be had. */
   intro: boolean;
   reloadState(): Promise<void>;
+  /** Chats with an answer that was not looked at, and runs. */
+  unseen: Unseen;
 }
 
 /** The agent's earlier chats. */
-function PastChats(props: { agentId: string; chatId: string | undefined; chats: ChatInfo[] }) {
+function PastChats(props: {
+  agentId: string;
+  chatId: string | undefined;
+  chats: ChatInfo[];
+  unseen: string[];
+}) {
+  const others = props.unseen.filter((id) => id !== props.chatId);
   return (
     <Drop icon="history" label={words.pastChats}>
       {props.chats.length === 0 && <p className="quiet">{words.noChats}</p>}
@@ -40,6 +49,9 @@ function PastChats(props: { agentId: string; chatId: string | undefined; chats: 
           href={`#/chat/${props.agentId}/${id}`}
           aria-current={id === props.chatId ? 'page' : undefined}
         >
+          {others.includes(id) && (
+            <span className="new-dot" role="img" aria-label={words.newAnswer} />
+          )}
           <span className="name">{title}</span>
           <time className="quiet" dateTime={updatedAt}>
             {new Date(updatedAt).toLocaleDateString(undefined, {
@@ -93,7 +105,7 @@ function Attached(props: { id: string; files: ChatFile[]; open(id: string): void
 }
 
 export function Chat(props: Props) {
-  const { agent, chatId, onSpeaking, questions, main, intro, reloadState } = props;
+  const { agent, chatId, onSpeaking, questions, main, intro, reloadState, unseen } = props;
   const chat = useLoaded<ChatView>(chatId && `/api/chats/${chatId}`);
   const chats = useLoaded<Page<ChatInfo>>(`/api/chats?agentId=${agent.id}`);
   const models = useLoaded<ProviderModels[]>('/api/models');
@@ -161,6 +173,30 @@ export function Chat(props: Props) {
     if (list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
   };
   useEffect(toEnd, [chat.value, live, asked]);
+
+  // While the run of a schedule goes on, its line at the top follows.
+  const run = chat.value?.run;
+  const going = run?.state === 'started';
+  useEffect(() => {
+    if (!going) return;
+    const timer = setInterval(() => void reload(), 3000);
+    return () => clearInterval(timer);
+  }, [going, reload]);
+  // What is in sight has been seen. The state is looked at often, also after a look elsewhere.
+  useEffect(() => {
+    if (!chatId || document.hidden) return;
+    if (!run?.unseen && !unseen.chats.some((one) => one.chatId === chatId)) return;
+    void call(`/api/chats/${chatId}/seen`, 'POST').then(() =>
+      Promise.all([reload(), reloadState()]),
+    );
+  }, [chatId, run?.unseen, unseen, reload, reloadState]);
+  // An answer that came just before leaving was seen too.
+  useEffect(() => {
+    if (!chatId) return;
+    return () => {
+      if (!document.hidden) void call(`/api/chats/${chatId}/seen`, 'POST').catch(() => undefined);
+    };
+  }, [chatId]);
 
   async function act(work: () => Promise<unknown>) {
     setProblem(undefined);
@@ -285,7 +321,12 @@ export function Chat(props: Props) {
               </optgroup>
             ))}
           </select>
-          <PastChats agentId={agent.id} chatId={chatId} chats={chats.value?.items ?? []} />
+          <PastChats
+            agentId={agent.id}
+            chatId={chatId}
+            chats={chats.value?.items ?? []}
+            unseen={unseen.chats.map((one) => one.chatId)}
+          />
           {chatId && (
             <button
               type="button"
@@ -304,6 +345,7 @@ export function Chat(props: Props) {
             </button>
           )}
         </header>
+        {run && <RunBar run={run} />}
 
         <div
           className="messages"

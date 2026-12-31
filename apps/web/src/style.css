@@ -445,6 +445,12 @@ nav button.plain.paused {
     font-size: 0.7rem;
   }
 
+  nav.small .new-dot {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.2rem;
+  }
+
   nav.small .count {
     position: absolute;
     top: 0;
@@ -473,6 +479,10 @@ nav button.plain.paused {
   font-size: 0.8rem;
   line-height: 1.35rem;
   text-align: center;
+}
+
+.count.bad {
+  background: var(--bad);
 }
 
 .brand {
@@ -820,10 +830,159 @@ main > section > h2 + .quiet {
   font-size: 0.88rem;
 }
 
-.runs {
-  margin: 0 0 1rem;
-  padding-left: 1.2rem;
-  color: var(--quiet);
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.result.done {
+  color: var(--good);
+}
+
+.result:is(.failed, .missed) {
+  color: var(--bad);
+}
+
+.open-rows a {
+  font-weight: 550;
+}
+
+.open-rows .unseen a {
+  font-weight: 700;
+}
+
+.back {
+  display: inline-block;
+  margin-bottom: 0.6rem;
+  text-decoration: none;
+}
+
+input[type='checkbox'].switch {
+  appearance: none;
+  flex: none;
+  min-width: 2.3rem;
+  position: relative;
+  width: 2.3rem;
+  height: 1.3rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: var(--press);
+  cursor: pointer;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 0.13rem;
+  left: 0.15rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: var(--edge);
+  transition: translate 0.12s;
+}
+
+input[type='checkbox'].switch:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch:checked::before {
+  background: var(--on-accent);
+  translate: 1rem;
+}
+
+/* On a phone each row is a small block, with nothing out of sight. */
+@media (width < 40rem) {
+  .scroll.card table.open-rows,
+  .open-rows tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .open-rows thead {
+    display: none;
+  }
+
+  .open-rows tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 1rem;
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .open-rows tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .open-rows td {
+    padding: 0;
+    border: 0;
+  }
+
+  .open-rows td:first-child {
+    flex-basis: 100%;
+  }
+
+  .open-rows td:has(.switch) {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+}
+
+/* Which run of a schedule this is. */
+.run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.9rem;
+  margin-bottom: 1rem;
+  padding: 0.5rem 1.25rem;
+  background: var(--tint);
+  font-size: 0.92rem;
+}
+
+.run-bar p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.talk .run-bar {
+  margin: 0;
+}
+
+section:not(.chat) > .run-bar {
+  border-radius: var(--round);
+}
+
+.new-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+nav .badge + .new-dot {
+  margin-left: 0;
+}
+
+.past .list .new-dot {
+  align-self: center;
+  margin: 0;
+}
+
+.past .list a > .name {
+  flex: 1;
 }
 
 .notice {
@@ -1294,7 +1453,7 @@ main > section.chat {
 }
 
 /* The settings of the agent stay next to its name, and the rest goes to the other side. */
-.chat .gap {
+:is(.chat, .run-bar) .gap {
   flex: 1;
 }
 
