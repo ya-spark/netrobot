@@ -3763,8 +3763,12 @@ a.button.primary {
 
 .writing .tools select {
   min-height: 2.2rem;
-  padding: 0.2rem 0.5rem;
+  padding: 0.2rem 1.6rem 0.2rem 0.5rem;
   border-color: var(--line);
+}
+
+.writing .tools button {
+  white-space: nowrap;
 }
 
 .writing .tools .rule {
@@ -4153,5 +4157,358 @@ a.button.primary {
 
   .writing .tools:has(.link-form, .table-tools) {
     flex-wrap: wrap;
+  }
+}
+
+/* Slides */
+
+.slide {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.slide-in {
+  position: absolute;
+  inset: 0;
+}
+
+.slide-in.on-title::before {
+  content: '';
+  position: absolute;
+  top: 54.9%;
+  left: 5.6%;
+  width: 9%;
+  height: 0.8%;
+  background: var(--slide-accent);
+}
+
+.slide .box-of {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.slide .at-middle {
+  justify-content: center;
+}
+
+.slide .at-bottom {
+  justify-content: flex-end;
+}
+
+.slide .line {
+  display: block;
+  margin-bottom: 0.33em;
+  white-space: pre-wrap;
+}
+
+.slide .line.dot {
+  position: relative;
+  padding-left: calc((var(--level) + 1) * 1em);
+}
+
+.slide .line.dot::before {
+  content: '•';
+  position: absolute;
+  left: calc(var(--level) * 1em + 0.1em);
+}
+
+.slide .in-picture {
+  align-items: center;
+  justify-content: center;
+}
+
+.slide .in-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.slide table {
+  table-layout: fixed;
+}
+
+.slide td {
+  padding: 0.45em 0.5em;
+  border: 0;
+  border-bottom: 1px solid var(--slide-line);
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.slide tr:first-child td {
+  border-bottom-width: 2px;
+  font-weight: 650;
+}
+
+.slide-chart {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.slide-chart svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+
+.slide-chart .legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3em 1.4em;
+  padding-top: 0.5em;
+}
+
+.slide-chart .legend i {
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 2px;
+}
+
+.slide :is(textarea, .write-here, td input) {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  outline: 1px dashed transparent;
+  outline-offset: 0.35cqw;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+}
+
+.slide textarea {
+  field-sizing: content;
+  max-height: 100%;
+  resize: none;
+}
+
+.slide .at-top textarea {
+  height: 100%;
+}
+
+.slide .write-here:hover {
+  outline-color: var(--slide-accent);
+}
+
+.slide :is(textarea, td input):focus {
+  outline: 2px solid var(--slide-accent);
+}
+
+.slide .write-here.is-empty {
+  opacity: 0.4;
+}
+
+.slide .no-picture {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--slide-line);
+  font-size: 1rem;
+}
+
+.slide .no-picture .button {
+  color: var(--text);
+}
+
+.papers .cover {
+  display: block;
+  border-bottom: 1px solid var(--line);
+}
+
+.papers .cover + .under-sheet {
+  border-top: 0;
+}
+
+.slide-desk {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.slide-list {
+  flex: 0 0 13rem;
+  margin: 0;
+  padding: 0.75rem 0.6rem;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  list-style: none;
+}
+
+.slide-list li.dragged {
+  opacity: 0.4;
+}
+
+.slide-list button.plain {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.4rem;
+  text-align: left;
+}
+
+.slide-list button > span {
+  flex: none;
+  width: 1.3rem;
+  color: var(--quiet);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.slide-list .slide {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--line);
+  pointer-events: none;
+}
+
+.slide-list [aria-current] {
+  background: var(--tint);
+}
+
+.slide-list [aria-current] .slide {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.slide-list .new-slide .slide {
+  box-shadow: 0 0 0 3px var(--good);
+}
+
+.slide-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 1.25rem max(1.25rem, (100% - 62rem) / 2) 3rem;
+}
+
+.slide-main > .slide {
+  border-radius: 6px;
+  box-shadow: var(--float);
+}
+
+.slide-note {
+  margin: 0.7rem 0 1rem;
+  font-size: 0.88rem;
+}
+
+.slide-field {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 1rem;
+  font-size: 0.92rem;
+  font-weight: 550;
+}
+
+.slide-field > * {
+  width: 100%;
+  border: 1px solid var(--line);
+  font-weight: 400;
+}
+
+.writing .slide-field textarea {
+  min-height: 5rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  resize: vertical;
+}
+
+.slide-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.chart-numbers {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+
+.chart-numbers :is(td, th) {
+  padding: 0.2rem;
+  border: 0;
+}
+
+.chart-numbers table input {
+  width: 100%;
+  min-width: 6rem;
+  border-color: var(--line);
+}
+
+.chart-numbers table {
+  margin-top: 0.6rem;
+}
+
+.present {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-content: center;
+  background: #000;
+  outline: 0;
+  cursor: default;
+}
+
+.present > .slide {
+  width: min(100vw, 100vh * 16 / 9);
+}
+
+.present > button {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  opacity: 0;
+}
+
+.present > button:focus-visible,
+.present:hover > button:hover {
+  opacity: 1;
+}
+
+@media (max-width: 48rem) {
+  .slide-desk {
+    flex-direction: column;
+  }
+
+  .slide-list {
+    flex: none;
+    display: flex;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .slide-list li {
+    flex: 0 0 8.5rem;
+  }
+
+  .slide-main {
+    padding: 0.9rem 0.9rem 3rem;
+  }
+
+  .wide-only {
+    display: none;
+  }
+
+  /* There is no mouse to find it with. */
+  .present > button {
+    opacity: 0.6;
   }
 }

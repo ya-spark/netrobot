@@ -127,11 +127,11 @@ export interface NetroBotTables extends Tables {
   /** The one folder that an agent may use of a library. With no row here, it may use all of it. */
   libraryAgentFolders: { workspaceId: Id; libraryId: Id; agentId: Id; folder: string };
 
-  /** Documents that the person and their agents write. The content is kept as JSON. */
+  /** Documents and slides that the person and their agents write. The content is kept as JSON. */
   artefacts: {
     workspaceId: Id;
     id: Id;
-    kind: 'document';
+    kind: 'document' | 'slides';
     name: string;
     folder: string;
     revision: number;

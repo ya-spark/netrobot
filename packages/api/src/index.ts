@@ -17,6 +17,10 @@ import type {
   Trail,
 } from '@netro-runtime/contracts';
 
+import type { Deck } from './slides.js';
+
+export * from './slides.js';
+
 export interface AppState {
   version: string;
   paused: boolean;
@@ -544,7 +548,7 @@ export interface DocNode {
 /** Something the person and their agents write together. */
 export interface ArtefactRow {
   id: Id;
-  kind: 'document';
+  kind: 'document' | 'slides';
   name: string;
   /** The folder it is sorted into. An empty one is none. */
   folder: string;
@@ -554,10 +558,16 @@ export interface ArtefactRow {
   changedBy: string;
   /** The start of it, for its card. */
   preview: string;
+  /** Its first slide, if it has slides. */
+  cover?: Deck;
 }
 
+/** What an artefact is, whatever its kind. */
+export type ArtefactContent = DocNode | Deck;
+
 export type Artefact = ArtefactRow & {
-  content: DocNode;
+  /** A deck if its kind is "slides", and else a document. */
+  content: ArtefactContent;
   /** Whether it came from a file, which is kept. */
   hasOriginal: boolean;
   /** What was left out when it was read from a file. */
@@ -576,8 +586,8 @@ export interface ArtefactVersion {
 export interface ArtefactIdea {
   say: string;
   /** With the changes in it, if there are any. */
-  content?: DocNode;
-  /** Which of its parts are new, from the first one. */
+  content?: ArtefactContent;
+  /** Which of its parts or slides are new, from the first one. */
   changed: number[];
   /** What it was made from. */
   revision: number;

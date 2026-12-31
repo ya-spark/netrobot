@@ -7,7 +7,7 @@ import { size, upload, useWork } from './Libraries.js';
 import { Reply } from './Reply.js';
 import { words } from './words.js';
 
-const accepted = '.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.log';
+const accepted = '.pdf,.docx,.pptx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.log';
 const canRead = (name: string) =>
   accepted.split(',').some((end) => name.toLowerCase().endsWith(end));
 const kindOf = (name: string) => name.split('.').at(-1)!.toLowerCase();
@@ -126,7 +126,7 @@ function Preview(props: { id: string; file: LibraryFile; close(): void; remove?:
       {why && <p className="notice">{why}</p>}
       {value && !why && (
         <>
-          {(kind === 'pdf' || kind === 'docx') && <p className="quiet">{words.asWords}</p>}
+          {['pdf', 'docx', 'pptx'].includes(kind) && <p className="quiet">{words.asWords}</p>}
           <div className="content">{shown(value.text)}</div>
           {value.isCut && <p className="quiet">{words.previewCut}</p>}
         </>

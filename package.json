@@ -53,6 +53,7 @@
     "@netro-runtime/plugin-sdk": "file:vendor/netro-runtime-plugin-sdk-0.1.0.tgz"
   },
   "overrides": {
-    "glob": "^15.0.20"
+    "glob": "^15.0.20",
+    "image-size": "^2.4.0"
   }
 }

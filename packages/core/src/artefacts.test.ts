@@ -1,7 +1,7 @@
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DocNode } from '@netrobot/api';
+import type { Deck, DocNode } from '@netrobot/api';
 import { dataFolder, NetroBot, originals, type PluginPackage } from '@netrobot/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -148,7 +148,7 @@ test('saving one in a library asks first, and goes only where the agent may writ
   await use(id, 'export_artefact', input, 'job/export');
   const [library] = await documents.list(person());
   expect(library!.files.map(({ name }) => name)).toEqual(['report.docx']);
-  const word = await artefacts.word(person(), made.id);
+  const word = await artefacts.export(person(), made.id);
   expect(word.name).toBe('Report.docx');
   const imported = await artefacts.import(
     person(),
@@ -160,6 +160,45 @@ test('saving one in a library asks first, and goes only where the agent may writ
   await expect(artefacts.import(person(), 'old.doc', new Uint8Array([1]))).rejects.toMatchObject({
     code: 'invalid',
   });
+});
+
+test('an agent makes slides and changes them one by one', async () => {
+  const id = await netro();
+  const { artefacts } = netrobot;
+  const { id: deck } = await use(id, 'create_artefact', {
+    name: 'Pitch',
+    theme: 'dark',
+    slides: [
+      { layout: 'title', title: 'Pitch' },
+      { layout: 'text', title: 'Why', text: '- One\n- Two' },
+      { layout: 'picture', title: 'Us', picture: { id: 'made-up' } },
+    ],
+  });
+  const slides = async () =>
+    ((await artefacts.get(person(), deck)).content as Deck).slides.map(({ title }) => title);
+  expect((await artefacts.list(person()))[0]).toMatchObject({
+    kind: 'slides',
+    preview: expect.stringContaining('Pitch\nWhy\nOne\nTwo') as string,
+    cover: { theme: 'dark', slides: [{ title: 'Pitch' }] },
+  });
+  expect((await use(id, 'read_artefact', { artefact: deck })).text).toBe(
+    `Theme: dark
+Slide 1: {"layout":"title","title":"Pitch"}
+Slide 2: {"layout":"text","title":"Why","text":"- One\\n- Two"}
+Slide 3: {"layout":"picture","title":"Us"}`,
+  );
+  const change = (input: object) => use(id, 'change_artefact', { artefact: deck, ...input });
+  await change({ slide: 2, content: { layout: 'quote', title: 'Sam', text: 'Good' } });
+  // Some models write what is not text as text.
+  await change({ slide: 0, do: 'add_after', content: '{"layout":"text","title":"First"}' });
+  await change({ slide: 4, do: 'remove' });
+  expect(await slides()).toEqual(['First', 'Pitch', 'Sam']);
+  await expect(change({ slide: 9, do: 'remove' })).rejects.toMatchObject({ code: 'invalid' });
+  await expect(change({})).rejects.toMatchObject({ code: 'invalid' });
+  expect((await artefacts.export(person(), deck)).name).toBe('Pitch.pptx');
+  await expect(
+    use(id, 'export_artefact', { artefact: deck, file: 'Default library/a.docx' }),
+  ).rejects.toMatchObject({ code: 'invalid' });
 });
 
 test('pictures belong to one document, and a copy has its own', async () => {
@@ -178,7 +217,7 @@ test('pictures belong to one document, and a copy has its own', async () => {
   await artefacts.delete(person(), id);
   const { content, name } = await artefacts.get(person(), copy);
   expect(name).toBe('Copy of Album');
-  const own = String(content.content![0]!.attrs!['id']);
+  const own = String((content as DocNode).content![0]!.attrs!['id']);
   expect(own).not.toBe(picture);
   expect((await artefacts.file(person(), copy, own)).type).toBe('image/png');
 });
