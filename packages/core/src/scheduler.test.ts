@@ -216,6 +216,7 @@ test('refuses a time that is not one, and changes from a plugin', async () => {
 });
 
 test('tries again after 1, 5, 15 and 60 minutes, then tells the person once', async () => {
+  const really = netrobot.jobs.status.bind(netrobot.jobs);
   vi.spyOn(netrobot.jobs, 'status').mockResolvedValue('failed');
   vi.spyOn(netrobot.jobs, 'watch').mockImplementation(async () =>
     (async function* () {
@@ -240,4 +241,7 @@ test('tries again after 1, 5, 15 and 60 minutes, then tells the person once', as
   await vi.waitFor(async () => expect(await state()).toBe('failed'), 10_000);
   await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1));
   expect(told.mock.calls[0]![1]).toBe('"Morning" did not work. No internet.');
+  // The task itself is not made up, and must not still be writing when the data is closed.
+  const [scope, id] = retried.mock.calls[0]!;
+  await vi.waitFor(async () => expect(await really(scope, id)).toBe('done'), 10_000);
 });
