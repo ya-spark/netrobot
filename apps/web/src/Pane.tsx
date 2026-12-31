@@ -9,6 +9,7 @@ import { Icon } from './Icon.js';
 import { upload } from './Libraries.js';
 import { Reply } from './Reply.js';
 import { words } from './words.js';
+import { served } from './base.js';
 
 /** What stays beside the chat. On a phone it lies over it. */
 function Pane(props: { title: ReactNode; tools?: ReactNode; close(): void; children: ReactNode }) {
@@ -225,7 +226,7 @@ export function FilePane(props: { files: ChatFile[]; id: string; close(): void }
           <Copy text={() => text ?? ''} />
           <a
             className="button plain"
-            href={`/api/files/${file.id}`}
+            href={served(`/api/files/${file.id}`)}
             download={file.name}
             aria-label={words.downloadFile}
             title={words.downloadFile}

@@ -37,7 +37,7 @@ import { Code, codeRoutes, type CodeOptions } from './code.js';
 import { folderRoutes } from './folders.js';
 import { libraryRoutes } from './libraries.js';
 import { pythonRoutes } from './python-tools.js';
-import { isLocal, isShared } from './recovery.js';
+import { isLocal, isShared, publicAddress } from './recovery.js';
 import { shared, type Sharing } from './sharing.js';
 
 /** The one user, whose things these are. */
@@ -71,12 +71,16 @@ const cookieName = ({ headers }: FastifyRequest) =>
 
 const cookie = (request: FastifyRequest) => readCookie(request.headers.cookie, cookieName(request));
 
-const keep = (request: FastifyRequest, token: string) =>
-  writeCookie(
+const keep = (request: FastifyRequest, token: string) => {
+  const open = publicAddress(request);
+  const written = writeCookie(
     cookieName(request),
     token,
-    request.protocol === 'https' || shared in request.raw.socket,
+    open !== undefined || request.protocol === 'https' || shared in request.raw.socket,
   );
+  // The rest of a public website must not be sent the cookie.
+  return open ? written.replace('Path=/;', `Path=${open.pathname.replace(/\/?$/, '/')};`) : written;
+};
 
 /**
  * What the web app asks for. It answers only a browser on this computer, and only the owner
@@ -110,7 +114,11 @@ export function api(
     await routes.register(rateLimit, { global: false });
     routes.addHook('onRequest', async (request, reply) => {
       if (!isLocal(request) && !isShared(request)) {
-        return reply.code(403).send({ message: 'NetroBot opens only on the computer it runs on.' });
+        if (!publicAddress(request)) {
+          return reply
+            .code(403)
+            .send({ message: 'NetroBot opens only on the computer it runs on.' });
+        }
       }
       if (/^\/api\/(auth|oauth\/callback\?|hooks\/)/.test(request.url)) return;
       const session = await core().session(cookie(request));
@@ -148,6 +156,13 @@ export function api(
         if ('refused' in result) {
           if (result.retryAfter) reply.header('retry-after', result.retryAfter);
           return reply.code(result.retryAfter ? 429 : 401).send({ message: result.refused });
+        }
+        // The first password is known to everyone, so it opens nothing from outside.
+        if (publicAddress(request) && (await core().session(result.token))?.mustChange) {
+          await core().signOut(result.token);
+          return reply.code(403).send({
+            message: 'Choose your password first, on the computer that runs NetroBot.',
+          });
         }
         reply.header('set-cookie', keep(request, result.token));
         return {};
@@ -478,9 +493,11 @@ export function api(
     // Each one waits in memory for the provider's answer.
     const fewSignIns = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
     routes.post<InGateway>('/api/servers/:id/sign-in', fewSignIns, async (request) => {
-      // Providers send people back to this computer only, not to an address on the home network.
-      onThisComputer(request);
-      const back = `http://${request.headers.host}/api/oauth/callback`;
+      // Providers send people back to this computer or the public address, not to the home network.
+      const open = publicAddress(request);
+      if (!open) onThisComputer(request);
+      const at = open ? open.href.replace(/\/$/, '') : `http://${request.headers.host}`;
+      const back = `${at}/api/oauth/callback`;
       const { id } = request.params;
       const { gatewayId } = request.query;
       return { url: await core().connections.authorize(me(), id, back, gatewayId) };
@@ -514,8 +531,9 @@ export function api(
       '/api/oauth/callback',
       async (request, reply) => {
         const { state = '', code, iss } = request.query;
+        const under = publicAddress(request)?.pathname.replace(/\/$/, '') ?? '';
         // Without a code, the person said no.
-        if (!code) return reply.redirect('/#/gateways/sign-in-refused');
+        if (!code) return reply.redirect(`${under}/#/gateways/sign-in-refused`);
         try {
           await core().connections.finish(state, code, iss);
         } catch (error) {
@@ -523,9 +541,9 @@ export function api(
           core().log('warn', 'server', 'A sign-in did not finish', { reason: message });
           // The app has the words, so that a link cannot put its own on the screen.
           const outcome = why === 'unavailable' ? 'unreachable' : 'failed';
-          return reply.redirect(`/#/gateways/sign-in-${outcome}`);
+          return reply.redirect(`${under}/#/gateways/sign-in-${outcome}`);
         }
-        return reply.redirect('/#/gateways');
+        return reply.redirect(`${under}/#/gateways`);
       },
     );
 

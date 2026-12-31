@@ -13,6 +13,7 @@ import { AgentPane, canShow, FilePane } from './Pane.js';
 import { Reply } from './Reply.js';
 import { Trail } from './Trail.js';
 import { words } from './words.js';
+import { served } from './base.js';
 
 interface Props {
   agent: Agent;
@@ -85,7 +86,7 @@ function Attached(props: { id: string; files: ChatFile[]; open(id: string): void
       {inside}
     </button>
   ) : (
-    <a className="file" href={`/api/files/${id}`}>
+    <a className="file" href={served(`/api/files/${id}`)}>
       {inside}
     </a>
   );
@@ -125,7 +126,7 @@ export function Chat(props: Props) {
     };
     setLive((before) => (before?.jobId === jobId ? before : now));
     // The browser connects again by itself, and then hears everything up to now.
-    const events = new EventSource(`/api/jobs/${jobId}/events`);
+    const events = new EventSource(served(`/api/jobs/${jobId}/events`));
     events.onmessage = ({ data }) => {
       const event = JSON.parse(data as string) as JobEvent;
       now = follow(now, event, Date.now());

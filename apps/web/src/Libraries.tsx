@@ -5,6 +5,7 @@ import { call, useLoaded } from './api.js';
 import { Fold } from './Fold.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
+import { served } from './base.js';
 
 export function useWork(reload: () => Promise<void>) {
   const [problem, setProblem] = useState<string>();
@@ -178,7 +179,10 @@ function Library(props: {
             <li key={file.name} className="item">
               <div>
                 <p>
-                  <a href={`/api/libraries/${id}/files/${encodeURIComponent(file.name)}`} download>
+                  <a
+                    href={served(`/api/libraries/${id}/files/${encodeURIComponent(file.name)}`)}
+                    download
+                  >
                     {file.name}
                   </a>
                 </p>
