@@ -53,7 +53,7 @@ test('the owner makes a library, adds a file and a folder, and gives it to an ag
   await expect(
     call(`/api/libraries/${id}/files?name=..%2Fkey.txt`, 'POST', 'x'),
   ).rejects.toMatchObject({ status: 400 });
-  await expect(call(`/api/libraries/${id}/files/..%2F..%2Fkey`)).rejects.toMatchObject({
+  await expect(call(`/api/libraries/${id}/file?path=..%2F..%2Fkey.txt`)).rejects.toMatchObject({
     status: 403,
   });
 
@@ -72,9 +72,20 @@ test('the owner makes a library, adds a file and a folder, and gives it to an ag
       folders: [{ files: 1, left: 0 }],
     }),
   );
+  await call(`/api/libraries/${id}/own-folders`, 'POST', { path: 'Notes' });
+  await call(`/api/libraries/${id}/files?name=c.txt&folder=Notes`, 'POST', 'a passage');
+  const at = `${id}/contents?path=Notes`;
+  expect(await call(`/api/libraries/${at}`)).toMatchObject({ files: [{ path: 'Notes/c.txt' }] });
+  expect(await call(`/api/libraries/${id}/text?path=Notes/c.txt`)).toMatchObject({
+    text: 'a passage',
+  });
+  expect(await call(`/api/libraries/${id}/search?words=passage`)).toEqual([
+    { path: 'Notes/c.txt', part: 'a passage' },
+  ]);
+  await call(`/api/libraries/${id}/own-folders?path=Notes`, 'DELETE');
   const { folders } = await home();
   await call(`/api/libraries/${id}/folders/${folders[0]!.id}`, 'DELETE');
-  await call(`/api/libraries/${id}/files/a%20b.txt`, 'DELETE');
+  await call(`/api/libraries/${id}/file?path=a%20b.txt`, 'DELETE');
   expect(await home()).toMatchObject({ files: [], folders: [] });
   await call(`/api/libraries/${id}`, 'DELETE');
   expect((await call<LibraryView[]>('/api/libraries')).map(({ name }) => name)).toEqual([

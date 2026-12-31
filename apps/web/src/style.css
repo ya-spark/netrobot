@@ -2549,3 +2549,235 @@ main > section > .notice {
   line-height: 1.5;
   text-align: left;
 }
+
+/* A library, as a file explorer */
+
+.with-icon,
+.explorer .icon {
+  vertical-align: middle;
+}
+
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.explorer {
+  position: relative;
+  min-height: 60vh;
+}
+
+.explorer.over::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+  z-index: 2;
+  border: 2px dashed var(--accent);
+  border-radius: var(--round);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+
+.find {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.find input {
+  flex: 1;
+  min-width: 0;
+}
+
+.path-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.explorer .path {
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
+
+.explorer .path [aria-current] {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.explorer label.button > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  clip-path: inset(50%);
+}
+
+.explorer label.button:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.explorer label.off {
+  opacity: 0.45;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.panes.chosen {
+  grid-template-columns: 10rem minmax(0, 3fr) minmax(0, 3fr);
+}
+
+.tree {
+  overflow-wrap: anywhere;
+}
+
+.tree ul {
+  margin: 0;
+  padding-left: 0.9rem;
+  list-style: none;
+}
+
+.tree a {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tree a:hover {
+  background: var(--press);
+}
+
+.tree a[aria-current] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.scroll.card table.files {
+  min-width: 0;
+}
+
+.files :is(td, th) {
+  vertical-align: middle;
+  padding-block: 0.35rem;
+}
+
+.files td:first-child {
+  width: 60%;
+  overflow-wrap: anywhere;
+}
+
+.files td:not(:first-child) {
+  white-space: nowrap;
+}
+
+.files td:first-child > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.35rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card .files button.plain {
+  margin: 0;
+  padding-inline: 0.35rem;
+  text-align: left;
+}
+
+.card .files td:first-child button.plain {
+  justify-content: flex-start;
+  color: inherit;
+  font-weight: 400;
+}
+
+.card .files th button.plain {
+  font-size: inherit;
+  min-height: 0;
+}
+
+.files tr[aria-selected='true'] {
+  background: var(--tint);
+}
+
+.scroll .nothing {
+  padding: 0.5rem 0.75rem;
+}
+
+.file-preview {
+  position: sticky;
+  top: 0;
+}
+
+.explorer .titled h2 {
+  flex: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-preview .content {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.file-preview pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hit {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.hit p {
+  margin: 0.2rem 0 0;
+}
+
+@media (width < 64rem) {
+  .panes,
+  .panes.chosen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tree {
+    display: none;
+  }
+
+  .panes.chosen > .file-preview {
+    order: -1;
+  }
+}
+
+@media (width < 40rem) {
+  .files :is(td, th):is(:nth-child(2), :nth-child(3)) {
+    display: none;
+  }
+}
+
+/* Beside a file there is only room for its name. */
+.panes.chosen .files :is(td, th):not(:first-child, :last-child) {
+  display: none;
+}
+
+.file-preview > p:has(.button) {
+  display: flex;
+  flex-wrap: wrap;
+}
