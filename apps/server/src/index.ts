@@ -22,6 +22,7 @@ import { api, owner } from './api.js';
 import type { CodeOptions } from './code.js';
 import { recoveryPage } from './recovery.js';
 import { writeFile } from 'node:fs/promises';
+import { preparePython } from './python-tools.js';
 import { isRunning, markRunning } from './running.js';
 import { Sharing } from './sharing.js';
 
@@ -163,6 +164,7 @@ export async function startServer(options: StartOptions = {}): Promise<{
   const { port = 4310, webRoot } = options;
   const folder = dataFolder(options.data);
   await prepareFolder(folder);
+  await preparePython(folder.pluginData);
   const stopped = markRunning(folder.root);
   let core = await startCore(options).catch((error: unknown) => {
     stopped();
@@ -188,6 +190,7 @@ export async function startServer(options: StartOptions = {}): Promise<{
       },
     },
     options.code,
+    folder.pluginData,
   );
   recoveryPage(server, {
     core: () => core,

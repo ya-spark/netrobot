@@ -281,39 +281,10 @@ export const words = {
   openGateways: 'Open Gateways',
   addToolPack: 'Add a tool pack',
   packAdded: 'Added. Its tools can be used once you put it in a gateway.',
-  isConnected: 'Connected',
-  notConnected: 'Not connected',
-  addServer: 'Add an MCP server',
-  serverWarning:
-    'A command runs on your computer and can do anything you can. Add only servers you trust.',
-  serverName: 'What to call it',
-  serverWhere: 'Command to run, or web address',
-  serverGateway: 'Add its tools to',
   noGateway: 'No gateway yet',
-  otherGateways: 'Other gateways',
-  otherGatewaysNote:
-    'Use a gateway you already have, next to your own. An agent can have both, and use them in one task.',
-  addOther: (name: string) => `Add ${name}`,
-  otherAddress: (name: string) => `Address of your ${name}`,
-  otherAgents: 'Agents that can use it',
-  otherNext: 'It is above now, as a gateway of its own. Open it there to connect your account.',
-  mcpServers: 'MCP servers',
-  mcpServersNote:
-    'Outside programs and services that offer tools. For each tool, say what it does, so that your permissions fit it.',
   add: 'Add',
   gateways: 'Gateways',
-  gatewaysNote:
-    'A gateway is a set of tools. Link one or more to an agent on its page, and it can use them.',
-  newGateway: 'New gateway',
   madeBy: 'The plugin behind gateways',
-  defaultGateway: 'Default',
-  gatewayTools: 'Tools in this gateway',
-  linkedTo: 'Agents that can use it:',
-  linkedToNone: 'No agent can use it yet. Link it on an agent’s page.',
-  emptyGateway: 'No tools yet',
-  gatewayName: 'Gateway name',
-  keys: 'Account keys, one NAME=value on each line (optional)',
-  newKeys: 'Signed in. Type new keys to change the account.',
   agentGateways: 'Gateways it can use',
   agentGatewaysNote: 'Tick one or more. It gets every tool in them.',
 
@@ -347,53 +318,6 @@ export const words = {
   denyAlways: 'Deny always',
   everyTime: 'This one is asked every time.',
   nameOf: (kind: string) => `Name of the ${kind}`,
-  notSaid: 'Not said yet (asks every time)',
-  toolEffects: {
-    read: 'Only reads',
-    change: 'Makes small changes',
-    run: 'Sends, posts or runs things',
-    erase: 'Can delete for good or pay',
-  },
-
-  connected: 'Connected in this gateway.',
-  connect: (name: string) => `Connect ${name}`,
-  opening: { google: 'Opening Google…', any: 'Opening the sign-in page…' },
-  ownApp: 'If it asks you to make an app first',
-  ownAppNote:
-    'Some services want you to make an app on their website. Do that with the address in the message, then type its ID here.',
-  setUpOnce: 'Only the first time: make your own Google key',
-  keyFile: 'Key file',
-  pasteInstead: 'Or paste the ID and secret',
-  clientId: 'Client ID',
-  clientSecret: 'Client secret',
-  clientSecretIfAny: 'Client secret, if it gave you one',
-  anotherKey: 'Use another Google key',
-  signInProblems: {
-    'sign-in-refused': 'Not connected, because access was not allowed. Connect again to retry.',
-    'sign-in-unreachable': 'The sign-in service could not be reached. Try again later.',
-    'sign-in-failed':
-      'The sign-in did not finish. Connect again. If it keeps failing for a Google service, make a new Google key.',
-  } as Record<string, string>,
-  signInAgain: 'Sign in again',
-  disconnect: 'Disconnect',
-  cameFrom: (name: string, chats: number, memories: number) =>
-    `${[
-      chats > 0 && (chats === 1 ? '1 chat' : `${chats} chats`),
-      memories > 0 && (memories === 1 ? '1 memory' : `${memories} memories`),
-    ]
-      .filter(Boolean)
-      .join(
-        ' and ',
-      )} may hold something from ${name}. Google’s rules ask that it is deleted when you disconnect Gmail.`,
-  showThem: 'Show them',
-  cameFromNote:
-    'Deleting cannot be undone. Files written in those chats go too. Backups, and copies you made yourself, stay.',
-  disconnectKeep: 'Disconnect and keep them',
-  disconnectDelete: 'Disconnect and delete them',
-
-  freeKey: 'Get a free key',
-  accountKey: 'Key',
-  newKey: 'Key saved. Type another to replace it.',
 
   libraries: 'Libraries',
   librariesNote:

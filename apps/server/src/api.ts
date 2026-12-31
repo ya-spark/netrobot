@@ -35,6 +35,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Code, codeRoutes, type CodeOptions } from './code.js';
 import { folderRoutes } from './folders.js';
 import { libraryRoutes } from './libraries.js';
+import { pythonRoutes } from './python-tools.js';
 import { isLocal, isShared } from './recovery.js';
 import { shared, type Sharing } from './sharing.js';
 
@@ -90,6 +91,8 @@ export function api(
   sharing: () => Sharing | undefined = () => undefined,
   data?: { restore(file: string): Promise<{ lostKeys: boolean }> },
   netroCode: Partial<CodeOptions> = {},
+  /** Where the tools that the owner writes are kept. */
+  pluginData?: string,
 ) {
   const me = (): Scope => core().scopes.make(owner);
   const code = new Code({
@@ -724,6 +727,7 @@ export function api(
     libraryRoutes(routes, core, me);
     folderRoutes(routes, core, me);
     codeRoutes(routes, code, core, me);
+    if (pluginData !== undefined) pythonRoutes(routes, core, me, () => pluginData);
 
     routes.get('/api/skills', async () => await agents().then((a) => a.skills(me())));
     routes.post<{ Body: { link?: string; name?: string; file?: string } }>(
