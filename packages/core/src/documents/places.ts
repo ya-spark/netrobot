@@ -126,7 +126,7 @@ export class Places {
   }
 
   /** Makes a new file. One that is there already stays as it is. */
-  async create(place: Place, path: string, text: string): Promise<void> {
+  async create(place: Place, path: string, content: string | Uint8Array): Promise<void> {
     const full = await this.at(place, path);
     const file = await open(full, 'wx', place.own ? 0o600 : 0o666).catch(
       (error: NodeJS.ErrnoException) => {
@@ -137,7 +137,7 @@ export class Places {
       },
     );
     try {
-      await file.writeFile(text);
+      await file.writeFile(content);
       await file.sync();
     } finally {
       await file.close();

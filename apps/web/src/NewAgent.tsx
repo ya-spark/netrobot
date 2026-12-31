@@ -14,7 +14,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
 import { Icon } from './Icon.js';
-import { Choices, FolderOf, isManaging } from './Pane.js';
+import { Choices, ArtefactChoice, FolderOf, isManaging } from './Pane.js';
 import { Reply } from './Reply.js';
 import { Problem, useAct } from './Screens.js';
 import { words } from './words.js';
@@ -657,6 +657,10 @@ function Uses(
         chosen={making.libraryIds ?? usual.libraryIds ?? []}
         choose={(libraryIds) => change({ libraryIds })}
       />
+      <ArtefactChoice
+        value={making.artefacts ?? 'none'}
+        choose={(value) => change({ artefacts: value === 'none' ? undefined : value })}
+      />
       <Problem text={servers.problem} />
     </div>
   );
@@ -829,6 +833,8 @@ function TryIt(
           <dd>{given.tools}</dd>
           <dt>{words.libraries}</dt>
           <dd>{given.libraries}</dd>
+          <dt>{words.artefacts}</dt>
+          <dd>{words.artefactAccess[making.artefacts ?? 'none']}</dd>
           <dt>{words.newAgentSteps.memory}</dt>
           <dd>{given.memories}</dd>
           {making.settings.length > 0 && (

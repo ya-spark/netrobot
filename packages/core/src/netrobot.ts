@@ -2,6 +2,7 @@ import { website } from '@netro-gateway/core';
 import {
   type ActivityFilter,
   type Agent,
+  type Gateways,
   type Id,
   type Json,
   type Page,
@@ -23,6 +24,7 @@ import {
 import type { ActivityEntry, WorkflowRun } from '@netrobot/api';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
+import { Artefacts, artefactWords } from './services/artefacts.js';
 import { Changes } from './services/changes.js';
 import { Channels } from './services/channels.js';
 import { Documents, libraryWords } from './services/documents.js';
@@ -119,6 +121,8 @@ export class NetroBot {
   readonly tips: Tips;
   /** Libraries of documents, and the tools for them. */
   readonly documents: Documents;
+  /** Documents that the person and their agents write. */
+  readonly artefacts: Artefacts;
   private readonly starters: Starters;
   private readonly sessions: Sessions;
   private clock: NodeJS.Timeout | undefined;
@@ -192,6 +196,7 @@ export class NetroBot {
       gate: () => this.gate,
       rules: () => this.rules,
       plugins: () => this.plugins,
+      gateways: async () => this.toolsBeside(await this.plugins.use('gateways')),
       owner: () => this.ownerScope(),
       said: (scope, chatId, jobId) => this.said(scope, chatId, jobId),
       ended: (run) => this.workflowEnded(run),
@@ -257,10 +262,22 @@ export class NetroBot {
       safety: () => this.plugins.use('safety'),
       main: (workspaceId) => this.main.id(workspaceId),
     });
+    this.artefacts = new Artefacts({
+      db,
+      scopes,
+      activity,
+      gate: () => this.gate,
+      safety: () => this.plugins.use('safety'),
+      plugins: () => this.plugins,
+      costs: () => this.costs,
+      main: this.main,
+      documents: this.documents,
+    });
     this.events.on('core', 'agent.changed', async (scope, { agentId }) => {
       const { workspaceId } = scope;
       if (await (await this.plugins.use('agents')).get(this.ownerScope(), agentId)) return;
       await this.documents.forgetAgent(workspaceId, agentId);
+      await this.artefacts.forgetAgent(workspaceId, agentId);
     });
     this.profile = new ProfileService({
       db,
@@ -340,6 +357,7 @@ export class NetroBot {
       main: this.main,
       team: this.team,
       documents: this.documents,
+      artefacts: this.artefacts,
       scheduler: this.scheduler,
     });
   }
@@ -362,8 +380,9 @@ export class NetroBot {
         settingUp.test(action.name) && (await netrobot.channels.isShared(scope))
           ? 'Others can read this chat, so NetroBot cannot be looked at or changed from here.'
           : undefined,
-      beside: (gateways) => netrobot.workflows.beside(netrobot.documents.beside(gateways)),
-      toolWords: (id, tool) => libraryWords(id, tool) ?? workflowWords(id),
+      beside: (gateways) => netrobot.workflows.beside(netrobot.toolsBeside(gateways)),
+      toolWords: (id, tool) =>
+        libraryWords(id, tool) ?? artefactWords(id, tool) ?? workflowWords(id),
       libraries: (scope, ids) => netrobot.documents.names(scope, ids),
       manage: {
         change: (scope, change) => netrobot.changes.ask(scope, change),
@@ -445,6 +464,11 @@ export class NetroBot {
     this.workflows.tick().catch((error: unknown) => {
       this.log('error', 'core', 'Could not look at the workflows', { reason: String(error) });
     });
+  }
+
+  /** The tools that NetroBot itself gives an agent, beside those of its gateways. */
+  private toolsBeside(gateways: Gateways): Gateways {
+    return this.artefacts.beside(this.documents.beside(gateways));
   }
 
   private ownerScope(): Scope {

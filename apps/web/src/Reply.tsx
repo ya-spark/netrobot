@@ -2,6 +2,8 @@ import { type ComponentProps, memo, useRef } from 'react';
 import Markdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
+import { Icon } from './Icon.js';
+import { words } from './words.js';
 import { Copy } from './Copy.js';
 
 /** A piece of code, under a line with its language and a button to copy it. */
@@ -37,11 +39,20 @@ export const Reply = memo(({ text }: { text: string }) => (
       rehypePlugins={[rehypeHighlight]}
       disallowedElements={['img']}
       components={{
-        a: ({ href, children }) => (
-          <a href={href} target="_blank" rel="noreferrer">
-            {children}
-          </a>
-        ),
+        a: ({ href, children }) =>
+          href?.startsWith('#/artefacts/') ? (
+            <a className="button file-card" href={href}>
+              <Icon name="document" />
+              <span>
+                <b>{children}</b>
+                <span className="quiet">{words.openArtefact}</span>
+              </span>
+            </a>
+          ) : (
+            <a href={href} target="_blank" rel="noreferrer">
+              {children}
+            </a>
+          ),
         pre: Code,
         table: ({ children }) => (
           <div className="scroll">

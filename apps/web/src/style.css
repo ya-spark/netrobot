@@ -3603,3 +3603,555 @@ a.button.primary {
     width: 100%;
   }
 }
+
+/* Artefacts */
+
+.choose-file {
+  position: relative;
+  overflow: hidden;
+}
+
+.choose-file:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.choose-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choose-file ::file-selector-button {
+  cursor: pointer;
+}
+
+.only-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.chip {
+  min-height: 2rem;
+  padding: 0.2rem 0.8rem;
+  border-radius: 1rem;
+}
+
+.chip[aria-pressed='true'],
+.writing [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.papers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.papers > a {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  box-shadow: var(--lift);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.papers > a:hover {
+  border-color: var(--accent);
+}
+
+.papers .sheet {
+  height: 9rem;
+  margin: 0.9rem 1.4rem 0;
+  padding: 0.8rem 0.9rem;
+  overflow: hidden;
+  background: light-dark(#fff, #24272d);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  color: var(--quiet);
+  font-size: 0.68rem;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.papers .under-sheet {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+
+.papers b {
+  overflow-wrap: anywhere;
+}
+
+.writing .talk > header {
+  gap: 0.35rem;
+}
+
+.writing .document-name {
+  flex: 1;
+  min-width: 8rem;
+  border-color: transparent;
+  background: none;
+  font-size: 1.05rem;
+  font-weight: 620;
+  text-overflow: ellipsis;
+}
+
+.writing .document-name:is(:hover, :focus) {
+  border-color: var(--line);
+}
+
+.writing .save-state {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.writing .talk > .notice {
+  margin: 0.6rem 1rem 0;
+}
+
+.writing .decide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.writing .decide > span {
+  flex: 1 1 12rem;
+}
+
+.writing .left-out :is(p, ul) {
+  margin: 0 0 0.4rem;
+}
+
+.writing .tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.3rem 0.9rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.writing .tools:disabled {
+  opacity: 0.5;
+}
+
+.writing .tools :is(button, .button) {
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  padding: 0.2rem 0.45rem;
+}
+
+.writing .tools select {
+  min-height: 2.2rem;
+  padding: 0.2rem 0.5rem;
+  border-color: var(--line);
+}
+
+.writing .tools .rule {
+  width: 1px;
+  height: 1.3rem;
+  margin-inline: 0.35rem;
+  background: var(--line);
+}
+
+.writing .table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  width: 100%;
+  padding-block: 0.3rem;
+  font-size: 0.88rem;
+}
+
+.writing .tools .link-form {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+  margin: 0.3rem 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+
+.writing .link-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.writing .folder-form {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: end;
+  width: auto;
+  margin: 0.3rem 0.5rem 0.6rem;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.writing .folder-form label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+
+.writing .folder-form input {
+  width: 100%;
+}
+
+.writing .folder-form button {
+  width: auto;
+}
+
+.desk {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+
+.contents {
+  position: sticky;
+  top: 0;
+  flex: 0 1 12rem;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.contents button.plain {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0.25rem 0.5rem;
+  color: var(--quiet);
+  font-size: 0.88rem;
+  font-weight: 450;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.contents .level-2 {
+  margin-left: 0.7rem;
+}
+
+.contents .level-3 {
+  margin-left: 1.4rem;
+}
+
+.contents .level-4 {
+  margin-left: 2.1rem;
+}
+
+.paper-holder {
+  flex: 0 1 50rem;
+  min-width: 0;
+}
+
+.paper {
+  min-height: 100%;
+  padding: 3.5rem clamp(1.25rem, 8%, 4.5rem) 5rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: var(--lift);
+  outline: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* As the editor needs it, to count spaces and lines the way it does. */
+.paper {
+  position: relative;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+}
+
+.paper [contenteditable='false'] {
+  white-space: normal;
+}
+
+.paper .ProseMirror-gapcursor {
+  position: absolute;
+  display: none;
+}
+
+.paper .ProseMirror-gapcursor::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  border-top: 1px solid var(--text);
+}
+
+.paper.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+.paper > * {
+  margin: 0 0 0.8rem;
+  scroll-margin-top: 1rem;
+}
+
+.paper :is(h1, h2, h3, h4) {
+  margin: 1.6rem 0 0.5rem;
+}
+
+.paper > :first-child {
+  margin-top: 0;
+}
+
+.paper h1 {
+  font-size: 1.75rem;
+}
+
+.paper h2 {
+  font-size: 1.35rem;
+}
+
+.paper h3 {
+  font-size: 1.12rem;
+}
+
+.paper h4 {
+  font-size: 1rem;
+}
+
+.paper :is(li, td, th, blockquote) > p {
+  margin: 0 0 0.3rem;
+}
+
+.paper blockquote {
+  margin-inline: 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--line);
+  color: var(--quiet);
+}
+
+.paper code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  background: var(--press);
+}
+
+.paper pre {
+  padding: 0.8rem 1rem;
+  border-radius: 8px;
+  background: var(--back);
+  white-space: pre-wrap;
+}
+
+.paper pre code {
+  padding: 0;
+  background: none;
+}
+
+.paper .tableWrapper {
+  overflow-x: auto;
+}
+
+.paper table {
+  table-layout: fixed;
+}
+
+.paper :is(td, th) {
+  min-width: 4rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+
+.paper tr:last-child > td {
+  border-bottom: 1px solid var(--line);
+}
+
+.paper th {
+  font-weight: 620;
+  background: var(--back);
+}
+
+.paper .selectedCell {
+  background: var(--tint);
+}
+
+.paper img {
+  display: block;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.paper .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+.paper [data-page-break] {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1.5rem;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.paper [data-page-break]::before,
+.paper [data-page-break]::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--edge);
+}
+
+.paper [data-page-break]::before {
+  order: 0;
+}
+
+.paper [data-page-break]::after {
+  content: attr(data-label);
+  flex: none;
+  border: 0;
+}
+
+.paper .new-part {
+  background: var(--good-back);
+  box-shadow:
+    -0.6rem 0 0 var(--good-back),
+    -0.8rem 0 0 var(--good),
+    0.6rem 0 0 var(--good-back);
+}
+
+.paper p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--quiet);
+  pointer-events: none;
+}
+
+.writing .pane {
+  flex-basis: 22rem;
+}
+
+.helper {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.helper > .quiet {
+  margin-top: 0;
+}
+
+.helper .ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.helper .said {
+  flex: 1;
+}
+
+.helper .said p {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.helper .said .person {
+  margin-left: 2rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 12px;
+  background: var(--tint);
+}
+
+.writing .helper form {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  width: 100%;
+  margin: 0;
+}
+
+.helper .about-part {
+  width: 100%;
+  margin: 0;
+  padding: 0.3rem 0.6rem 0;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versions button {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+@media (max-width: 80rem) {
+  .desk .contents {
+    display: none;
+  }
+}
+
+@media (max-width: 48rem) {
+  .desk {
+    padding: 0;
+  }
+
+  .paper {
+    padding-block: 1.5rem 4rem;
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  .writing .document-name {
+    order: 0;
+    flex-basis: 60%;
+  }
+
+  .writing .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .writing .tools:has(.link-form, .table-tools) {
+    flex-wrap: wrap;
+  }
+}

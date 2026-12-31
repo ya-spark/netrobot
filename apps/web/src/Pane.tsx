@@ -1,5 +1,5 @@
 import type { Agent, ChatFile, Gateway, PluginForm, Skill } from '@netro-runtime/contracts';
-import type { LibraryFolder, LibraryView, Memories } from '@netrobot/api';
+import type { ArtefactAccess, LibraryFolder, LibraryView, Memories } from '@netrobot/api';
 import { Fragment, type ReactNode, useContext, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { MainId } from './Avatar.js';
@@ -13,7 +13,12 @@ import { words } from './words.js';
 import { served } from './base.js';
 
 /** What stays beside the chat. On a phone it lies over it. */
-function Pane(props: { title: ReactNode; tools?: ReactNode; close(): void; children: ReactNode }) {
+export function Pane(props: {
+  title: ReactNode;
+  tools?: ReactNode;
+  close(): void;
+  children: ReactNode;
+}) {
   const { close } = props;
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -343,6 +348,26 @@ export function Choices(props: {
   );
 }
 
+/** What an agent may do with artefacts. */
+export function ArtefactChoice(props: {
+  value: 'none' | 'read' | 'write';
+  disabled?: boolean;
+  choose(value: 'none' | 'read' | 'write'): void;
+}) {
+  return (
+    <fieldset disabled={props.disabled}>
+      <legend>{words.artefacts}</legend>
+      <p className="quiet">{words.artefactsAbout}</p>
+      {(['none', 'read', 'write'] as const).map((one) => (
+        <label key={one} className="check">
+          <input type="radio" checked={props.value === one} onChange={() => props.choose(one)} />
+          {words.artefactAccess[one]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export type AgentPart = 'gateways' | 'libraries' | 'memories' | 'skills';
 
 /** What an agent is connected to. Each tick counts at once. */
@@ -352,6 +377,7 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
   const gateways = useLoaded<Gateway[]>('/api/gateways');
   const plugins = useLoaded<PluginForm[]>('/api/plugins');
   const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  const artefacts = useLoaded<ArtefactAccess>('/api/artefacts/access');
   const memories = useLoaded<Memories>('/api/memories');
   const skills = useLoaded<Skill[]>('/api/skills');
   const [problem, setProblem] = useState<string>();
@@ -365,7 +391,7 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
     } catch (error) {
       setProblem((error as Error).message);
     }
-    await Promise.all([reload(), libraries.reload()]);
+    await Promise.all([reload(), libraries.reload(), artefacts.reload()]);
     setBusy(false);
   };
   const change = (part: Partial<Agent>) =>
@@ -447,6 +473,15 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
             disabled={busy}
             choose={giveLibraries}
           />
+          {artefacts.value && (
+            <ArtefactChoice
+              value={artefacts.value[agent.id] ?? 'none'}
+              disabled={busy}
+              choose={(access) =>
+                void save(() => call(`/api/agents/${agent.id}/artefacts`, 'PUT', { access }))
+              }
+            />
+          )}
           <Folders key={agent.id} agentId={agent.id} />
         </>
       )}

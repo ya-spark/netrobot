@@ -3,6 +3,7 @@ import type { AppState, PendingChange } from '@netrobot/api';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call, useLoaded } from './api.js';
 import { AgentPage } from './AgentPage.js';
+import { Artefacts } from './Artefacts.js';
 import { Approvals } from './Approvals.js';
 import { MainId } from './Avatar.js';
 import { Permissions } from './Permissions.js';
@@ -142,6 +143,7 @@ export function App() {
           {screen === 'workflows' && (
             <Workflows agents={agents} path={route.slice(1).filter(Boolean)} />
           )}
+          {screen === 'artefacts' && <Artefacts path={route.slice(1).filter(Boolean)} />}
           {screen === 'schedules' && (
             <Schedules agents={agents} id={first} tab={second} reloadState={state.reload} />
           )}

@@ -126,4 +126,49 @@ export interface NetroBotTables extends Tables {
 
   /** The one folder that an agent may use of a library. With no row here, it may use all of it. */
   libraryAgentFolders: { workspaceId: Id; libraryId: Id; agentId: Id; folder: string };
+
+  /** Documents that the person and their agents write. The content is kept as JSON. */
+  artefacts: {
+    workspaceId: Id;
+    id: Id;
+    kind: 'document';
+    name: string;
+    folder: string;
+    revision: number;
+    at: Time;
+    byName: string;
+    preview: string;
+    content: string;
+    /** The file it came from. */
+    originalId: Id | null;
+    /** What was left out of that file, as a JSON list. */
+    leftOut: string | null;
+  };
+
+  /** How an artefact was before. What one writes in a few minutes is one version. */
+  artefactVersions: {
+    workspaceId: Id;
+    artefactId: Id;
+    version: number;
+    name: string;
+    began: Time;
+    at: Time;
+    /** Without one, the person wrote it. */
+    agentId: Id | null;
+    byName: string;
+    content: string;
+  };
+
+  /** What an agent may do with artefacts. With no row, only the main assistant can use them. */
+  artefactAgents: { workspaceId: Id; agentId: Id; access: 'none' | 'read' | 'write' };
+
+  /** The pictures in artefacts, and the files they came from. */
+  artefactFiles: {
+    workspaceId: Id;
+    id: Id;
+    artefactId: Id;
+    name: string;
+    type: string;
+    bytes: Uint8Array;
+  };
 }

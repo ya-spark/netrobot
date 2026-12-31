@@ -727,6 +727,19 @@ export class Documents {
     }
   }
 
+  /** Where a file that another service made would go, for an agent. Throws if it may not. */
+  async target(scope: Scope, file: string, kind: string): Promise<{ libraryId: Id }> {
+    const { library } = await this.toWrite(await this.granted(scope), file, '', [kind]);
+    return { libraryId: library.id };
+  }
+
+  /** Saves that file. The caller has asked the gate. */
+  async put(scope: Scope, file: string, kind: string, bytes: Uint8Array): Promise<void> {
+    const { place, path } = await this.toWrite(await this.granted(scope), file, '', [kind]);
+    await this.shelf.places.create(place, path, bytes);
+    void this.shelf.changed(place);
+  }
+
   private async search(used: Shelved[], words: string): Promise<Json> {
     const reading = await this.ready(used);
     const only = used.flatMap((library) => {
@@ -836,10 +849,10 @@ export class Documents {
     return { place: library.places.find(({ own }) => own)!, path };
   }
 
-  private async toWrite(granted: Shelved[], file: string, text: string) {
+  private async toWrite(granted: Shelved[], file: string, text: string, kinds = writable) {
     const found = this.find(granted, file);
-    if (!writable.includes(extname(found.path).toLowerCase())) {
-      throw invalid(`Only these can be saved: ${writable.join(', ')}.`);
+    if (!kinds.includes(extname(found.path).toLowerCase())) {
+      throw invalid(`Only these can be saved: ${kinds.join(', ')}.`);
     }
     if (text.length > longestText) throw invalid('That is too long for one file.');
     const parts = found.path.split('/');
