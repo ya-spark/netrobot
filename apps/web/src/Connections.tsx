@@ -1,4 +1,4 @@
-import { GatewayPages, PythonTools } from '@netro-gateway/core/pages';
+import { GatewayPages } from '@netro-gateway/core/pages';
 import type { Agent, ToolServer } from '@netro-runtime/contracts';
 import { useLoaded } from './api.js';
 import { Fold } from './Fold.js';
@@ -11,18 +11,17 @@ import { words } from './words.js';
  * The pages of Netro Gateway, which are the same when it runs on its own. Here they show what
  * NetroBot has, and which of its agents use it.
  */
-export const GatewaysScreen = (props: { agents: Agent[]; ended?: string | undefined }) => (
+export const GatewaysScreen = (props: { agents: Agent[]; path: string[] }) => (
   <GatewayPages
     {...props}
     commands
+    permissions="#/permissions"
     linkTo={(id) => `#/agent/${id}`}
     guide={(id) => {
       const text = guideFor(id);
       return text && <Reply text={text} />;
     }}
-  >
-    <PythonTools />
-  </GatewayPages>
+  />
 );
 
 const Title = ({ server }: { server: ToolServer }) => (

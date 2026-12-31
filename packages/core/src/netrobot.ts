@@ -1,3 +1,4 @@
+import { website } from '@netro-gateway/core';
 import {
   type ActivityFilter,
   type Agent,
@@ -122,6 +123,10 @@ export class NetroBot {
     this.gate = runtime.gate;
     this.costs = runtime.costs;
     this.connections = runtime.connections;
+    // The tool for websites is one the owner has, but what it gives back was written by others.
+    const isUntrusted = this.connections.untrusted.bind(this.connections);
+    this.connections.untrusted = (pluginId, tool) =>
+      tool === website.name || isUntrusted(pluginId, tool);
     this.origins = runtime.origins;
     this.rules = runtime.rules;
     this.questions = runtime.questions;

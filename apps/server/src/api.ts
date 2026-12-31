@@ -199,7 +199,12 @@ export function api(
       }),
     );
 
+    /** Gives the owner the tools in Python that are there from the start. */
+    let prepareTools = async () => {};
     routes.get('/api/state', async (): Promise<AppState> => {
+      prepareTools().catch((error: unknown) =>
+        core().log('warn', 'server', 'The custom tools are not ready', { reason: String(error) }),
+      );
       const listed = await (await core().plugins.use('agents')).list(me());
       // The main assistant is first, so chat opens on it.
       const main = await core().main.id(me().workspaceId);
@@ -382,7 +387,6 @@ export function api(
     });
 
     const gateways = () => core().plugins.use('gateways');
-    routes.get('/api/gateways', () => core().gateways.list(me()));
     type Entry = { pluginId: string; signInId?: string; keys?: Record<string, string> };
     routes.put<{ Body: { id?: string; name: string; tools: Entry[] } }>(
       '/api/gateways',
@@ -440,7 +444,6 @@ export function api(
       (request) => core().gateways.addOther(me(), request.body),
     );
 
-    routes.get('/api/servers', () => core().connections.list(me()));
     routes.post<{ Body: { name: string; command?: string; args?: string[]; url?: string } }>(
       '/api/servers',
       body(['name'], {
@@ -751,7 +754,7 @@ export function api(
     libraryRoutes(routes, core, me);
     folderRoutes(routes, core, me);
     codeRoutes(routes, code, core, me);
-    if (pluginData !== undefined) pythonRoutes(routes, core, me, () => pluginData);
+    if (pluginData !== undefined) prepareTools = pythonRoutes(routes, core, me, () => pluginData);
 
     routes.get('/api/skills', async () => await agents().then((a) => a.skills(me())));
     routes.post<{ Body: { link?: string; name?: string; file?: string } }>(
