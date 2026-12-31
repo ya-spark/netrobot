@@ -34,6 +34,8 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
+    "@netro-auth/core": "file:vendor/netro-auth-core-0.1.0.tgz",
+    "@netro-gateway/core": "file:vendor/netro-gateway-core-0.1.0.tgz",
     "@netro-runtime/contracts": "file:vendor/netro-runtime-contracts-0.1.0.tgz",
     "@netro-runtime/core": "file:vendor/netro-runtime-core-0.1.0.tgz",
     "@netro-runtime/plugin-agents-standard": "file:vendor/netro-runtime-plugin-agents-standard-0.1.0.tgz",
@@ -48,8 +50,7 @@
     "@netro-runtime/plugin-models-ollama": "file:vendor/netro-runtime-plugin-models-ollama-0.1.0.tgz",
     "@netro-runtime/plugin-models-openai": "file:vendor/netro-runtime-plugin-models-openai-0.1.0.tgz",
     "@netro-runtime/plugin-safety-builtin": "file:vendor/netro-runtime-plugin-safety-builtin-0.1.0.tgz",
-    "@netro-runtime/plugin-sdk": "file:vendor/netro-runtime-plugin-sdk-0.1.0.tgz",
-    "@netro-gateway/core": "file:vendor/netro-gateway-core-0.1.0.tgz"
+    "@netro-runtime/plugin-sdk": "file:vendor/netro-runtime-plugin-sdk-0.1.0.tgz"
   },
   "overrides": {
     "glob": "^15.0.20"

@@ -6,6 +6,7 @@
   "type": "module",
   "exports": "./dist/index.js",
   "dependencies": {
+    "@netro-auth/core": "0.1.0",
     "@netro-runtime/contracts": "0.1.0",
     "@netro-runtime/plugin-sdk": "0.1.0"
   }

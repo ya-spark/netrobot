@@ -1,38 +1,22 @@
+import { SignInGate, useSend, WelcomePage } from '@netro-auth/core/pages';
 import type { PluginForm } from '@netro-runtime/contracts';
-import type { SignInState } from '@netrobot/api';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { App } from './App.js';
 import { Guide } from './Guide.js';
 import { Logo } from './Logo.js';
 import { words } from './words.js';
 
-/** A form that shows what went wrong, and takes one send at a time. */
-function useSend(work: () => Promise<unknown>) {
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const send = async (event: FormEvent) => {
-    event.preventDefault();
-    setProblem(undefined);
-    setBusy(true);
-    try {
-      await work();
-    } catch (error) {
-      setProblem((error as Error).message);
-    }
-    setBusy(false);
-  };
-  return { send, busy, problem };
-}
+const brand = (
+  <>
+    <Logo /> {words.name}
+  </>
+);
 
 const Page = ({ title, children }: { title: string; children: ReactNode }) => (
-  <main className="welcome">
-    <p className="brand">
-      <Logo /> {words.name}
-    </p>
-    <h1>{title}</h1>
+  <WelcomePage brand={brand} title={title}>
     {children}
-  </main>
+  </WelcomePage>
 );
 
 const Problem = ({ text }: { text: string | undefined }) =>
@@ -41,75 +25,6 @@ const Problem = ({ text }: { text: string | undefined }) =>
       {text}
     </p>
   ) : null;
-
-function PasswordField(props: { label: string; value: string; set(value: string): void }) {
-  return (
-    <label>
-      {props.label}
-      <input
-        type="password"
-        required
-        autoFocus
-        value={props.value}
-        onChange={(event) => props.set(event.target.value)}
-      />
-    </label>
-  );
-}
-
-function SignIn({ hint, done }: { hint: string | undefined; done(): Promise<void> }) {
-  const [password, setPassword] = useState('');
-  const { send, busy, problem } = useSend(async () => {
-    await call('/api/auth/sign-in', 'POST', { password });
-    await done();
-  });
-  return (
-    <Page title={words.signIn}>
-      {hint && <p>{hint}</p>}
-      <form className="card" onSubmit={(event) => void send(event)}>
-        <PasswordField label={words.password} value={password} set={setPassword} />
-        <button type="submit" disabled={busy}>
-          {words.signIn}
-        </button>
-        <Problem text={problem} />
-      </form>
-      <p className="quiet">{words.forgot}</p>
-    </Page>
-  );
-}
-
-function NewPassword({ done }: { done(recoveryCode?: string): Promise<void> }) {
-  const [password, setPassword] = useState('');
-  const [again, setAgain] = useState('');
-  const { send, busy, problem } = useSend(async () => {
-    if (password !== again) throw new Error(words.notTheSame);
-    const reply = await call<{ recoveryCode?: string }>('/api/auth/password', 'POST', {
-      password,
-    });
-    await done(reply.recoveryCode);
-  });
-  return (
-    <Page title={words.choosePassword}>
-      <p>{words.passwordRule}</p>
-      <form className="card" onSubmit={(event) => void send(event)}>
-        <PasswordField label={words.newPassword} value={password} set={setPassword} />
-        <label>
-          {words.again}
-          <input
-            type="password"
-            required
-            value={again}
-            onChange={(event) => setAgain(event.target.value)}
-          />
-        </label>
-        <button type="submit" disabled={busy}>
-          {words.save}
-        </button>
-        <Problem text={problem} />
-      </form>
-    </Page>
-  );
-}
 
 interface Schema {
   help?: string;
@@ -220,32 +135,8 @@ export function Setup({ done }: { done(): Promise<void> }) {
 }
 
 /** Nothing of the app is shown until the owner has signed in with their own password. */
-export function Gate() {
-  const { value, problem, reload } = useLoaded<SignInState>('/api/auth', 5000);
-  const [code, setCode] = useState<string>();
-
-  if (code) {
-    return (
-      <Page title={words.recoveryCode}>
-        <p>{words.keepCode}</p>
-        <p className="code">{code}</p>
-        <button type="button" className="primary" onClick={() => setCode(undefined)}>
-          {words.codeKept}
-        </button>
-      </Page>
-    );
-  }
-  if (!value) return <p className="center">{problem ?? words.loading}</p>;
-  if (!value.signedIn) return <SignIn hint={value.hint} done={reload} />;
-  if (value.mustChange) {
-    return (
-      <NewPassword
-        done={async (recoveryCode) => {
-          setCode(recoveryCode);
-          await reload();
-        }}
-      />
-    );
-  }
-  return <App />;
-}
+export const Gate = () => (
+  <SignInGate brand={brand} forgot={words.forgot} recovery={words.keepCode}>
+    <App />
+  </SignInGate>
+);

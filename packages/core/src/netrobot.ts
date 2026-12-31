@@ -8,6 +8,7 @@ import {
   type PluginForm,
   type Scope,
 } from '@netro-runtime/contracts';
+import type { Session, Sessions } from '@netro-auth/core';
 import {
   type DataFolder,
   getOption,
@@ -31,7 +32,7 @@ import { MainAgent } from './services/main-agent.js';
 import { Packs } from './services/packs.js';
 import { ProfileService } from './services/profile.js';
 import { Scheduler } from './services/scheduler.js';
-import { type Session, Sessions } from './services/sessions.js';
+import { sessionsIn } from './services/sessions.js';
 import { Starters } from './services/starters.js';
 import { Tips } from './services/tips.js';
 import { type Installed, Updates } from './services/updates.js';
@@ -138,7 +139,7 @@ export class NetroBot {
     this.activity = runtime.activity;
     this.secrets = runtime.secrets;
     this.log = runtime.log;
-    this.sessions = new Sessions(db);
+    this.sessions = sessionsIn(db);
     this.scheduler = new Scheduler({
       db,
       scopes,

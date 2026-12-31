@@ -94,14 +94,6 @@ export interface SentMessage {
   chatId: Id;
 }
 
-export interface SignInState {
-  signedIn: boolean;
-  /** A new password must be chosen before anything else. */
-  mustChange: boolean;
-  /** What to say above the sign-in form. */
-  hint?: string;
-}
-
 export interface Memories {
   places: MemoryPlace[];
   items: MemoryItem[];

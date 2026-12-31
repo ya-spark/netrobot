@@ -9,6 +9,7 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@netro-auth/core": "0.1.0",
     "@netro-gateway/core": "0.1.0",
     "@netro-runtime/contracts": "0.1.0",
     "@netrobot/api": "0.0.0",

@@ -1,4 +1,6 @@
 import { Readable } from 'node:stream';
+import { readCookie, writeCookie } from '@netro-auth/core';
+import type { SignInState } from '@netro-auth/core/pages';
 import {
   type Agent,
   type BackupSettings,
@@ -25,7 +27,6 @@ import type {
   Profile,
   ProviderModels,
   SentMessage,
-  SignInState,
   Sharing as Sharing_,
   Workflow,
 } from '@netrobot/api';
@@ -68,17 +69,14 @@ type Params = { Params: { id: string } };
 const cookieName = ({ headers }: FastifyRequest) =>
   `netrobot_${/:(\d+)$/.exec(headers.host ?? '')?.[1] ?? '80'}`;
 
-function cookie(request: FastifyRequest): string {
-  const name = `${cookieName(request)}=`;
-  const found = (request.headers.cookie ?? '').split('; ').find((item) => item.startsWith(name));
-  return found?.slice(name.length) ?? '';
-}
+const cookie = (request: FastifyRequest) => readCookie(request.headers.cookie, cookieName(request));
 
-/** Kept from scripts, and never sent along from another website. */
-const keep = (request: FastifyRequest, token: string, seconds: number) =>
-  `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}` +
-  (request.protocol === 'https' || shared in request.raw.socket ? '; Secure' : '');
-const month = 30 * 24 * 60 * 60;
+const keep = (request: FastifyRequest, token: string) =>
+  writeCookie(
+    cookieName(request),
+    token,
+    request.protocol === 'https' || shared in request.raw.socket,
+  );
 
 /**
  * What the web app asks for. It answers only a browser on this computer, and only the owner
@@ -151,13 +149,13 @@ export function api(
           if (result.retryAfter) reply.header('retry-after', result.retryAfter);
           return reply.code(result.retryAfter ? 429 : 401).send({ message: result.refused });
         }
-        reply.header('set-cookie', keep(request, result.token, month));
+        reply.header('set-cookie', keep(request, result.token));
         return {};
       },
     );
     routes.post('/api/auth/sign-out', async (request, reply) => {
       await core().signOut(cookie(request));
-      reply.header('set-cookie', keep(request, '', 0));
+      reply.header('set-cookie', keep(request, ''));
       return {};
     });
     /** Only for the first password. A forgotten one is reset from the command line. */
@@ -172,7 +170,7 @@ export function api(
         const scope = core().scopes.make({ ...owner, userId: session.userId });
         await core().changePassword(scope, request.body.password);
         const token = await core().newSession(session.userId);
-        reply.header('set-cookie', keep(request, token, month));
+        reply.header('set-cookie', keep(request, token));
         // Shown once. It opens the recovery page if the sign-in itself ever breaks.
         const { recovery } = core();
         return (await recovery.hasCode()) ? {} : { recoveryCode: await recovery.newCode() };
