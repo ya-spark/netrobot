@@ -187,14 +187,17 @@ export const words = {
     'Forgot it? Run "npm start -- reset-password" on the computer that runs NetroBot. Nothing is lost.',
   keepCode:
     'If NetroBot ever stops working, this code opens its recovery page. Keep it somewhere safe. It is not shown again.',
-  chooseAi: 'Choose an AI model',
+  chooseAi: 'Choose an AI platform',
+  platform: 'AI platform',
+  choosePlatform: 'Choose one…',
+  morePlatforms:
+    'One is enough to start. You choose the model in the chat, and can add other platforms later under Plugins, for your other agents.',
   whatIsKey:
     'An AI key is like a password that lets NetroBot use a provider’s AI, billed to you. Make one on the provider’s page and paste it here. Or use a free model on your own computer.',
   getKey: (name: string) => `Get your key from ${name}`,
   free: 'NetroBot is free. You pay your AI provider on your own key, and models on this computer cost nothing.',
   use: (name: string) => `Use ${name}`,
   checking: 'Checking…',
-  capOptional: 'Monthly limit for AI costs in US dollars (optional)',
 
   yourAnswer: 'Your answer',
   question: (step: number, of: number) => `Question ${step} of ${of}`,
