@@ -1,8 +1,10 @@
 import {
+  firstPassword,
   type PasswordPlace,
   PasswordRefused,
   Passwords,
   type SavedPassword,
+  standard,
 } from '@netro-auth/core';
 import {
   type Accounts,
@@ -16,14 +18,11 @@ import {
   type Workspace,
 } from '@netro-runtime/plugin-sdk';
 
-/** Known to everyone, so it opens nothing until it has been changed. */
-const first = 'netrobot';
-
 const owner: User = { id: 'owner', name: 'Owner', role: 'owner' };
 const workspace: Workspace = { id: 'home', name: 'Home', ownerId: owner.id };
 
 async function accounts(core: Core, now: () => number): Promise<Accounts> {
-  const passwords = new Passwords({ first, now });
+  const passwords = new Passwords({ first: firstPassword(), now });
   // Read each time, because the command line can change it while NetroBot runs.
   const at = (scope: Scope): PasswordPlace => ({
     get: async () =>
@@ -37,16 +36,20 @@ async function accounts(core: Core, now: () => number): Promise<Accounts> {
     ...healthy,
     signInForm: async (scope) => ({
       type: 'object',
-      properties: { password: { type: 'string', title: 'Password', format: 'password' } },
-      required: ['password'],
-      ...((await at(scope).get()) === undefined && {
-        description: `First time here? The password is "${first}". You then choose your own.`,
+      properties: {
+        username: { type: 'string', title: 'Username' },
+        password: { type: 'string', title: 'Password', format: 'password' },
+      },
+      required: ['username', 'password'],
+      // Only while that is so. The server shows it to nobody outside this computer.
+      ...((await passwords.isStandard(at(scope))) && {
+        description: `The username is "${standard.username}" and the password is "${standard.password}", until you change it.`,
       }),
     }),
     async signIn(scope, details) {
-      const given = (details as { password?: Json } | null)?.password;
+      const given = (details ?? {}) as { username?: Json; password?: Json };
       const result = await passwords.check(at(scope), given);
-      if (result.ok) return { user: owner, ...(result.mustChange && { mustChange: true }) };
+      if (result.ok) return { user: owner };
       const { refused, retryAfter } = result;
       return { refused, ...(retryAfter !== undefined && { retryAfter }) };
     },

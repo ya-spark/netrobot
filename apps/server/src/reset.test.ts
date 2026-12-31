@@ -28,9 +28,15 @@ const signIn = async (password: string) => {
   return reply.ok ? reply.headers.get('set-cookie')!.split(';')[0]! : '';
 };
 
-test('a password reset signs everyone out, keeps what there was, and is recorded', async () => {
-  const first = await signIn('netrobot');
-  const changed = await send('/api/auth/password', first, { password: 'the first password' });
+test('a changed or reset password signs everyone out, keeps what there was, and is recorded', async () => {
+  const first = await signIn('netro');
+  expect(await (await send('/api/auth', first)).json()).toMatchObject({ isStandard: true });
+  const password = 'the first password';
+  const wrong = await send('/api/auth/password', first, { password });
+  expect(wrong.status).toBe(401);
+  const changed = await send('/api/auth/password', first, { password, current: 'netro' });
+  expect(await changed.json()).toMatchObject({ recoveryCode: expect.any(String) });
+  expect((await send('/api/state', first)).status).toBe(401);
   const session = changed.headers.get('set-cookie')!.split(';')[0]!;
   const agents = async (cookie: string) =>
     ((await (await send('/api/state', cookie)).json()) as { agents: unknown[] }).agents;

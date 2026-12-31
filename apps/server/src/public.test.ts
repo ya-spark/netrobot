@@ -77,3 +77,34 @@ test.each([
 test('the recovery page stays on this computer', async () => {
   expect((await ask('/recovery', proxied)).status).toBe(403);
 });
+
+/** Another NetroBot, with the sign-in that it comes with. */
+async function withOwn(work: () => Promise<void>) {
+  const folder = await mkdtemp(join(tmpdir(), 'netrobot-public-'));
+  const plugins = fileURLToPath(new URL('../../../plugins', import.meta.url));
+  const main = server;
+  server = await startServer({ port: 0, data: folder, bundled: plugins });
+  try {
+    await work();
+  } finally {
+    await server.stop();
+    server = main;
+    await rm(folder, { recursive: true, maxRetries: 5 });
+  }
+}
+
+test('the standard password works only on this computer', () =>
+  withOwn(async () => {
+    expect(await signIn(proxied, 'netro')).toMatchObject({ status: 403, cookie: '' });
+    expect(await signIn({}, 'netro')).toMatchObject({ status: 200 });
+  }));
+
+test('the password that the server was set up with works from outside', async () => {
+  vi.stubEnv('NETRO_PASSWORD', 'short');
+  await expect(startServer({ port: 0, data })).rejects.toThrow('NETRO_PASSWORD');
+  vi.stubEnv('NETRO_PASSWORD', 'from the server');
+  await withOwn(async () => {
+    expect((await signIn(proxied, 'netro')).status).toBe(401);
+    expect((await signIn(proxied, 'from the server')).status).toBe(200);
+  });
+});

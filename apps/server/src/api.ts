@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { readCookie, writeCookie } from '@netro-auth/core';
+import { readCookie, standard, writeCookie } from '@netro-auth/core';
 import type { SignInState } from '@netro-auth/core/pages';
 import {
   type Agent,
@@ -32,7 +32,7 @@ import type {
 } from '@netrobot/api';
 import rateLimit from '@fastify/rate-limit';
 import { isWorkflowTask, type NetroBot } from '@netrobot/core';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Code, codeRoutes, type CodeOptions } from './code.js';
 import { folderRoutes } from './folders.js';
 import { libraryRoutes } from './libraries.js';
@@ -141,27 +141,36 @@ export function api(
 
     routes.get('/api/auth', async (request): Promise<SignInState> => {
       const session = await core().session(cookie(request));
-      const hint = session ? undefined : await core().signInHint();
+      // It is there while the password is the one that everyone knows.
+      const hint = await core().signInHint();
       return {
         signedIn: session !== undefined,
         mustChange: session?.mustChange === true,
-        ...(hint && { hint }),
+        ...(hint && session && { isStandard: true }),
+        ...(hint && !session && isLocal(request) && { hint }),
       };
     });
-    routes.post<{ Body: { password: string } }>(
+    const secret = { type: 'string', maxLength: 200 };
+    const refuse = (reply: FastifyReply, result: { refused: string; retryAfter?: number }) => {
+      if (result.retryAfter) reply.header('retry-after', result.retryAfter);
+      return reply.code(result.retryAfter ? 429 : 401).send({ message: result.refused });
+    };
+    routes.post<{ Body: { username?: string; password: string } }>(
       '/api/auth/sign-in',
-      body(['password'], { password: { type: 'string', maxLength: 200 } }),
+      body(['password'], { username: secret, password: secret }),
       async (request, reply) => {
-        const result = await core().signIn({ password: request.body.password });
-        if ('refused' in result) {
-          if (result.retryAfter) reply.header('retry-after', result.retryAfter);
-          return reply.code(result.retryAfter ? 429 : 401).send({ message: result.refused });
-        }
-        // The first password is known to everyone, so it opens nothing from outside.
-        if (publicAddress(request) && (await core().session(result.token))?.mustChange) {
+        const result = await core().signIn(request.body);
+        if ('refused' in result) return refuse(reply, result);
+        // Everyone knows the standard password, so it opens nothing from outside this computer.
+        const isKnown = !isLocal(request) && request.body.password === standard.password;
+        if (
+          isKnown ||
+          (publicAddress(request) && (await core().session(result.token))?.mustChange)
+        ) {
           await core().signOut(result.token);
           return reply.code(403).send({
-            message: 'Choose your password first, on the computer that runs NetroBot.',
+            message:
+              'Everyone knows the standard password, so it works only on the computer that runs NetroBot. Change it there first, or set NETRO_PASSWORD.',
           });
         }
         reply.header('set-cookie', keep(request, result.token));
@@ -173,14 +182,17 @@ export function api(
       reply.header('set-cookie', keep(request, ''));
       return {};
     });
-    /** Only for the first password. A forgotten one is reset from the command line. */
-    routes.post<{ Body: { password: string } }>(
+    /** Asks for the password now, so that an open browser is not enough to change it. */
+    routes.post<{ Body: { current?: string; password: string } }>(
       '/api/auth/password',
-      body(['password'], { password: { type: 'string', maxLength: 200 } }),
+      body(['password'], { current: secret, password: secret }),
       async (request, reply) => {
         const session = await core().session(cookie(request));
-        if (!session?.mustChange) {
-          return reply.code(403).send({ message: 'The first password has already been changed.' });
+        if (!session) return reply.code(401).send({ message: 'Sign in first.' });
+        // Otherwise it was typed a moment ago.
+        if (!session.mustChange) {
+          const result = await core().signIn({ password: request.body.current ?? '' });
+          if ('refused' in result) return refuse(reply, result);
         }
         const scope = core().scopes.make({ ...owner, userId: session.userId });
         await core().changePassword(scope, request.body.password);
