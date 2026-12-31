@@ -55,12 +55,12 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   const artefacts = () => core().artefacts;
 
   routes.get('/api/artefacts', () => artefacts().list(me()));
-  routes.post<{ Body: { name?: string; folder?: string } }>(
+  routes.post<{ Body: { kind?: 'document' | 'slides'; name?: string; folder?: string } }>(
     '/api/artefacts',
-    body({}, { name, folder }),
+    body({}, { kind: { enum: ['document', 'slides'] }, name, folder }),
     async (request) => ({ id: await artefacts().create(me(), request.body) }),
   );
-  /** Reads a Word file into a new one. */
+  /** Reads a Word or PowerPoint file into a new one. */
   routes.post<{ Querystring: { name?: string; folder?: string } }>(
     '/api/artefacts/import',
     { bodyLimit: largestDocument },
@@ -179,7 +179,7 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   routes.get<One>('/api/artefacts/:id/original', async (request, reply) =>
     download(reply, await artefacts().file(me(), request.params.id)),
   );
-  routes.get<One>('/api/artefacts/:id/word', async (request, reply) =>
-    download(reply, await artefacts().word(me(), request.params.id)),
+  routes.get<One>('/api/artefacts/:id/file', async (request, reply) =>
+    download(reply, await artefacts().export(me(), request.params.id)),
   );
 }

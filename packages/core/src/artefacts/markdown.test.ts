@@ -1,6 +1,7 @@
 import type { DocNode } from '@netrobot/api';
 import { expect, test } from 'vitest';
-import { cleaned, differing, picturesIn } from './content.js';
+import { cleaned, picturesIn } from './content.js';
+import { artefactKinds } from './kinds.js';
 import { fromMarkdown, replaced, toMarkdown } from './markdown.js';
 
 const full = `# Offer for Acme & Co
@@ -72,7 +73,7 @@ test('a changed passage leaves the rest as it was', () => {
   const result = replaced(doc, 'write `a*b`', 'call us');
   if (typeof result === 'string') throw new Error(result);
   expect(toMarkdown(result)).toBe(full.replace('write `a*b`', 'call us'));
-  expect(differing(doc, result)).toEqual([1]);
+  expect(artefactKinds.document.differing(doc, result)).toEqual([1]);
   const typed = fromMarkdown('It’s a start');
   expect(replaced(typed, "It's a start", 'x')).toEqual(fromMarkdown('x'));
   expect(replaced(doc, 'nothing like it', 'x')).toBe('missing');

@@ -21,6 +21,7 @@ test('the list finds by name, text and folder', () => {
   expect(names('acme off')).toEqual(['Offer']);
   expect(names('', 'Work')).toEqual(['Offer']);
   expect(names('sam', 'Work')).toEqual([]);
+  expect(fitting(all, '', undefined, 'slides')).toEqual([]);
 });
 
 test('how long ago it was is said in words', () => {

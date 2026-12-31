@@ -4,7 +4,7 @@ import { getDocumentProxy } from 'unpdf';
 
 const texts = ['.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.yaml', '.yml', '.log'];
 /** What NetroBot can read. */
-export const kinds: readonly string[] = ['.pdf', '.docx', ...texts];
+export const kinds: readonly string[] = ['.pdf', '.docx', '.pptx', ...texts];
 /** What an agent can write. */
 export const writable: readonly string[] = ['.txt', '.md', '.markdown', '.csv'];
 
@@ -34,20 +34,25 @@ export const decoded = (text: string) =>
     },
   );
 
-function word(bytes: Uint8Array): string {
-  let found: Record<string, Uint8Array>;
+/** Only some of the files in an Office file. */
+function unpack(bytes: Uint8Array, program: string, wanted: RegExp): Record<string, Uint8Array> {
+  let size = 0;
   try {
-    found = unzipSync(bytes, {
+    return unzipSync(bytes, {
       filter: ({ name, originalSize }) => {
-        if (name !== 'word/document.xml') return false;
-        if (originalSize > mostXml) throw bad('It is too large.');
+        if (!wanted.test(name)) return false;
+        size += originalSize;
+        if (size > mostXml) throw bad('It is too large.');
         return true;
       },
     });
   } catch {
-    throw bad('It could not be opened as a Word file. It may have a password.');
+    throw bad(`It could not be opened as a ${program} file. It may have a password.`);
   }
-  const xml = found['word/document.xml'];
+}
+
+function word(bytes: Uint8Array): string {
+  const xml = unpack(bytes, 'Word', /^word\/document\.xml$/)['word/document.xml'];
   if (!xml) throw bad('It is not a Word file.');
   const parts: string[] = [];
   const marks =
@@ -56,6 +61,21 @@ function word(bytes: Uint8Array): string {
     parts.push(text !== undefined ? decoded(text) : tab ? '\t' : '\n');
   }
   return parts.join('');
+}
+
+function powerPoint(bytes: Uint8Array): string {
+  const found = unpack(bytes, 'PowerPoint', /^ppt\/slides\/slide\d+\.xml$/);
+  const number = (name: string) => Number(/\d+/.exec(name)![0]);
+  const slides = Object.keys(found).sort((a, b) => number(a) - number(b));
+  if (slides.length === 0) throw bad('It is not a PowerPoint file.');
+  return slides
+    .map((name, at) => {
+      const xml = new TextDecoder().decode(found[name]);
+      const parts = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>|<\/a:p>|<a:br ?\/>/g)];
+      const text = parts.map(([, text]) => (text === undefined ? '\n' : decoded(text))).join('');
+      return `[Slide ${at + 1}]\n${text.trim()}`;
+    })
+    .join('\n\n');
 }
 
 async function pdf(bytes: Uint8Array): Promise<string> {
@@ -99,6 +119,12 @@ function plainText(bytes: Uint8Array): string {
 export async function extract(name: string, bytes: Uint8Array): Promise<Extracted> {
   const kind = extname(name).toLowerCase();
   const text =
-    kind === '.pdf' ? await pdf(bytes) : kind === '.docx' ? word(bytes) : plainText(bytes);
+    kind === '.pdf'
+      ? await pdf(bytes)
+      : kind === '.docx'
+        ? word(bytes)
+        : kind === '.pptx'
+          ? powerPoint(bytes)
+          : plainText(bytes);
   return { text: text.slice(0, mostText), cut: text.length > mostText };
 }

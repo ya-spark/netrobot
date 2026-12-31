@@ -188,18 +188,3 @@ export function picturesIn(node: DocNode): string[] {
   if (node.type === 'picture') return [String(node.attrs!['id'])];
   return (node.content ?? []).flatMap(picturesIn);
 }
-
-/** Which parts of a document were not in the one before, from the first one. */
-export function differing(before: DocNode, after: DocNode): number[] {
-  const left = new Map<string, number>();
-  for (const part of before.content ?? []) {
-    const key = JSON.stringify(part);
-    left.set(key, (left.get(key) ?? 0) + 1);
-  }
-  return (after.content ?? []).flatMap((part, at) => {
-    const key = JSON.stringify(part);
-    const count = left.get(key) ?? 0;
-    if (count > 0) left.set(key, count - 1);
-    return count > 0 ? [] : [at];
-  });
-}

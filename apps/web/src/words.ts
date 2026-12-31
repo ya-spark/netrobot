@@ -54,9 +54,9 @@ export const words = {
     change_document: ['Changing a document', 'Changed a document'],
     list_artefacts: ['Looking through the artefacts', 'Looked through the artefacts'],
     read_artefact: ['Reading an artefact', 'Read an artefact'],
-    create_artefact: ['Writing a document', 'Wrote a document'],
-    change_artefact: ['Changing a document', 'Changed a document'],
-    export_artefact: ['Saving a Word file', 'Saved a Word file'],
+    create_artefact: ['Writing an artefact', 'Wrote an artefact'],
+    change_artefact: ['Changing an artefact', 'Changed an artefact'],
+    export_artefact: ['Saving a file', 'Saved a file'],
     ask_agent: ['Asking another agent', 'Asked another agent'],
     folder_list: ['Looking in a folder', 'Looked in a folder'],
     folder_search: ['Searching the files', 'Searched the files'],
@@ -808,8 +808,9 @@ export const words = {
 
   artefacts: 'Artefacts',
   artefactsNote:
-    'Documents that you and your agents write together. Every change is kept as a version, and each one can be downloaded as a Word file. You choose which agents can use them in the settings of each agent, under Libraries.',
-  artefactsAbout: 'The documents under Artefacts. Every change it makes can be taken back.',
+    'Documents and slides that you and your agents make together. Every change is kept as a version, and you can download them for Word and PowerPoint. You choose which agents can use them in the settings of each agent, under Libraries.',
+  artefactsAbout:
+    'The documents and slides under Artefacts. Every change it makes can be taken back.',
   artefactAccess: {
     none: 'Cannot use them',
     read: 'Can read them',
@@ -817,10 +818,14 @@ export const words = {
   },
   openArtefact: 'Open in Artefacts',
   newDocument: 'New document',
-  importFile: 'Import a Word file',
+  newSlides: 'New slides',
+  importFile: 'Import',
+  importNote: 'A Word or PowerPoint file',
+  artefactKinds: { all: 'Everything', document: 'Documents', slides: 'Slides' },
   findArtefact: 'Search by name or text',
   allFolders: 'All',
-  noArtefacts: 'Nothing here yet. Start a document, import a Word file, or ask Netro to write one.',
+  noArtefacts:
+    'Nothing here yet. Start a document or slides, import a file, or ask Netro to make one.',
   nothingFound: 'Nothing fits.',
   emptyDocument: 'Empty',
   justNow: 'just now',
@@ -847,7 +852,7 @@ export const words = {
     `This is how ${who === 'You' ? 'you' : who} left it ${when}.`,
   goBackToVersion: 'Go back to this version',
   backToNow: 'Back to now',
-  downloadWord: 'Download as a Word file',
+  downloadAs: { document: 'Download as a Word file', slides: 'Download as a PowerPoint file' },
   downloadOriginal: 'Download the original file',
   leftOut: 'These things in the file have no place here and were left out:',
   gotIt: 'OK',
@@ -861,15 +866,19 @@ export const words = {
   askNetroNote:
     'Say what to change, or select a part first. You see the changes before anything is saved.',
   askChange: 'Such as: make this shorter',
-  askIdeas: ['Fix spelling and grammar', 'Make it shorter', 'Suggest what is missing'],
+  askIdeas: {
+    document: ['Fix spelling and grammar', 'Make it shorter', 'Suggest what is missing'],
+    slides: ['Fix spelling and grammar', 'Use fewer words', 'Write notes for the speaker'],
+  },
   aboutPart: 'About',
   netroWrites: 'Netro is writing…',
-  netroChanged: (count: number) =>
-    count === 0
-      ? 'Netro took something out.'
-      : count === 1
-        ? 'Netro changed one part. It is marked.'
-        : `Netro changed ${count} parts. They are marked.`,
+  netroChanged: (count: number, kind: 'document' | 'slides') => {
+    const what = kind === 'slides' ? 'slide' : 'part';
+    if (count === 0) return 'Netro took something out.';
+    return count === 1
+      ? `Netro changed one ${what}. It is marked.`
+      : `Netro changed ${count} ${what}s. They are marked.`;
+  },
   decideFirst: 'Accept or undo the change first',
   accept: 'Accept',
   undo: 'Undo',
@@ -902,6 +911,52 @@ export const words = {
   deleteRow: 'Delete row',
   deleteColumn: 'Delete column',
   deleteTable: 'Delete table',
+
+  slides: 'Slides',
+  slideNumber: (number: number, all: number) => `Slide ${number} of ${all}`,
+  openSlide: (number: number) => `Slide ${number}`,
+  addSlide: 'Add slide',
+  slideLayout: 'Layout',
+  slideLayouts: {
+    title: 'Title',
+    text: 'Text',
+    two: 'Two columns',
+    picture: 'Picture',
+    table: 'Table',
+    chart: 'Chart',
+    quote: 'Quote',
+  },
+  slideTheme: 'Look',
+  slideThemes: { plain: 'Plain', dark: 'Dark', warm: 'Warm', own: 'From the file' },
+  slideParts: {
+    title: 'Title',
+    text: 'Text',
+    more: 'Right side',
+    quote: 'What was said',
+    who: 'Who said it',
+  },
+  besideIt: 'Text beside it',
+  slideTextNote: 'Start a line with "- " for a dot, and put two stars around **bold** words.',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  copySlide: 'Copy this slide',
+  deleteSlide: 'Delete this slide',
+  present: 'Present',
+  presentNote: 'Arrow keys go through the slides, and Escape ends it.',
+  notes: 'Notes for the speaker',
+  choosePicture: 'Choose a picture',
+  otherSlidePicture: 'Another picture',
+  pictureAlt: 'What the picture shows, for people who cannot see it',
+  chartType: 'Kind of chart',
+  chartTypes: { bar: 'Columns', line: 'Lines', pie: 'Pie' },
+  chartNumbers: 'The numbers in the chart',
+  chartName: (number: number) => `Name of line ${number}`,
+  chartLabel: (number: number) => `Label ${number}`,
+  chartValue: (name: string, label: string) => `${name}, ${label}`,
+  addLabel: 'Add label',
+  addSeries: 'Add line',
+  takeAway: 'Take away',
+  cell: (row: number, column: number) => `Row ${row}, column ${column}`,
 
   codeAbout:
     'Work on your projects with Netro Code. It reads and changes the code in a folder, runs tests and uses git. It asks you before each change, unless you choose otherwise.',

@@ -1,0 +1,102 @@
+import type { ArtefactContent, Deck, DocNode } from '@netrobot/api';
+import { cleaned, emptyDocument, picturesIn, wordsIn } from './content.js';
+import { cleanDeck, deckText, deckWords, emptyDeck } from './deck.js';
+import { toMarkdown } from './markdown.js';
+import type { Picture } from './pictures.js';
+
+export type ArtefactKind = 'document' | 'slides';
+
+/** All that is not the same for every kind of artefact. */
+export interface Kind {
+  untitled: string;
+  /** The files it can be read from and saved as. */
+  ending: string;
+  empty(): ArtefactContent;
+  /** With only what is known and harmless. */
+  clean(given: unknown): ArtefactContent;
+  words(content: ArtefactContent): string;
+  /** As agents read it. */
+  text(content: ArtefactContent): string;
+  /** The ids of its pictures. */
+  pictures(content: ArtefactContent): string[];
+  /** Without the pictures that are not in this list. */
+  withOnly(content: ArtefactContent, ids: string[]): ArtefactContent;
+  /** Which of its parts or slides were not in the one before. */
+  differing(before: ArtefactContent, after: ArtefactContent): number[];
+  write(
+    name: string,
+    content: ArtefactContent,
+    pictures: Map<string, Picture>,
+  ): Promise<Uint8Array>;
+  read(bytes: Uint8Array): Promise<{
+    content: ArtefactContent;
+    pictures: (Picture & { id: string })[];
+    leftOut: string[];
+  }>;
+}
+
+/** Which of these were not there before, from the first one. */
+function news(before: unknown[], after: unknown[]): number[] {
+  const left = new Map<string, number>();
+  for (const part of before) {
+    const key = JSON.stringify(part);
+    left.set(key, (left.get(key) ?? 0) + 1);
+  }
+  return after.flatMap((part, at) => {
+    const key = JSON.stringify(part);
+    const count = left.get(key) ?? 0;
+    if (count > 0) left.set(key, count - 1);
+    return count > 0 ? [] : [at];
+  });
+}
+
+const without = (node: DocNode, ids: string[]): DocNode => ({
+  ...node,
+  ...(node.content && {
+    content: node.content
+      .filter(({ type, attrs }) => type !== 'picture' || ids.includes(String(attrs!['id'])))
+      .map((one) => without(one, ids)),
+  }),
+});
+
+// The kind of a row says which of the two its content is.
+const doc = (content: ArtefactContent) => content as DocNode;
+const deck = (content: ArtefactContent) => content as Deck;
+
+export const artefactKinds: Record<ArtefactKind, Kind> = {
+  document: {
+    untitled: 'Untitled document',
+    ending: '.docx',
+    empty: emptyDocument,
+    clean: cleaned,
+    words: (content) => wordsIn(doc(content)),
+    text: (content) => toMarkdown(doc(content)),
+    pictures: (content) => picturesIn(doc(content)),
+    withOnly: (content, ids) => cleaned(without(doc(content), ids)),
+    differing: (before, after) => news(doc(before).content ?? [], doc(after).content ?? []),
+    // These are large, so they are loaded only when they are needed.
+    write: async (name, content, pictures) =>
+      (await import('./write-word.js')).writeWord(name, doc(content), pictures),
+    read: async (bytes) => (await import('./read-word.js')).readWord(bytes),
+  },
+  slides: {
+    untitled: 'Untitled slides',
+    ending: '.pptx',
+    empty: emptyDeck,
+    clean: cleanDeck,
+    words: (content) => deckWords(deck(content)),
+    text: (content) => deckText(deck(content)),
+    pictures: (content) => deck(content).slides.flatMap(({ picture }) => picture?.id ?? []),
+    withOnly: (content, ids) => ({
+      ...deck(content),
+      slides: deck(content).slides.map((slide) => {
+        const { picture, ...rest } = slide;
+        return !picture || ids.includes(picture.id) ? slide : rest;
+      }),
+    }),
+    differing: (before, after) => news(deck(before).slides, deck(after).slides),
+    write: async (name, content, pictures) =>
+      (await import('./write-powerpoint.js')).writePowerPoint(name, deck(content), pictures),
+    read: async (bytes) => (await import('./read-powerpoint.js')).readPowerPoint(bytes),
+  },
+};

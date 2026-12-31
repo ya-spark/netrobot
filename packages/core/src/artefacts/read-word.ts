@@ -1,41 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { DocNode } from '@netrobot/api';
-import { unzipSync, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
 import mammoth from 'mammoth';
 import { decoded } from '../documents/extract.js';
 import { cleaned } from './content.js';
 import { type Picture, pictureType } from './pictures.js';
+import { bad, unpacked } from './unpack.js';
 
 export interface FromWord {
   content: DocNode;
   pictures: (Picture & { id: string })[];
   /** For the person, in plain words. */
   leftOut: string[];
-}
-
-const mostUnpacked = 150 * 1024 * 1024;
-const mostText = 40 * 1024 * 1024;
-const bad = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
-
-/** Unpacks it with a limit, so that a small file cannot fill the memory. */
-function unpacked(bytes: Uint8Array): Record<string, Uint8Array> {
-  let size = 0;
-  let isTooLarge = false;
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes, {
-      filter: ({ name, originalSize }) => {
-        size += originalSize;
-        isTooLarge ||= size > mostUnpacked || (name.endsWith('.xml') && originalSize > mostText);
-        return !isTooLarge;
-      },
-    });
-  } catch {
-    throw bad('It could not be opened as a Word file. It may have a password.');
-  }
-  if (isTooLarge) throw bad('That file is too large.');
-  if (!files['word/document.xml']) throw bad('That is not a Word file.');
-  return files;
 }
 
 /** What a document has that artefacts have no place for. */
@@ -61,7 +37,7 @@ function missing(files: Record<string, Uint8Array>): string[] {
 
 /** Reads a Word file into a document. */
 export async function readWord(bytes: Uint8Array): Promise<FromWord> {
-  const files = unpacked(bytes);
+  const files = unpacked(bytes, 'Word', 'word/document.xml');
   const leftOut = missing(files);
   const pictures: FromWord['pictures'] = [];
   let lost = 0;
