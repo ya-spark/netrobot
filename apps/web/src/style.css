@@ -2282,3 +2282,9 @@ button.small {
   background: var(--bad-back);
   color: var(--bad);
 }
+
+textarea.code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+  tab-size: 4;
+}
