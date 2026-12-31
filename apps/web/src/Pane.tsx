@@ -251,19 +251,19 @@ export function FilePane(props: { files: ChatFile[]; id: string; close(): void }
 interface Choice {
   id: string;
   name: string;
-  about?: string | undefined;
+  about?: ReactNode;
 }
 
 /** One kind of thing an agent can be given, with a tick for each that it has. */
-function Choices(props: {
+export function Choices(props: {
   title: string;
   about: string;
-  /** Where these are made and changed. */
-  link: string;
+  /** Where these are made and changed, if the person may go there now. */
+  link?: string;
   all: Choice[] | undefined;
   chosen: string[];
   none: string;
-  disabled: boolean;
+  disabled?: boolean;
   choose(ids: string[]): void;
 }) {
   const { title, about, link, all, chosen, none, disabled, choose } = props;
@@ -271,7 +271,7 @@ function Choices(props: {
     <fieldset disabled={disabled}>
       <legend>
         {title} {all && <span className="badge">{chosen.length}</span>}
-        <a href={link}>{words.manage}</a>
+        {link && <a href={link}>{words.manage}</a>}
       </legend>
       <p className="quiet">{about}</p>
       {all?.length === 0 && <p className="quiet">{none}</p>}

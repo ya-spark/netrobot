@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import { type Id, PluginFailure, type Scope, type Skill } from '@netro-runtime/contracts';
 import {
   about,
@@ -11,24 +13,49 @@ import {
   shown,
   unzip,
 } from '@netro-runtime/core';
-import type { AgentPack } from '@netrobot/api';
+import type { AgentPack, AgentSetting, CatalogueEntry } from '@netrobot/api';
 import { strToU8, zipSync } from 'fflate';
 import { stringify } from 'yaml';
 import type { Scheduler } from './scheduler.js';
 import { withSkills } from './skill-text.js';
-import type { Team } from './team.js';
 
 export interface PacksOptions {
   scopes: Scopes;
   packages: PluginPackage[];
   plugins: () => Plugins;
   scheduler: Scheduler;
-  team: Team;
+  /** Where the agents that come with NetroBot are. */
+  community: string;
 }
 
 const bad = (message: string) => new PluginFailure('invalid', message);
 const text = (value: unknown, most: number) =>
   typeof value === 'string' ? value.trim().slice(0, most) : '';
+
+/** What an agent asks the person, as far as it is well written. */
+function settings(given: unknown): AgentSetting[] {
+  if (!Array.isArray(given)) return [];
+  return given.slice(0, 12).flatMap((one: unknown): AgentSetting[] => {
+    const { id, label, type, options, help, value } = (one ?? {}) as Record<string, unknown>;
+    const [name, shown, more] = [text(id, 40), text(label, 60), text(help, 200)];
+    if (name === '' || shown === '') return [];
+    const choices = Array.isArray(options)
+      ? options.map((option) => text(String(option), 60)).filter(Boolean)
+      : [];
+    const isChoice = type === 'choice' && choices.length > 0;
+    const first = text(typeof value === 'number' ? String(value) : value, 200);
+    return [
+      {
+        id: name,
+        label: shown,
+        type: isChoice ? 'choice' : type === 'number' ? 'number' : 'text',
+        ...(isChoice && { options: choices.slice(0, 20) }),
+        ...(more && { help: more }),
+        ...(first && { value: first }),
+      },
+    ];
+  });
+}
 
 /**
  * An agent as a folder of plain text, to share. It holds no code, no keys, no memory, no chats
@@ -52,32 +79,30 @@ export class Packs {
     return this.read(await filesAt(link, 'AGENT.md'));
   }
 
-  /**
-   * Adds what the person has read. It gets only the gateways chosen here, and its schedule is
-   * saved switched off.
-   */
-  async add(scope: Scope, pack: AgentPack, gatewayIds: Id[], timeZone: string): Promise<Id> {
+  /** The agents that come with NetroBot. One that cannot be read does not hide the others. */
+  async catalogue(scope: Scope): Promise<CatalogueEntry[]> {
     this.person(scope);
-    if (pack.name.trim() === '') throw bad('An agent needs a name.');
-    // Only Netro has skills, so those that come with it become part of its instructions.
-    const agent = await this.options.team.create(scope, {
-      name: pack.name,
-      role: pack.role,
-      ...(pack.avatar && { avatar: pack.avatar }),
-      instructions: withSkills(pack.instructions, pack.skills),
-      ...(await this.model(scope)),
-      gatewayIds,
-      skillIds: [],
-    });
-    if (pack.schedule) {
-      await this.options.scheduler.save(scope, {
-        name: `${pack.name}`.slice(0, 60),
-        on: { type: 'time', cron: pack.schedule.cron, timeZone },
-        start: { type: 'agent', agentId: agent.id, text: pack.schedule.task },
-        paused: true,
-      });
-    }
-    return agent.id;
+    const { community } = this.options;
+    const folders = await readdir(community, { withFileTypes: true }).catch(() => []);
+    const found = await Promise.all(
+      folders
+        .filter((entry) => entry.isDirectory())
+        .map(async ({ name: id }) => {
+          const home = join(community, id);
+          const entries = await readdir(home, { recursive: true, withFileTypes: true });
+          const files = new Map<string, Uint8Array>();
+          for (const entry of entries) {
+            if (!entry.isFile()) continue;
+            const path = join(entry.parentPath, entry.name);
+            files.set(relative(home, path).split(sep).join('/'), await readFile(path));
+          }
+          return { id, pack: this.read(files) };
+        })
+        .map((work) => work.catch(() => undefined)),
+    );
+    return found
+      .filter((entry) => entry !== undefined)
+      .sort((a, b) => a.pack.name.localeCompare(b.pack.name));
   }
 
   /** The agent as a ZIP, and what is in it, for the person to read before sharing. */
@@ -179,25 +204,22 @@ export class Packs {
     });
     const author = text(top.author, 100);
     const avatar = text(top.avatar, 8);
+    const more = text(top.about, 500);
     return {
       name,
       role: text(top.role, 200),
       instructions,
+      prompt: withSkills(instructions, skills),
+      settings: settings(top.settings),
       ...(avatar && { avatar }),
       ...(author && { author }),
+      ...(more && { about: more }),
       ...(when && task && { schedule: { cron: when, task } }),
       tools,
       skills,
       warnings,
       shown: shown(whole),
     };
-  }
-
-  /** The model the person's other agents use. A package's own suggestion is not followed. */
-  private async model(scope: Scope) {
-    const agents = await this.options.plugins().use('agents');
-    const found = (await agents.list(scope)).find((agent) => agent.model)?.model;
-    return found ? { model: found } : {};
   }
 
   private person(scope: Scope): void {

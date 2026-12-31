@@ -13,7 +13,6 @@ interface Props {
   current: Agent | undefined;
   /** The first part of the address, and what follows it. */
   screen: string | undefined;
-  detail: string | undefined;
   /** How many approvals wait. */
   count: number;
   /** How many chats with Netro Code wait for an answer. */
@@ -34,7 +33,6 @@ export function Menu(props: Props) {
     agents,
     current,
     screen,
-    detail,
     count,
     codeAsks,
     unseen,
@@ -153,10 +151,10 @@ export function Menu(props: Props) {
             <h2>{words.agents}</h2>
             <a
               className="add"
-              href="#/agent"
+              href="#/new-agent"
               aria-label={words.newAgent}
               title={words.newAgent}
-              aria-current={screen === 'agent' && !detail ? 'page' : undefined}
+              aria-current={screen === 'new-agent' ? 'page' : undefined}
             >
               <Icon name="plus" />
             </a>

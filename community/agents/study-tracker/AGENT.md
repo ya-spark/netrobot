@@ -3,6 +3,14 @@ name: Study tracker
 role: Plans your study and keeps you on it
 avatar: '📚'
 author: NetroBot
+about: Makes a study plan that works back from your exam, asks what you covered, and brings back what you found hard.
+settings:
+  - id: subject
+    label: What you study
+    help: Such as Year 12 chemistry
+  - id: date
+    label: Exam or goal date
+    help: Leave it empty if there is none
 schedule:
   cron: '0 18 * * 1-5'
   task: Look at my study plan and tell me what to cover this evening.

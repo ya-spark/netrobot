@@ -16,7 +16,8 @@ import { Libraries } from './Libraries.js';
 import { MemoriesScreen, NetroMemory } from './Memory.js';
 import { Menu } from './Menu.js';
 import { ProfileScreen } from './Profile.js';
-import { ActivityScreen, AgentForm, notifying, Plugins, Settings } from './Screens.js';
+import { NewAgent, Unfinished } from './NewAgent.js';
+import { ActivityScreen, notifying, Plugins, Settings } from './Screens.js';
 import { Setup } from './SignIn.js';
 import { words } from './words.js';
 import { Workflows } from './Workflows.js';
@@ -93,7 +94,6 @@ export function App() {
           agents={agents}
           current={current}
           screen={screen}
-          detail={first}
           count={count}
           codeAsks={codeAsks}
           unseen={{ ...unseen, chats: unseen.chats.filter((one) => one.chatId !== openChat) }}
@@ -112,6 +112,7 @@ export function App() {
               <a href="#/settings/costs">{words.settings}</a>
             </p>
           )}
+          {screen !== 'new-agent' && <Unfinished />}
           {chatting && current && (
             <Chat
               key={`${current.id}/${second ?? ''}`}
@@ -168,7 +169,9 @@ export function App() {
               reload={state.reload}
             />
           )}
-          {screen === 'agent' && !opened && <AgentForm mainId={mainId} reload={state.reload} />}
+          {screen === 'new-agent' && (
+            <NewAgent path={route.slice(1).filter(Boolean)} mainId={mainId} reload={state.reload} />
+          )}
         </main>
       </div>
     </MainId>

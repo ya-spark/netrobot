@@ -27,6 +27,8 @@ const fromRuntime = [
 
 /** Its own, such as sign-in and Telegram. */
 const own = fileURLToPath(new URL('../../../plugins', import.meta.url));
+/** The agents anyone can add, which the project keeps for all. */
+export const community = fileURLToPath(new URL('../../../community/agents', import.meta.url));
 const { resolve } = createRequire(import.meta.url);
 
 /** The plugins that come with NetroBot. */
