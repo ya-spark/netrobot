@@ -3,7 +3,7 @@ import { type DragEvent, type FormEvent, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { served } from './base.js';
 import { Icon } from './Icon.js';
-import { ChooseFolder, size, upload, useWork } from './Libraries.js';
+import { size, upload, useWork } from './Libraries.js';
 import { Reply } from './Reply.js';
 import { words } from './words.js';
 
@@ -144,7 +144,7 @@ export function Explorer({ id, folder }: { id: string; folder: string }) {
   );
   const { work, busy, shown } = useWork(reload);
   const [chosen, setChosen] = useState<LibraryFile>();
-  const [adding, setAdding] = useState<'folder' | 'computer'>();
+  const [adding, setAdding] = useState<'folder'>();
   const [name, setName] = useState('');
   const [over, setOver] = useState(false);
   const [done, setDone] = useState<string>();
@@ -372,11 +372,6 @@ export function Explorer({ id, folder }: { id: string; folder: string }) {
                 </button>
               </>
             )}
-            {folder === '' && (
-              <button type="button" onClick={() => setAdding('computer')}>
-                <Icon name="libraries" /> {words.connectFolder}
-              </button>
-            )}
           </div>
           {adding === 'folder' && (
             <form className="card" onSubmit={makeFolder}>
@@ -397,19 +392,6 @@ export function Explorer({ id, folder }: { id: string; folder: string }) {
                 {words.cancel}
               </button>
             </form>
-          )}
-          {adding === 'computer' && (
-            <div className="card">
-              <p className="quiet">{words.libraryFoldersNote}</p>
-              <ChooseFolder
-                close={() => setAdding(undefined)}
-                choose={async (path) => {
-                  if (await work(() => call(`/api/libraries/${id}/folders`, 'POST', { path }))) {
-                    setAdding(undefined);
-                  }
-                }}
-              />
-            </div>
           )}
           {busy && <p role="status">{words.working}</p>}
           {done && !busy && <p role="status">{done}</p>}

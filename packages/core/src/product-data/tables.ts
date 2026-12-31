@@ -123,4 +123,7 @@ export interface NetroBotTables extends Tables {
 
   /** Which agents may use a library. With no row here, an agent cannot. */
   libraryAgents: { workspaceId: Id; libraryId: Id; agentId: Id };
+
+  /** The one folder that an agent may use of a library. With no row here, it may use all of it. */
+  libraryAgentFolders: { workspaceId: Id; libraryId: Id; agentId: Id; folder: string };
 }

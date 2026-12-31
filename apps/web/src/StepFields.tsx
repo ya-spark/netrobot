@@ -203,7 +203,7 @@ export function StepFields(props: {
   const number = steps.findIndex(({ id }) => id === step.id) + 1;
   const agentId = 'agentId' in step ? step.agentId : (agents[0]?.id ?? '');
   const tools = useLoaded<Tool[]>(
-    step.type === 'tool' ? `/api/agents/${agentId}/tools` : undefined,
+    step.type === 'tool' || step.type === 'agent' ? `/api/agents/${agentId}/tools` : undefined,
   );
   const tool =
     step.type === 'tool' ? tools.value?.find(({ name }) => name === step.tool) : undefined;
@@ -286,7 +286,12 @@ export function StepFields(props: {
           change={(now) => change({ ...step, text: now })}
         />
       )}
-      {step.type === 'agent' && <p className="quiet">{words.agentGetsIt}</p>}
+      {step.type === 'agent' && (
+        <p className="quiet">
+          {words.agentGetsIt} {tools.value && words.canUseTools(tools.value.length)}{' '}
+          <a href={`#/agent/${agentId}/tools`}>{words.itsTools}</a>
+        </p>
+      )}
       {step.type === 'if' && (
         <Test
           test={step.test}

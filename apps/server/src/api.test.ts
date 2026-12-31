@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import type { AppState, ChatView, RunView, Schedule } from '@netrobot/api';
+import type { AppState, ChatView, Memories, RunView, Schedule } from '@netrobot/api';
 import { startServer } from './index.js';
 
 let data: string;
@@ -146,7 +146,7 @@ test('lists plugins and models, and says what is wrong with a setting', async ()
   const plugins = await call<{ id: string }[]>('/api/plugins');
   expect(plugins.map(({ id }) => id)).toContain('example-models');
   expect(await call('/api/models')).toMatchObject([
-    { pluginId: 'example-models', models: [{ id: 'echo' }] },
+    { pluginId: 'example-models', models: [{ id: 'echo' }, { id: 'auto' }] },
   ]);
   await expect(call('/api/plugins/nothing/settings', 'PUT', {})).rejects.toMatchObject({
     status: 404,
@@ -208,6 +208,20 @@ test('memories can be taken in, changed, downloaded and deleted', async () => {
     ]) as unknown,
   });
   await call('/api/memories/places/from-elsewhere', 'DELETE');
+
+  const { id: clients } = await call<{ id: string }>('/api/memories/places', 'POST', {
+    ...{ name: 'Clients', inTopics: true },
+  });
+  const topics = `/api/memories/places/${clients}/topics`;
+  await call(topics, 'POST', { topic: 'Acme' });
+  await call('/api/memories', 'POST', { memoryId: clients, text: ' Pays late ', group: 'Acme' });
+  await call(topics, 'PATCH', { from: 'Acme', to: 'Apex' });
+  const after = await call<Memories>('/api/memories');
+  expect(after.places.find(({ id }) => id === clients)).toMatchObject({ topics: ['Apex'] });
+  expect(after.items).toContainEqual(
+    expect.objectContaining({ ownerId: clients, text: 'Pays late', group: 'Apex' }),
+  );
+  await call(`${topics}?topic=Apex`, 'DELETE');
   await call('/api/memories/memory-1', 'DELETE');
   expect(await call('/api/memories')).toMatchObject({ items: [] });
 });

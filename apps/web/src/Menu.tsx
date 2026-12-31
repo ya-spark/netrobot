@@ -131,18 +131,23 @@ export function Menu(props: Props) {
             <Icon name="sidebar" />
           </button>
         </div>
-        <a className="new" href={current ? `#/chat/${current.id}` : '#/'} title={words.newChat}>
-          <Icon name="compose" />
-          <span className="name">{words.newChat}</span>
-        </a>
 
         <div className="places">
           {main && (
             <>
-              {person(main)}
+              <div className="with-new">
+                {person(main)}
+                <a
+                  className="add"
+                  href={`#/chat/${main.id}`}
+                  aria-label={words.newChat}
+                  title={words.newChat}
+                >
+                  <Icon name="compose" />
+                </a>
+              </div>
               <div className="own">
                 {link('skills', words.skills)}
-                {link('memory', words.memory)}
                 {link('profile', words.profile)}
               </div>
             </>
@@ -174,25 +179,27 @@ export function Menu(props: Props) {
           {link('plugins', words.plugins)}
         </div>
 
+        {/* Only icons, each with its name as a tip above it. */}
         <div className="foot">
           <button
             type="button"
             className={paused ? 'plain paused' : 'plain'}
-            title={paused ? words.resume : words.pause}
             onClick={() => void call('/api/pause', 'POST', { paused: !paused }).then(reload)}
           >
             <Icon name={paused ? 'play' : 'pause'} />
-            <span className="name">{paused ? words.resume : words.pause}</span>
+            <span className="tip">{paused ? words.resume : words.pause}</span>
           </button>
-          {link('settings', words.settings)}
+          <a href="#/settings" aria-current={screen === 'settings' ? 'page' : undefined}>
+            <Icon name="settings" />
+            <span className="tip">{words.settings}</span>
+          </a>
           <button
             type="button"
             className="plain"
-            title={words.signOut}
             onClick={() => void call('/api/auth/sign-out', 'POST').then(() => location.reload())}
           >
             <Icon name="signOut" />
-            <span className="name">{words.signOut}</span>
+            <span className="tip">{words.signOut}</span>
           </button>
         </div>
       </nav>

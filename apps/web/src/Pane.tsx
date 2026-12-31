@@ -1,6 +1,6 @@
 import type { Agent, ChatFile, Gateway, PluginForm, Skill } from '@netro-runtime/contracts';
-import type { LibraryView, Memories } from '@netrobot/api';
-import { type ReactNode, useContext, useEffect, useState } from 'react';
+import type { LibraryFolder, LibraryView, Memories } from '@netrobot/api';
+import { Fragment, type ReactNode, useContext, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { MainId } from './Avatar.js';
 import { Copy } from './Copy.js';
@@ -252,6 +252,52 @@ interface Choice {
   id: string;
   name: string;
   about?: ReactNode;
+  /** More to choose about it, once it is ticked. */
+  more?: ReactNode;
+}
+
+/** The gateway of Netro, which can change NetroBot itself. No other agent can have it. */
+export const isManaging = ({ tools }: Pick<Gateway, 'tools'>) =>
+  tools.some(({ pluginId }) => pluginId === 'netrobot-manage');
+
+/** The part of a library that an agent may use: all of it, or one folder at any depth. */
+export function FolderOf(props: { libraryId: string; folder: string; choose(path: string): void }) {
+  const { libraryId, folder, choose } = props;
+  const { value, problem } = useLoaded<LibraryFolder>(
+    `/api/libraries/${libraryId}/contents?path=${encodeURIComponent(folder)}`,
+  );
+  const parts = folder === '' ? [] : folder.split('/');
+  return (
+    <div className="folder-of">
+      {value?.levels
+        .filter(({ folders }, at) => folders.length > 0 || parts[at])
+        .map(({ path, folders }, at) => (
+          <select
+            key={path}
+            aria-label={words.whichFolder}
+            value={parts[at] ?? ''}
+            onChange={(event) =>
+              choose([...parts.slice(0, at), event.target.value].filter(Boolean).join('/'))
+            }
+          >
+            <option value="">
+              {at === 0 ? words.wholeLibrary : words.allInFolder(parts[at - 1]!)}
+            </option>
+            {folders.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        ))}
+      {problem && (
+        <span className="notice">
+          {words.folderGone(folder)}{' '}
+          <button type="button" className="plain" onClick={() => choose('')}>
+            {words.wholeLibrary}
+          </button>
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** One kind of thing an agent can be given, with a tick for each that it has. */
@@ -275,20 +321,23 @@ export function Choices(props: {
       </legend>
       <p className="quiet">{about}</p>
       {all?.length === 0 && <p className="quiet">{none}</p>}
-      {all?.map(({ id, name, about }) => (
-        <label key={id} className="check">
-          <input
-            type="checkbox"
-            checked={chosen.includes(id)}
-            onChange={(event) =>
-              choose(event.target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))
-            }
-          />
-          <span>
-            {name}
-            {about && <span className="about">{about}</span>}
-          </span>
-        </label>
+      {all?.map(({ id, name, about, more }) => (
+        <Fragment key={id}>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={chosen.includes(id)}
+              onChange={(event) =>
+                choose(event.target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))
+              }
+            />
+            <span>
+              {name}
+              {about && <span className="about">{about}</span>}
+            </span>
+          </label>
+          {more && chosen.includes(id) && more}
+        </Fragment>
       ))}
     </fieldset>
   );
@@ -333,6 +382,13 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
     ),
   ];
 
+  const offered = gateways.value?.filter((one) => agent.id === mainId || !isManaging(one));
+  const given = (libraries.value ?? [])
+    .filter(({ agentIds }) => agentIds.includes(agent.id))
+    .map(({ id }) => id);
+  const giveLibraries = (libraryIds: string[], folders: { [id: string]: string } = {}) =>
+    void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds, folders }));
+
   const pluginName = (id: string) => plugins.value?.find((plugin) => plugin.id === id)?.name ?? id;
   const failed =
     problem ?? gateways.problem ?? libraries.problem ?? memories.problem ?? skills.problem;
@@ -351,7 +407,7 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
             about={words.gatewaysAbout}
             link="#/gateways"
             none={words.noGateway}
-            all={gateways.value?.map(({ id, name, tools }) => ({
+            all={offered?.map(({ id, name, tools }) => ({
               id,
               name,
               about: tools
@@ -359,7 +415,7 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
                 .filter((tool) => tool !== name)
                 .join(', '),
             }))}
-            chosen={having(agent.gatewayIds, gateways.value)}
+            chosen={having(agent.gatewayIds, offered)}
             disabled={busy}
             choose={(gatewayIds) => change({ gatewayIds })}
           />
@@ -373,20 +429,23 @@ export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): 
             about={words.librariesAbout}
             link="#/libraries"
             none={words.noLibraries}
-            all={libraries.value?.map(({ id, name, files, folders }) => ({
+            all={libraries.value?.map(({ id, name, files, folders, agentFolders }) => ({
               id,
               name,
               about: words.files(
                 files.length + folders.reduce((sum, folder) => sum + folder.files, 0),
               ),
+              more: (
+                <FolderOf
+                  libraryId={id}
+                  folder={agentFolders[agent.id] ?? ''}
+                  choose={(folder) => giveLibraries(given, { [id]: folder })}
+                />
+              ),
             }))}
-            chosen={(libraries.value ?? [])
-              .filter(({ agentIds }) => agentIds.includes(agent.id))
-              .map(({ id }) => id)}
+            chosen={given}
             disabled={busy}
-            choose={(libraryIds) =>
-              void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds }))
-            }
+            choose={giveLibraries}
           />
           <Folders key={agent.id} agentId={agent.id} />
         </>

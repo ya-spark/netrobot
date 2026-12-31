@@ -41,11 +41,10 @@ export function fill(text: string, run: Passed, at: number): string {
   });
 }
 
-/** What is wrong with how the steps are connected, in words for the person. */
+/** What makes the lines between steps impossible, in words for the person. */
 export function wrongIn(steps: Workflow['steps']): string | undefined {
   const ids = steps.flatMap(({ id }) => id ?? []);
   if (new Set(ids).size !== ids.length) return 'Two steps have the same id.';
-  const reached = new Set([0]);
   for (const [at, step] of steps.entries()) {
     const targets = step.type === 'if' ? [step.yes, step.no] : [step.next];
     for (const to of targets) {
@@ -56,15 +55,38 @@ export function wrongIn(steps: Workflow['steps']): string | undefined {
         if (found <= at) return `Step ${at + 1} cannot lead back to an earlier step.`;
       }
     }
-    if (!reached.has(at)) {
-      return `No step leads to step ${at + 1}. Draw a line to it, or remove it.`;
+  }
+  return undefined;
+}
+
+/** What still has to be filled in before a step can run. */
+export function missingIn(step: WorkflowStep): string | undefined {
+  if (step.type === 'approval') return step.text.trim() ? undefined : 'the question';
+  if (step.type === 'if') {
+    const { test } = step;
+    if (test.by === 'agent') {
+      if (!test.text.trim()) return 'what to check';
+      return test.agentId ? undefined : 'the agent';
     }
+    if (!test.text.trim()) return 'what to check';
+    return test.is === 'empty' || test.value.trim() ? undefined : 'what to compare it with';
+  }
+  if (!step.agentId) return 'the agent';
+  if (step.type === 'tool') return step.tool ? undefined : 'the tool';
+  return step.text.trim() ? undefined : 'the task';
+}
+
+/** Whether something is still open: a step that is not filled in, or one that no line leads to. */
+export function isDraft(steps: Workflow['steps']): boolean {
+  const reached = new Set([0]);
+  for (const at of steps.keys()) {
+    if (!reached.has(at)) return true;
     for (const yes of [true, false]) {
       const next = after(steps, at, yes);
       if (next !== undefined) reached.add(next);
     }
   }
-  return undefined;
+  return steps.length === 0 || steps.some((step) => missingIn(step) !== undefined);
 }
 
 const number = (text: string) => {

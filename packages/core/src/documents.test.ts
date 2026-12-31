@@ -117,6 +117,45 @@ test('Netro has the default library, and another agent has nothing until it is g
   expect(await toolsOf(other)).toEqual([]);
 });
 
+test('an agent can be kept to one folder of a library', async () => {
+  await add('cv.md', 'Carpentry in Leeds.');
+  const { id } = (await libraries())[0]!;
+  await netrobot.documents.addFolder(person(), id, 'Homes');
+  await netrobot.documents.add(person(), id, 'flat.md', bytes('A flat in Leeds.'), 'Homes');
+  const other = await agent();
+  const give = (folder: string) =>
+    netrobot.documents.giveAgent(person(), other, [id], { [id]: folder });
+  await expect(give('Gone')).rejects.toThrow('does not exist');
+  await give('Homes');
+  // Neither of these widens it.
+  await netrobot.documents.give(person(), id, [await netro(), other]);
+  await netrobot.documents.giveAgent(person(), other, [id]);
+  expect((await libraries())[0]).toMatchObject({
+    isDefault: true,
+    agentFolders: { [other]: 'Homes' },
+  });
+  const file = 'Default library/Homes/flat.md';
+  await vi.waitFor(async () =>
+    expect(await use(other, 'list_documents', {})).toEqual({ files: [{ file }] }),
+  );
+  expect(await use(other, 'search_documents', { words: 'leeds' })).toMatchObject({
+    found: [{ file }],
+  });
+  expect(await use(other, 'read_document', { file })).toMatchObject({ text: 'A flat in Leeds.' });
+  for (const outside of ['cv.md', 'Homes/../cv.md', 'homes/flat.md', 'Homes2/x.md']) {
+    await expect(
+      use(other, 'read_document', { file: `Default library/${outside}` }),
+    ).rejects.toMatchObject({ code: 'not_allowed' });
+    await expect(
+      use(other, 'save_document', { file: `Default library/${outside}`, text: 'x' }),
+    ).rejects.toThrow(/may only use|Save it as "Default library\/Homes\/name.md"/);
+  }
+  await give('');
+  expect(await use(other, 'list_documents', {})).toMatchObject({
+    files: [{ file }, { file: 'Default library/cv.md' }],
+  });
+});
+
 test('Netro keeps what the person chose after a restart', async () => {
   await use(await netro(), 'list_documents', {});
   const [library] = await libraries();

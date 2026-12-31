@@ -1,5 +1,6 @@
 import type { Agent, Template, ToolServer } from '@netro-runtime/contracts';
 import type {
+  ProviderModels,
   AgentDraft,
   AgentIdea,
   AgentPack,
@@ -13,13 +14,16 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Avatar } from './Avatar.js';
 import { Icon } from './Icon.js';
-import { Choices } from './Pane.js';
+import { Choices, FolderOf, isManaging } from './Pane.js';
 import { Reply } from './Reply.js';
 import { Problem, useAct } from './Screens.js';
 import { words } from './words.js';
 
 /** An agent while the person makes it. It is kept until they create it or throw it away. */
-export interface Making extends Omit<AgentDraft, 'settings' | 'schedule'> {
+export interface Making extends Omit<AgentDraft, 'settings' | 'schedule' | 'model' | 'libraryIds'> {
+  /** Until the person chooses, it has what every agent starts with. */
+  model?: AgentDraft['model'];
+  libraryIds?: string[];
   /** The tools it asks for, by the id of their plugin. */
   needs: { id: string; name: string }[];
   settings: AgentSetting[];
@@ -34,7 +38,7 @@ const kept = 'new-agent';
 const away = 'new-agent-away';
 
 const blank: Making = {
-  ...{ name: '', role: '', instructions: '', gatewayIds: [], libraryIds: [], settings: [] },
+  ...{ name: '', role: '', instructions: '', gatewayIds: [], settings: [] },
   ...{ memoryIds: ['own', 'shared'], needs: [], withSchedule: true },
 };
 
@@ -51,7 +55,7 @@ const keep = (making: Making | undefined) =>
 
 /** The steps for this agent. One that asks for nothing has no step for that. */
 export const stepsOf = ({ settings }: Pick<Making, 'settings'>): Step[] => [
-  ...(['start', 'who', 'tools', 'memory'] as const),
+  ...(['start', 'who', 'model', 'tools', 'memory'] as const),
   ...(settings.length > 0 ? (['settings'] as const) : []),
   'try',
 ];
@@ -68,11 +72,36 @@ export const fromPack = (pack: AgentPack): Making => ({
   ...(pack.schedule && { schedule: pack.schedule }),
 });
 
+/** What an agent has if the person chooses nothing else. */
+export type Usual = Pick<AgentDraft, 'model' | 'libraryIds'>;
+
+/**
+ * OpenAI, or else the first platform that works, which then chooses the model for each task
+ * itself. And the library that came with NetroBot.
+ */
+export function usualOf(
+  providers: ProviderModels[],
+  libraries: Pick<LibraryView, 'id' | 'isDefault'>[],
+): Partial<Usual> {
+  const works = providers.filter(({ problem, models }) => !problem && models.length > 0);
+  const found = works.find(({ pluginId }) => pluginId === 'openai') ?? works[0];
+  return {
+    ...(found && { model: { pluginId: found.pluginId, model: 'auto' } }),
+    libraryIds: libraries.filter(({ isDefault }) => isDefault).map(({ id }) => id),
+  };
+}
+
 /** What the server gets. */
-export const draftOf = (making: Making, timeZone: string): AgentDraft => {
-  const { needs: _, settings, schedule, withSchedule, newMemory, ...rest } = making;
+export const draftOf = (making: Making, timeZone: string, usual: Usual): AgentDraft => {
+  const { needs: _, settings, schedule, withSchedule, newMemory, libraryFolders, ...rest } = making;
+  const { model = usual.model, libraryIds = usual.libraryIds } = making;
+  const folders = Object.entries(libraryFolders ?? {}).filter(
+    ([id, folder]) => folder && libraryIds.includes(id),
+  );
   return {
     ...rest,
+    ...{ model, libraryIds },
+    ...(folders.length > 0 && { libraryFolders: Object.fromEntries(folders) }),
     ...(newMemory?.trim() && { newMemory: newMemory.trim() }),
     settings: settings.map(({ label, value = '' }) => ({ label, value })),
     ...(schedule && withSchedule && { schedule: { ...schedule, timeZone } }),
@@ -390,6 +419,69 @@ const faces = [
   ...['🏡', '🧳', '🥗', '🏃', '🎨', '🎵', '🛠️', '💡', '🌱', '⚖️', '🩺', '🎓'],
 ];
 
+/** Which AI it thinks with. A platform has to be chosen. The model can be left to it. */
+function Ai(props: PartProps & { providers: ProviderModels[] | undefined; usual: Partial<Usual> }) {
+  const { making, change, providers, usual } = props;
+  const model = making.model ?? usual.model;
+  const chosen = providers?.find(({ pluginId }) => pluginId === model?.pluginId);
+  return (
+    <div className="card">
+      <fieldset>
+        <legend>{words.platform}</legend>
+        <p className="quiet">{words.agentPlatformNote}</p>
+        <div className="platforms">
+          {providers?.map(({ pluginId, name, models, problem }) => {
+            const off = problem !== undefined || models.length === 0;
+            return (
+              <label key={pluginId} className={off ? 'check off' : 'check'}>
+                <input
+                  type="radio"
+                  name="platform"
+                  disabled={off}
+                  checked={model?.pluginId === pluginId}
+                  onChange={() => change({ model: { pluginId, model: 'auto' } })}
+                />
+                <span>
+                  {name}
+                  <span className="about">
+                    {off ? <a href="#/plugins">{words.connectPlatform}</a> : words.platformReady}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {providers && !usual.model && (
+          <p className="notice">
+            {words.noPlatform} <a href="#/plugins">{words.plugins}</a>
+          </p>
+        )}
+      </fieldset>
+      {chosen && model && (
+        <label>
+          {words.model}
+          <select
+            value={model.model}
+            onChange={(event) =>
+              change({ model: { pluginId: model.pluginId, model: event.target.value } })
+            }
+          >
+            <option value="auto">{words.autoModel}</option>
+            {chosen.models
+              .filter(({ id }) => id !== 'auto')
+              .map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </select>
+          {model.model === 'auto' && <span className="quiet">{words.autoModelNote}</span>}
+        </label>
+      )}
+    </div>
+  );
+}
+
 interface PartProps {
   making: Making;
   change(part: Partial<Making>): void;
@@ -506,10 +598,16 @@ function Need(props: {
   );
 }
 
-function Uses(props: PartProps & { gateways: GatewayView[] | undefined; failed: boolean }) {
-  const { making, change, gateways, failed } = props;
+function Uses(
+  props: PartProps & {
+    gateways: GatewayView[] | undefined;
+    libraries: LibraryView[] | undefined;
+    usual: Partial<Usual>;
+    failed: boolean;
+  },
+) {
+  const { making, change, gateways, libraries, usual, failed } = props;
   const servers = useLoaded<ToolServer[]>('/api/servers');
-  const libraries = useLoaded<LibraryView[]>('/api/libraries');
   const toolName = (id: string) => servers.value?.find((server) => server.id === id)?.name ?? id;
   return (
     <div className="card">
@@ -543,11 +641,23 @@ function Uses(props: PartProps & { gateways: GatewayView[] | undefined; failed: 
         title={words.libraries}
         about={words.librariesAbout}
         none={words.noLibraries}
-        all={libraries.value}
-        chosen={making.libraryIds}
+        all={libraries?.map(({ id, name }) => ({
+          id,
+          name,
+          more: (
+            <FolderOf
+              libraryId={id}
+              folder={making.libraryFolders?.[id] ?? ''}
+              choose={(folder) =>
+                change({ libraryFolders: { ...making.libraryFolders, [id]: folder } })
+              }
+            />
+          ),
+        }))}
+        chosen={making.libraryIds ?? usual.libraryIds ?? []}
         choose={(libraryIds) => change({ libraryIds })}
       />
-      <Problem text={servers.problem ?? libraries.problem} />
+      <Problem text={servers.problem} />
     </div>
   );
 }
@@ -609,18 +719,38 @@ function FillIn({ making, change }: PartProps) {
 }
 
 /** What it was given so far, in words. */
-function useGiven(making: Making, gateways?: GatewayView[], places?: Memories['places']) {
+function givenTo(
+  making: Making,
+  usual: Partial<Usual>,
+  gateways?: GatewayView[],
+  places?: Memories['places'],
+  libraries?: LibraryView[],
+  providers?: ProviderModels[],
+) {
   const named = (ids: string[], all: { id: string; name: string }[] = []) =>
     all.filter(({ id }) => ids.includes(id)).map(({ name }) => name);
   const memories = [...named(making.memoryIds, places), making.newMemory?.trim()].filter(Boolean);
+  const model = making.model ?? usual.model;
+  const platform = providers?.find(({ pluginId }) => pluginId === model?.pluginId);
+  const modelName =
+    model?.model === 'auto'
+      ? words.autoModel
+      : (platform?.models.find(({ id }) => id === model?.model)?.name ?? model?.model);
+  const shelves = (libraries ?? [])
+    .filter(({ id }) => (making.libraryIds ?? usual.libraryIds)?.includes(id))
+    .map(({ id, name }) => [name, making.libraryFolders?.[id]].filter(Boolean).join('/'));
   return {
+    model: platform ? `${platform.name}, ${modelName}` : words.noPlatform,
+    libraries: shelves.join(', ') || words.noLibraryGiven,
     tools: named(making.gatewayIds, gateways).join(', ') || words.noneOfTools,
     memories: memories.join(', ') || words.noMemoryAtAll,
   };
 }
 
-function TryIt(props: PartProps & { given: ReturnType<typeof useGiven> }) {
-  const { making, change, given } = props;
+function TryIt(
+  props: PartProps & { given: ReturnType<typeof givenTo>; model: AgentDraft['model'] | undefined },
+) {
+  const { making, change, given, model } = props;
   const [said, setSaid] = useState<{ from: 'person' | 'agent'; text: string }[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -634,7 +764,8 @@ function TryIt(props: PartProps & { given: ReturnType<typeof useGiven> }) {
       try {
         const answer = await call<{ text: string }>('/api/agents/try', 'POST', {
           instructions: making.instructions,
-          settings: draftOf(making, 'UTC').settings,
+          settings: making.settings.map(({ label, value = '' }) => ({ label, value })),
+          model,
           // The first one that is sent has to be from the person.
           messages: messages.slice(-39),
         });
@@ -675,7 +806,7 @@ function TryIt(props: PartProps & { given: ReturnType<typeof useGiven> }) {
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
-          <button type="submit" disabled={busy || !text.trim()}>
+          <button type="submit" disabled={busy || !text.trim() || !model}>
             {words.send}
           </button>
         </form>
@@ -692,8 +823,12 @@ function TryIt(props: PartProps & { given: ReturnType<typeof useGiven> }) {
         </h3>
         <p className="quiet">{making.role}</p>
         <dl>
+          <dt>{words.newAgentSteps.model}</dt>
+          <dd>{given.model}</dd>
           <dt>{words.newAgentSteps.tools}</dt>
           <dd>{given.tools}</dd>
+          <dt>{words.libraries}</dt>
+          <dd>{given.libraries}</dd>
           <dt>{words.newAgentSteps.memory}</dt>
           <dd>{given.memories}</dd>
           {making.settings.length > 0 && (
@@ -738,7 +873,13 @@ export function NewAgent(props: {
   // A step after the first needs something to work on.
   const step: Step = (saved && steps.find((one) => one === path[0])) || 'start';
   const at = steps.indexOf(step);
-  const gateways = useLoaded<GatewayView[]>('/api/gateways');
+  const loaded = useLoaded<GatewayView[]>('/api/gateways');
+  // Only Netro can change NetroBot itself.
+  const gateways = loaded.value?.filter((one) => !isManaging(one));
+  const libraries = useLoaded<LibraryView[]>('/api/libraries');
+  const providers = useLoaded<ProviderModels[]>('/api/models');
+  const usual = usualOf(providers.value ?? [], libraries.value ?? []);
+  const model = making.model ?? usual.model;
   const servers = useLoaded<ToolServer[]>('/api/servers');
   const memories = useLoaded<Memories>('/api/memories');
   const [creating, setCreating] = useState(false);
@@ -752,7 +893,14 @@ export function NewAgent(props: {
     { id: 'own', name: words.ownMemory },
     ...memories.value.places.filter(({ id, kind }) => id !== mainId && kind !== 'project'),
   ];
-  const given = useGiven(making, gateways.value, places as Memories['places'] | undefined);
+  const given = givenTo(
+    making,
+    usual,
+    gateways,
+    places as Memories['places'] | undefined,
+    libraries.value,
+    providers.value,
+  );
   const set = (next: Making) => {
     keep(next);
     setSaved(next);
@@ -763,7 +911,8 @@ export function NewAgent(props: {
       setCreating(true);
       try {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const { id } = await call<Agent>('/api/agents', 'POST', draftOf(making, zone));
+        const draft = draftOf(making, zone, { libraryIds: [], ...usual, model: model! });
+        const { id } = await call<Agent>('/api/agents', 'POST', draft);
         keep(undefined);
         await reload();
         location.hash = `#/chat/${id}`;
@@ -792,7 +941,7 @@ export function NewAgent(props: {
         <Start
           from={path[1]}
           making={saved}
-          gateways={gateways.value}
+          gateways={gateways}
           names={(id) => servers.value?.find((server) => server.id === id)?.name ?? id}
           use={(next) => {
             set(next);
@@ -801,15 +950,26 @@ export function NewAgent(props: {
         />
       )}
       {step === 'who' && <Who {...part} />}
+      {step === 'model' && <Ai {...part} providers={providers.value} usual={usual} />}
       {step === 'tools' && (
-        <Uses {...part} gateways={gateways.value} failed={path[1] === 'not-connected'} />
+        <Uses
+          {...part}
+          gateways={gateways}
+          libraries={libraries.value}
+          usual={usual}
+          failed={path[1] === 'not-connected'}
+        />
       )}
       {step === 'memory' && (
         <Remembers {...part} places={places as Memories['places'] | undefined} />
       )}
       {step === 'settings' && <FillIn {...part} />}
-      {step === 'try' && <TryIt {...part} given={given} />}
-      <Problem text={problem ?? gateways.problem ?? memories.problem} />
+      {step === 'try' && <TryIt {...part} given={given} model={model} />}
+      <Problem
+        text={
+          problem ?? loaded.problem ?? libraries.problem ?? providers.problem ?? memories.problem
+        }
+      />
       {step !== 'start' && (
         <div className="foot">
           <a className="button" href={`#/new-agent/${steps[at - 1]}`}>
@@ -823,7 +983,7 @@ export function NewAgent(props: {
           <button
             type="button"
             className={step === 'try' ? 'primary' : undefined}
-            disabled={creating || making.name.trim() === ''}
+            disabled={creating || making.name.trim() === '' || !model || !libraries.value}
             onClick={create}
           >
             {creating ? words.creating : words.createAgent}
