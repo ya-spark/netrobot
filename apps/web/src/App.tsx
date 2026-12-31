@@ -34,7 +34,8 @@ function useRoute(): string[] {
 }
 
 export function App() {
-  const [screen, first, second] = useRoute();
+  const route = useRoute();
+  const [screen, first, second] = route;
   const state = useLoaded<AppState>('/api/state', 5000);
   const waiting = useLoaded<Waiting[]>('/api/approvals', 3000);
   const [speaking, setSpeaking] = useState(false);
@@ -151,7 +152,9 @@ export function App() {
             <MemoriesScreen agents={agents} mainId={mainId} tab={first} reload={state.reload} />
           )}
           {screen === 'profile' && <ProfileScreen />}
-          {screen === 'gateways' && <GatewaysScreen agents={agents} ended={first} />}
+          {screen === 'gateways' && (
+            <GatewaysScreen agents={agents} path={route.slice(1).filter(Boolean)} />
+          )}
           {screen === 'plugins' && <Plugins agents={agents} tab={first} />}
           {screen === 'settings' && <Settings agents={agents} tab={first} />}
           {screen === 'agent' && opened && (

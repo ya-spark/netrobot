@@ -178,3 +178,8 @@ test('n8n gets a gateway of its own, which an agent can have beside ours', async
   expect(await names()).not.toContain('n8n');
   expect(await names()).toContain('External services');
 });
+
+test('what a website says goes through a reader, as it was written by others', () => {
+  expect(netrobot.connections.untrusted('read-website', 'read_website')).toBe(true);
+  expect(netrobot.connections.untrusted('mine', 'add')).toBe(false);
+});
