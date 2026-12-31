@@ -77,16 +77,13 @@ test('the first chat fills in the profile, which the main assistant then follows
   await answer(0, 'Call me Sam. I run a bakery.');
   // Pressed twice.
   await answer(0, 'Again');
-  await expect(answer(1, 'x'.repeat(41))).rejects.toThrow('just a name');
-  await answer(1, 'Max');
-  await answer(2, 'Short and direct');
-  await answer(3, 'write to customers');
-  await expect(answer(4, 'maybe')).rejects.toThrow('Choose one');
-  await answer(4, '07:00');
+  await answer(1, 'Short and direct');
+  await answer(2, 'write to customers');
+  await expect(answer(3, 'maybe')).rejects.toThrow('Choose one');
+  await answer(3, '07:00');
 
   expect(await netrobot.profile.get(person())).toEqual({
     about: 'Call me Sam. I run a bakery.',
-    name: 'Max',
     personality: 'Short and direct',
     rules: 'Never do this without asking me first: write to customers',
     checkIn: '07:00',
@@ -99,13 +96,13 @@ test('the first chat fills in the profile, which the main assistant then follows
   expect(await netrobot.intro.open(person())).toBe(false);
   expect(await netrobot.intro.step(person(), chatId)).toBeUndefined();
   const texts = await said(chatId);
-  expect(texts).toHaveLength(11);
+  expect(texts).toHaveLength(9);
   expect(texts.at(-1)).toContain('What would you like help with first?');
   // None of it asked the AI model.
   expect(told).toEqual([]);
 
   const main = await ask(agentId);
-  expect(main).toContain('You are Max.');
+  expect(main).toContain('You are Netro.');
   expect(main).toContain('I run a bakery');
   expect(main).toContain('Short and direct');
   expect(main).toContain('write to customers');
@@ -180,7 +177,6 @@ test('questions can be skipped, one or all, and nothing is saved', async () => {
   expect((await said(chatId)).at(-1)).toContain('What would you like help with first?');
   expect(await netrobot.profile.get(person())).toEqual({
     about: '',
-    name: 'Netro Assistant',
     personality: '',
     rules: '',
     checkIn: null,

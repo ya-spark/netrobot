@@ -3,21 +3,20 @@ import type { Activity, Agent, Page, PluginForm, Template } from '@netro-runtime
 import type { ActivityEntry, GatewayView, LibraryView, Memories } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
-import { Avatar } from './Avatar.js';
 import { ToolPacks } from './Connections.js';
-import { AgentCost, CostsCard } from './Costs.js';
+import { CostsCard } from './Costs.js';
 import { Fold } from './Fold.js';
 import { Guide } from './Guide.js';
 import { Icon } from './Icon.js';
 import { Library, RemovePlugin } from './Library.js';
-import { ImportAgent, ShareAgent } from './Packs.js';
+import { ImportAgent } from './Packs.js';
 import { Places, Senders } from './Senders.js';
 import { SharingCard } from './SharingCard.js';
 import { BackupCard, UpdateCard } from './DataCard.js';
 import { Tabs } from './Tabs.js';
 import { words } from './words.js';
 
-const Problem = ({ text }: { text: string | undefined }) =>
+export const Problem = ({ text }: { text: string | undefined }) =>
   text ? (
     <p className="notice" role="alert">
       {text}
@@ -25,7 +24,7 @@ const Problem = ({ text }: { text: string | undefined }) =>
   ) : null;
 
 /** Runs something, and keeps what went wrong to show it. */
-function useAct() {
+export function useAct() {
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState(false);
   const act = async (work: () => Promise<unknown>) => {
@@ -461,34 +460,24 @@ const starters: Record<string, { tools: string[]; cron?: string; task?: string }
   'daily-briefing': { tools: ['gmail'], cron: '0 8 * * *', task: words.briefingTask },
 };
 
-export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<void> }) {
+/** A new agent. One that is there already has a page of its own. */
+export function AgentForm(props: { mainId: string | undefined; reload(): Promise<void> }) {
+  const { mainId, reload } = props;
   const templates = useLoaded<Template[]>('/api/templates');
   const [templateId, setTemplateId] = useState('');
   const gateways = useLoaded<GatewayView[]>('/api/gateways');
-  const [linked, setLinked] = useState<string[]>(agent?.gatewayIds ?? []);
+  const [linked, setLinked] = useState<string[]>([]);
   const libraries = useLoaded<LibraryView[]>('/api/libraries');
-  // Until the person ticks something, show what it can use now.
-  const [ticked, setTicked] = useState<string[]>();
-  const usable =
-    ticked ??
-    (libraries.value ?? [])
-      .filter(({ agentIds }) => agent && agentIds.includes(agent.id))
-      .map(({ id }) => id);
-  const give = async (agentId: string) => {
-    if (ticked === undefined) return;
-    await call(`/api/agents/${agentId}/libraries`, 'PUT', { libraryIds: ticked });
-    await libraries.reload();
-    setTicked(undefined);
-  };
+  const [usable, setUsable] = useState<string[]>([]);
   const [fields, setFields] = useState({
-    name: agent?.name ?? '',
-    role: agent?.role ?? '',
-    avatar: agent?.avatar ?? '',
-    instructions: agent?.instructions ?? '',
+    name: '',
+    role: '',
+    avatar: '',
+    instructions: '',
   });
   const memories = useLoaded<Memories>('/api/memories');
-  const [remembers, setRemembers] = useState<string[]>(agent?.memoryIds ?? ['own', 'shared']);
-  const { act, problem, done } = useAct();
+  const [remembers, setRemembers] = useState<string[]>(['own', 'shared']);
+  const { act, problem } = useAct();
 
   function start(id: string) {
     setTemplateId(id);
@@ -510,35 +499,27 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
   function save(event: FormEvent) {
     event.preventDefault();
     void act(async () => {
-      if (agent) {
-        await call(`/api/agents/${agent.id}`, 'PATCH', {
-          ...fields,
-          gatewayIds: linked,
-          memoryIds: remembers,
-        });
-        await give(agent.id);
-        await reload();
-      } else {
-        const made = await call<Agent>('/api/agents', 'POST', {
-          ...fields,
-          gatewayIds: linked,
-          memoryIds: remembers,
-          ...(templateId && { templateId }),
-        });
-        await give(made.id);
-        const { cron, task } = starters[templateId] ?? {};
-        if (cron && task) {
-          // Saved switched off, for the person to turn on.
-          await call('/api/schedules', 'PUT', {
-            name: made.name,
-            paused: true,
-            on: { type: 'time', cron, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-            start: { type: 'agent', agentId: made.id, text: task },
-          });
-        }
-        await reload();
-        location.hash = `#/chat/${made.id}`;
+      const made = await call<Agent>('/api/agents', 'POST', {
+        ...fields,
+        gatewayIds: linked,
+        memoryIds: remembers,
+        ...(templateId && { templateId }),
+      });
+      if (usable.length > 0) {
+        await call(`/api/agents/${made.id}/libraries`, 'PUT', { libraryIds: usable });
       }
+      const { cron, task } = starters[templateId] ?? {};
+      if (cron && task) {
+        // Saved switched off, for the person to turn on.
+        await call('/api/schedules', 'PUT', {
+          name: made.name,
+          paused: true,
+          on: { type: 'time', cron, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          start: { type: 'agent', agentId: made.id, text: task },
+        });
+      }
+      await reload();
+      location.hash = `#/chat/${made.id}`;
     });
   }
 
@@ -563,32 +544,19 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
 
   return (
     <section>
-      {agent ? (
-        <div className="titled">
-          <Avatar agent={agent} />
-          <h1>{agent.name}</h1>
-          <a className="button" href={`#/chat/${agent.id}`}>
-            {words.openChat}
-          </a>
-        </div>
-      ) : (
-        <h1>{words.newAgent}</h1>
-      )}
-      {agent && <AgentCost agentId={agent.id} />}
+      <h1>{words.newAgent}</h1>
       <form className="card" onSubmit={save}>
-        {!agent && (
-          <label>
-            {words.template}
-            <select value={templateId} onChange={(event) => start(event.target.value)}>
-              <option value="">{words.blank}</option>
-              {templates.value?.map((template) => (
-                <option key={template.templateId} value={template.templateId}>
-                  {template.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label>
+          {words.template}
+          <select value={templateId} onChange={(event) => start(event.target.value)}>
+            <option value="">{words.blank}</option>
+            {templates.value?.map((template) => (
+              <option key={template.templateId} value={template.templateId}>
+                {template.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="fields">
           {field('name', words.agentName)}
           {field('role', words.role)}
@@ -620,7 +588,9 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
           <p className="quiet">{words.memoriesNote}</p>
           {[
             { id: 'own', name: words.ownMemory },
-            ...(memories.value?.places ?? []).filter(({ id }) => id !== agent?.id),
+            ...(memories.value?.places ?? []).filter(
+              ({ id, kind }) => id !== mainId && kind !== 'project',
+            ),
           ].map(({ id, name }) => (
             <label key={id} className="check">
               <input
@@ -647,7 +617,7 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
                 type="checkbox"
                 checked={usable.includes(id)}
                 onChange={(event) =>
-                  setTicked(
+                  setUsable(
                     event.target.checked ? [...usable, id] : usable.filter((item) => item !== id),
                   )
                 }
@@ -656,27 +626,10 @@ export function AgentForm({ agent, reload }: { agent?: Agent; reload(): Promise<
             </label>
           ))}
         </fieldset>
-        <button type="submit">{agent ? words.save : words.create}</button>
-        {agent && (
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              if (!confirm(words.confirmDelete(agent.name))) return;
-              void act(async () => {
-                await call(`/api/agents/${agent.id}`, 'DELETE');
-                await reload();
-                location.hash = '';
-              });
-            }}
-          >
-            {words.delete}
-          </button>
-        )}
-        {done && <span role="status">{words.saved}</span>}
+        <button type="submit">{words.create}</button>
         <Problem text={problem} />
       </form>
-      {agent ? <ShareAgent agentId={agent.id} /> : <ImportAgent reload={reload} />}
+      <ImportAgent reload={reload} />
     </section>
   );
 }

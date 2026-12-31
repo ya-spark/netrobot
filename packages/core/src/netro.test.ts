@@ -47,7 +47,7 @@ afterEach(async () => {
 
 const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
 const agents = async () => (await netrobot.plugins.use('agents')).list(person());
-const netro = async () => (await agents()).find(({ name }) => name === 'Netro Assistant')!;
+const netro = async () => (await agents()).find(({ name }) => name === 'Netro')!;
 let calls = 0;
 /** As Netro would, in a job of its own. */
 async function use(tool: string, input: object = {}) {
@@ -66,15 +66,14 @@ test('setup makes Netro, who says hello', async () => {
   const { id } = await netro();
   const [chat] = (await netrobot.chats.list(person(), id)).items;
   const { items } = await netrobot.chats.messages(person(), chat!.id);
-  expect(items[0]!.text).toContain('Hello, I am Netro Assistant');
-  expect(await netrobot.intro.step(person(), chat!.id)).toMatchObject({ step: 0, of: 5 });
+  expect(items[0]!.text).toContain('Hello, I am Netro');
+  expect(await netrobot.intro.step(person(), chat!.id)).toMatchObject({ step: 0, of: 4 });
 });
 
 test('an agent is created only by a click on what was shown', async () => {
   const asked = await use('create_agent', {
     name: 'Jobs',
     instructions: 'Find job openings.',
-    skills: 'none',
   });
   expect(asked).toHaveProperty('waiting');
   expect(await agents()).toHaveLength(1);
@@ -114,7 +113,7 @@ test('a change is shown in parts, in the chat it was asked for in', async () => 
     title: 'Add the schedule "News"',
     parts: [
       { label: 'When', text: 'Monday to Friday at 08:30 (Europe/London)' },
-      { label: 'Who does it', text: 'Netro Assistant' },
+      { label: 'Who does it', text: 'Netro' },
       { label: 'What to do', text: 'Give me the news.' },
     ],
   });
@@ -130,20 +129,6 @@ test('a change is shown in parts, in the chat it was asked for in', async () => 
   expect(await newest()).not.toHaveProperty('chat');
 });
 
-test('a new agent is given the skills that fit, and none is forgotten', async () => {
-  const list = await netrobot.plugins.use('agents');
-  const skill = { description: 'Bakes to order', text: 'Ask first.', files: [] };
-  const made = { ...skill, name: 'Cake baker', madeBy: 'person' } as const;
-  const { id } = await list.saveSkill(person(), made);
-  const asked = { name: 'Bakery', instructions: 'Bake cakes.' };
-  await expect(use('create_agent', asked)).rejects.toThrow('Cake baker (Bakes to order)');
-  await use('create_agent', { ...asked, skills: 'cake baker' });
-  const [change] = await netrobot.changes.waiting(person());
-  expect(change!.parts).toContainEqual({ label: 'Skills', text: 'Cake baker' });
-  await click();
-  expect((await agents()).find(({ name }) => name === 'Bakery')!.skillIds).toEqual([id]);
-});
-
 test('writes and changes a skill, each with a click on the whole text', async () => {
   const skills = async () => (await netrobot.plugins.use('agents')).skills(person());
   const before = (await skills()).length;
@@ -154,7 +139,7 @@ test('writes and changes a skill, each with a click on the whole text', async ()
   });
   expect(await skills()).toHaveLength(before);
   const [change] = await netrobot.changes.waiting(person());
-  expect(change!.parts).toContainEqual({ label: 'Who uses it', text: 'Netro Assistant' });
+  expect(change!.parts).toContainEqual({ label: 'Who uses it', text: 'Netro' });
   // What cannot be seen is made visible.
   expect(change!.shown).toContain('Ask for the amount.[U+200B]');
   await click();
@@ -223,15 +208,15 @@ test('adding and deleting plugins waits for a click', async () => {
 });
 
 test('passes a task to another agent and brings back the answer', async () => {
-  await use('create_agent', { name: 'Inbox', instructions: 'Sort email.', skills: 'none' });
+  await use('create_agent', { name: 'Inbox', instructions: 'Sort email.' });
   await click();
   const answer = await use('ask_agent', { agent: 'inbox', task: 'What needs me?' });
   expect(answer).toEqual({ status: 'done', reply: 'Three emails need you.' });
   expect(await use('recent_activity')).toBeInstanceOf(Array);
 });
 
-test('no other agent can change NetroBot, and Netro can be made again', async () => {
-  const { id, gatewayIds } = await netro();
+test('no other agent can change NetroBot', async () => {
+  const { gatewayIds } = await netro();
   const list = await netrobot.plugins.use('agents');
   const other = await list.create(person(), {
     name: 'Other',
@@ -245,7 +230,4 @@ test('no other agent can change NetroBot, and Netro can be made again', async ()
   await expect(
     gateways.call(scope, { id: 'x/1', tool: 'stop_everything', input: {} }),
   ).rejects.toThrow('Only the main assistant');
-  await list.delete(person(), id);
-  await netrobot.main.make(person());
-  expect((await netro()).id).not.toBe(id);
 });

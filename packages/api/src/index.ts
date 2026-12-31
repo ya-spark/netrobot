@@ -21,8 +21,10 @@ export interface AppState {
   version: string;
   paused: boolean;
   agents: Agent[];
-  /** The main assistant was deleted, and can be made again. */
-  mainMissing: boolean;
+  /** Which of them is Netro, the main assistant. */
+  mainId?: Id;
+  /** Those at work right now. */
+  working: Id[];
   /** True until the owner has chosen an AI model to start with. */
   setup: boolean;
   /** The first chat, in which the main assistant asks who the person is, is still to be had. */
@@ -69,8 +71,6 @@ export interface IntroStep {
 /** What the person has said about themselves, and how their main assistant should be. */
 export interface Profile {
   about: string;
-  /** The main assistant's name. Empty if it was deleted. */
-  name: string;
   personality: string;
   /** What the main assistant keeps to. Permissions are what hold it back. */
   rules: string;

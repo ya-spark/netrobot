@@ -85,7 +85,7 @@ export class Tips {
     },
     {
       id: 'skills',
-      text: 'A skill tells an agent how to do a job, in plain words. You have some to start with, such as a resume writer, and can write your own.',
+      text: 'A skill tells me how to do a job, in plain words. You have some to start with, such as a resume writer, and can write your own.',
       label: 'See skills',
       to: 'skills',
       used: async (scope) =>

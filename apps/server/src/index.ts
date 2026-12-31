@@ -90,12 +90,9 @@ async function startCore(options: StartOptions): Promise<NetroBot> {
     version,
     ...(versions && { installed: { versions, platform: `${system}-${process.arch}` } }),
   });
-  // The first agent is made once. NetroBot still starts if that cannot be done.
+  // Netro is always there. NetroBot still starts if it cannot be made.
   await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the first agent', { reason: String(error) });
-  });
-  await core.main.rename(core.scopes.make(owner)).catch((error: unknown) => {
-    core.log('warn', 'core', 'Could not rename the main assistant', { reason: String(error) });
   });
   await core.gateways.default(core.scopes.make(owner)).catch((error: unknown) => {
     core.log('warn', 'core', 'Could not make the default gateway', { reason: String(error) });
