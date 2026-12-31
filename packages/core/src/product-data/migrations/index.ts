@@ -7,6 +7,7 @@ import * as libraries from './0012-libraries.js';
 import * as workflows from './0019-workflows.js';
 import * as happenings from './0020-happenings.js';
 import * as places from './0021-places.js';
+import * as seen from './0022-seen.js';
 
 /**
  * Every change to the tables that only NetroBot has, under the same rules as the runtime's own. No
@@ -21,4 +22,5 @@ export const migrations: Record<string, Required<Migration>> = {
   '0019-workflows': workflows,
   '0020-happenings': happenings,
   '0021-places': places,
+  '0022-seen': seen,
 };

@@ -1,4 +1,5 @@
 import type { Agent } from '@netro-runtime/contracts';
+import type { Unseen } from '@netrobot/api';
 import { useState } from 'react';
 import { call } from './api.js';
 import { Avatar } from './Avatar.js';
@@ -17,6 +18,8 @@ interface Props {
   count: number;
   /** How many chats with Netro Code wait for an answer. */
   codeAsks: number;
+  /** What ended while the person was looking at something else. */
+  unseen: Unseen;
   speaking: boolean;
   paused: boolean;
   main: Agent | undefined;
@@ -34,6 +37,7 @@ export function Menu(props: Props) {
     detail,
     count,
     codeAsks,
+    unseen,
     speaking,
     paused,
     main,
@@ -51,12 +55,16 @@ export function Menu(props: Props) {
   const link = (
     to: string,
     label: string,
-    { waits = 0, icon = to as Parameters<typeof Icon>[0]['name'] } = {},
+    { waits = 0, bad = false, icon = to as Parameters<typeof Icon>[0]['name'] } = {},
   ) => (
-    <a href={`#/${to}`} title={label} aria-current={screen === to ? 'page' : undefined}>
+    <a
+      href={`#/${to}`}
+      title={label}
+      aria-current={screen === to || (to === 'schedules' && screen === 'run') ? 'page' : undefined}
+    >
       <Icon name={icon} />
       <span className="name">{label}</span>
-      {waits > 0 && <b className="count">{waits}</b>}
+      {waits > 0 && <b className={bad ? 'count bad' : 'count'}>{waits}</b>}
     </a>
   );
   const person = (agent: Agent) => {
@@ -71,6 +79,14 @@ export function Menu(props: Props) {
         <Avatar agent={agent} speaking={busy} />
         <span className="name">{agent.name}</span>
         {agent === main && <span className="badge">{words.mainBadge}</span>}
+        {unseen.chats.some(({ agentId }) => agentId === agent.id) && (
+          <span
+            className="new-dot"
+            role="img"
+            aria-label={words.newAnswer}
+            title={words.newAnswer}
+          />
+        )}
       </a>
     );
   };
@@ -149,7 +165,7 @@ export function Menu(props: Props) {
           <h2>{words.work}</h2>
           {link('approvals', words.approvals, { waits: count })}
           {link('workflows', words.workflows)}
-          {link('schedules', words.schedules)}
+          {link('schedules', words.schedules, { waits: unseen.runs, bad: unseen.failed > 0 })}
           {link('code', words.code, { waits: codeAsks })}
           {link('activity', words.activity)}
           <h2>{words.setUp}</h2>

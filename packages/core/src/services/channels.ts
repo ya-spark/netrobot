@@ -22,6 +22,7 @@ import type {
 import type { Place, Sender } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
+import type { PastChats } from './past-chats.js';
 
 export interface ChannelsOptions {
   db: NetroBotDatabase;
@@ -30,6 +31,7 @@ export interface ChannelsOptions {
   events: EventHub;
   log: Log;
   jobs: Jobs;
+  pastChats: PastChats;
   gate: () => Gate;
   rules: () => Rules;
   plugins: () => Plugins;
@@ -241,6 +243,18 @@ export class Channels {
     return id;
   }
 
+  /** Says something to the owner's own account there. */
+  async tellOwner(channelId: string, text: string, key: string): Promise<void> {
+    const { workspaceId } = this.options.owner();
+    const row = await this.options.db
+      .selectFrom('senders')
+      .selectAll()
+      .where((is) => is.and({ workspaceId, channelId, state: 'owner' as const }))
+      .executeTakeFirst();
+    if (!row) throw new PluginFailure('not_found', 'None of the people there is the owner.');
+    await this.say(row, text, key);
+  }
+
   private async listen(channelId: string): Promise<void> {
     const scope = this.options.scopes.make({ workspaceId: 'home' });
     const channel = await this.options.plugins().use('channels', channelId);
@@ -317,7 +331,7 @@ export class Channels {
     if (command === '/chats' || command === '/open') {
       // Only the owner sees what was said before.
       if (row.state !== 'owner') return reply('Only the owner can do that.');
-      const { items } = await this.options.chats.list(owner, agent.id);
+      const { items } = await this.options.pastChats.list(owner, agent.id);
       const recent = items.slice(0, 10);
       if (command === '/chats') {
         const lines = recent.map(({ title }, at) => `${at + 1}. ${title}`);

@@ -26,6 +26,7 @@ import type {
   Memories,
   Profile,
   ProviderModels,
+  RunView,
   SentMessage,
   Sharing as Sharing_,
   Workflow,
@@ -211,6 +212,10 @@ export function api(
         agents,
         ...(main !== undefined && listed.some(({ id }) => id === main) && { mainId: main }),
         working: await core().working(me()),
+        unseen: {
+          ...(await core().scheduler.unseen(me())),
+          chats: await core().pastChats.unseen(me()),
+        },
         setup: await core().needsSetup(me()),
         intro: await core().intro.open(me()),
         ...(cap !== null && total >= cap * 0.8 && { nearCap: { spent: total, cap } }),
@@ -275,7 +280,7 @@ export function api(
     });
 
     routes.get<{ Querystring: { agentId: string; after?: string } }>('/api/chats', (request) =>
-      core().chats.list(me(), request.query.agentId, request.query.after),
+      core().pastChats.list(me(), request.query.agentId, request.query.after),
     );
     routes.get<Params>('/api/chats/:id', async (request): Promise<ChatView> => {
       const { id } = request.params;
@@ -287,13 +292,21 @@ export function api(
         after = page.next;
       } while (after !== undefined);
       const intro = await core().intro.step(me(), id);
+      const run = await core().scheduler.one(me(), { chatId: id });
       return {
         messages,
         jobs: await core().jobs.inChat(me(), id),
         trails: await core().trails.inChat(me().workspaceId, id),
         files: await core().chatFiles.inChat(me(), id),
         ...(intro && { intro }),
+        ...(run && { run }),
       };
+    });
+    routes.post<Params>('/api/chats/:id/seen', async (request) => {
+      const { id: chatId } = request.params;
+      await core().pastChats.see(me(), chatId);
+      await core().scheduler.see(me(), { chatId });
+      return {};
     });
     routes.delete<Params>('/api/chats/:id', async (request) => {
       for (const { job } of await core().jobs.inChat(me(), request.params.id)) {
@@ -315,6 +328,7 @@ export function api(
         if (!agent)
           throw Object.assign(new Error('That agent does not exist.'), { statusCode: 404 });
         const job = await core().jobs.send(me(), { agentId: agent.id, ...request.body });
+        await core().pastChats.carryOn(me(), job.chatId);
         return { jobId: job.id, chatId: job.chatId };
       },
     );
@@ -352,15 +366,20 @@ export function api(
       '/api/jobs/:id/redirect',
       body(['text'], { text }),
       async (request) => {
-        await core().jobs.redirect(me(), request.params.id, request.body.text);
+        const { id } = request.params;
+        await core().jobs.redirect(me(), id, request.body.text);
+        const chat = (await core().scheduler.one(me(), { jobId: id }))?.chat;
+        if (chat) await core().pastChats.carryOn(me(), chat.chatId);
         return {};
       },
     );
 
     /** Answers the same message again. */
-    routes.post<Params>('/api/jobs/:id/again', async (request) => ({
-      jobId: (await core().jobs.again(me(), request.params.id)).id,
-    }));
+    routes.post<Params>('/api/jobs/:id/again', async (request) => {
+      const { id, chatId } = await core().jobs.again(me(), request.params.id);
+      await core().pastChats.carryOn(me(), chatId);
+      return { jobId: id };
+    });
 
     const gateways = () => core().plugins.use('gateways');
     routes.get('/api/gateways', () => core().gateways.list(me()));
@@ -843,13 +862,39 @@ export function api(
     });
 
     routes.get('/api/schedules', () => core().scheduler.list(me()));
+    routes.get<Params & { Querystring: { after?: string } }>('/api/schedules/:id/runs', (request) =>
+      core().scheduler.runs(me(), request.params.id, request.query.after),
+    );
+    routes.post<Params & { Body: { paused: boolean } }>(
+      '/api/schedules/:id/paused',
+      body(['paused'], { paused: { type: 'boolean' } }),
+      async (request) => {
+        await core().scheduler.pause(me(), request.params.id, request.body.paused);
+        return {};
+      },
+    );
+    routes.get<Params>('/api/runs/:id', async (request): Promise<RunView> => {
+      const run = await core().scheduler.one(me(), { id: request.params.id });
+      if (!run) throw Object.assign(new Error('That run does not exist.'), { statusCode: 404 });
+      const workflow = run.workflowRunId && (await core().workflows.one(me(), run.workflowRunId));
+      return { run, ...(workflow && { workflow }) };
+    });
+    routes.post<Params>('/api/runs/:id/seen', async (request) => {
+      await core().scheduler.see(me(), { id: request.params.id });
+      return {};
+    });
+    /** "Mark all as seen". */
+    routes.post('/api/runs/seen', async () => {
+      await core().scheduler.see(me(), 'all');
+      return {};
+    });
     /** One of several forms. What else is allowed is said beside them, once for all. */
     const kind = (type: string, ...needs: string[]) => ({
       required: ['type', ...needs],
       properties: { type: { const: type } },
     });
     type NewRule = Omit<Rule, 'id'> & { id?: string };
-    routes.put<{ Body: NewRule & { newKey?: boolean } }>(
+    routes.put<{ Body: NewRule & { newKey?: boolean; alert?: string | null } }>(
       '/api/schedules',
       body(['name', 'on', 'start', 'paused'], {
         id: text,
@@ -880,6 +925,7 @@ export function api(
           ],
         },
         newKey: { type: 'boolean' },
+        alert: { type: ['string', 'null'], maxLength: 100 },
         start: {
           type: 'object',
           additionalProperties: false,
@@ -888,13 +934,14 @@ export function api(
         },
       }),
       async (request) => {
-        const { newKey, ...rule } = request.body;
-        return core().happenings.save(me(), rule, newKey);
+        const { newKey, alert, ...rule } = request.body;
+        const saved = await core().happenings.save(me(), rule, newKey);
+        if (alert !== undefined) await core().scheduler.setAlert(me(), saved.id, alert);
+        return saved;
       },
     );
     routes.post<Params>('/api/schedules/:id/run', async (request) => {
-      await core().scheduler.run(me(), request.params.id);
-      return {};
+      return { runId: await core().scheduler.run(me(), request.params.id) };
     });
     routes.delete<Params>('/api/schedules/:id', async (request) => {
       await core().happenings.delete(me(), request.params.id);

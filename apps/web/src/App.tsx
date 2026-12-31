@@ -6,7 +6,7 @@ import { AgentPage } from './AgentPage.js';
 import { Approvals } from './Approvals.js';
 import { MainId } from './Avatar.js';
 import { Permissions } from './Permissions.js';
-import { Schedules } from './Schedules.js';
+import { RunScreen, Schedules } from './Schedules.js';
 import { SkillsScreen } from './Skills.js';
 import { CodeScreen } from './Code.js';
 import { Chat } from './Chat.js';
@@ -56,7 +56,7 @@ export function App() {
   if (!state.value) {
     return <p className="center">{state.problem ?? words.loading}</p>;
   }
-  const { agents, paused, nearCap, setup, mainId, working, intro, codeAsks } = state.value;
+  const { agents, paused, nearCap, setup, mainId, working, intro, codeAsks, unseen } = state.value;
   if (setup) {
     // After setup the chat opens on the hello that was just written.
     const done = async () => {
@@ -79,6 +79,8 @@ export function App() {
     },
   };
   const chatting = !screen || screen === 'chat';
+  // An answer that is in sight is no news.
+  const openChat = chatting && !document.hidden ? second : undefined;
   const current = agents.find(({ id }) => id === first) ?? agents[0];
   const main = agents.find(({ id }) => id === mainId);
   const opened = agents.find(({ id }) => id === first);
@@ -93,6 +95,7 @@ export function App() {
           detail={first}
           count={count}
           codeAsks={codeAsks}
+          unseen={{ ...unseen, chats: unseen.chats.filter((one) => one.chatId !== openChat) }}
           speaking={speaking}
           paused={paused}
           main={main}
@@ -123,6 +126,7 @@ export function App() {
               main={current === main}
               intro={intro}
               reloadState={state.reload}
+              unseen={unseen}
             />
           )}
           {screen === 'approvals' && <Approvals {...questions} />}
@@ -132,7 +136,12 @@ export function App() {
           {screen === 'libraries' && <Libraries agents={agents} />}
           {screen === 'skills' && main && <SkillsScreen main={main} reload={state.reload} />}
           {screen === 'workflows' && <Workflows agents={agents} />}
-          {screen === 'schedules' && <Schedules agents={agents} />}
+          {screen === 'schedules' && (
+            <Schedules agents={agents} id={first} tab={second} reloadState={state.reload} />
+          )}
+          {screen === 'run' && first && (
+            <RunScreen key={first} id={first} agents={agents} reloadState={state.reload} />
+          )}
           {screen === 'code' && (
             <CodeScreen folder={first} chatId={second} reloadState={state.reload} />
           )}

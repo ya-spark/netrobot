@@ -243,6 +243,12 @@ export class Workflows {
     return { state: run.state, ...(note && { note }) };
   }
 
+  /** One run, with its steps. */
+  async one(scope: Scope, runId: Id): Promise<WorkflowRun | undefined> {
+    this.person(scope);
+    return this.find(runId);
+  }
+
   /** Stops a run, with the task or question it is at. */
   async end(scope: Scope, runId: Id): Promise<void> {
     this.person(scope);
@@ -645,6 +651,13 @@ export class Workflows {
       .select('id')
       .where((is) => is.and({ workspaceId, workflowId }))
       .where('state', '!=', 'running')
+      // A schedule shows every one of its runs.
+      .where('id', 'not in', (from) =>
+        from
+          .selectFrom('runs')
+          .select((is) => is.ref('jobId').$notNull().as('jobId'))
+          .where('jobId', 'is not', null),
+      )
       .orderBy('at', 'desc')
       .limit(1000)
       .offset(mostRuns)

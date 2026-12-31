@@ -150,7 +150,7 @@ test('a schedule can start one, and says how it ended', async () => {
   await netrobot.scheduler.run(person(), ruleId);
   await vi.waitFor(async () => {
     const [schedule] = await netrobot.scheduler.list(person());
-    expect(schedule!.runs).toMatchObject([{ state: 'done' }]);
+    expect(schedule!.last).toMatchObject({ state: 'done', workflowRunId: expect.any(String) });
   });
   expect(await last()).toMatchObject({ from: 'schedule', state: 'done' });
 });

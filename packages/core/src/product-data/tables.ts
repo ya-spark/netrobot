@@ -54,7 +54,7 @@ export interface NetroBotTables extends Tables {
     at: string;
   };
 
-  /** When each schedule runs next, and the chat its work goes to. */
+  /** When each schedule runs next. Before each run had its own chat, they all wrote to this one. */
   schedules: {
     workspaceId: Id;
     ruleId: Id;
@@ -75,6 +75,18 @@ export interface NetroBotTables extends Tables {
     nextTry: Time | null;
     note: string | null;
   };
+
+  /** When a run was over, and whether the person has looked at it. */
+  runEnds: { workspaceId: Id; runId: Id; at: Time; seen: number };
+
+  /** Chats of runs that the person has not carried on, which are not among the past chats. */
+  runChats: { workspaceId: Id; chatId: Id; ruleId: Id };
+
+  /** Chats with an answer that the person has not looked at. */
+  unseenChats: { workspaceId: Id; chatId: Id };
+
+  /** The channel that says when a run of a schedule did not work. */
+  scheduleAlerts: { workspaceId: Id; ruleId: Id; channelId: string };
 
   /** Steps that run the same way every time. They are kept as JSON. */
   workflows: { workspaceId: Id; id: Id; name: string; steps: string };

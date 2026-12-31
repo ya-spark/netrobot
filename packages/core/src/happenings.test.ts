@@ -65,15 +65,18 @@ const save = (
     ...more,
   });
 const only = async () => (await netrobot.scheduler.list(person()))[0]!;
+const runs = async () => (await netrobot.scheduler.runs(person(), (await only()).rule.id)).items;
 const ran = (times: number) =>
   vi.waitFor(async () => {
-    const { runs } = await only();
-    expect(runs.filter(({ state }) => state === 'done')).toHaveLength(times);
+    expect((await runs()).filter(({ state }) => state === 'done')).toHaveLength(times);
   });
+/** What the agent was told, the first time first. */
 const asked = async () => {
-  const { chatId } = await only();
-  const { items } = await netrobot.chats.messages(person(), chatId!);
-  return items.filter(({ from }) => from === 'user').map(({ text }) => text);
+  const all = (await runs()).toReversed().flatMap(({ chat }) => chat ?? []);
+  const said = all.map(({ chatId }) => netrobot.chats.messages(person(), chatId));
+  return (await Promise.all(said)).flatMap(({ items }) =>
+    items.filter(({ from }) => from === 'user').map(({ text }) => text),
+  );
 };
 
 test('one event starts one run, even if it is delivered twice', async () => {
@@ -136,7 +139,7 @@ test('a condition that does not fit starts nothing', async () => {
   );
   await netrobot.happenings.receive(id, key!, 'An advert', 'one');
   await netrobot.happenings.tick();
-  expect((await only()).runs).toEqual([]);
+  expect(await runs()).toEqual([]);
   answer = 'Yes, it does.';
   await netrobot.happenings.receive(id, key!, 'A job for you', 'two');
   await ran(1);
@@ -170,7 +173,7 @@ test('new mail starts work once, and what was there before does not', async () =
     };
     await save('mail');
     await later();
-    expect((await only()).runs).toEqual([]);
+    expect(await runs()).toEqual([]);
     // One answer in a thread that was there, and one that the person sent themselves.
     threads = [thread('t1', 'm2'), thread('t2', 'm3', ['SENT'])];
     await later();
@@ -178,7 +181,7 @@ test('new mail starts work once, and what was there before does not', async () =
     expect((await asked())[0]).toContain('free on Friday');
     await later();
     await ran(1);
-    const { id } = await only().then(({ chatId }) => ({ id: chatId! }));
+    const id = (await runs())[0]!.chat!.chatId;
     const saved = await netrobot.origins.saved(person(), 'gmail');
     expect(saved.chats.map((chat) => chat.id)).toEqual([id]);
   } finally {
@@ -189,7 +192,7 @@ test('new mail starts work once, and what was there before does not', async () =
 test('says once when the mail cannot be looked at', async () => {
   await save('mail');
   await netrobot.happenings.tick();
-  expect((await only()).runs).toMatchObject([
+  expect(await runs()).toMatchObject([
     { state: 'missed', note: expect.stringContaining('no gateway with Gmail') },
   ]);
 });
