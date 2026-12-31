@@ -139,7 +139,9 @@ export function App() {
             <Libraries agents={agents} path={route.slice(1).filter(Boolean)} />
           )}
           {screen === 'skills' && main && <SkillsScreen main={main} reload={state.reload} />}
-          {screen === 'workflows' && <Workflows agents={agents} />}
+          {screen === 'workflows' && (
+            <Workflows agents={agents} path={route.slice(1).filter(Boolean)} />
+          )}
           {screen === 'schedules' && (
             <Schedules agents={agents} id={first} tab={second} reloadState={state.reload} />
           )}

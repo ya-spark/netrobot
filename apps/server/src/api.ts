@@ -13,6 +13,7 @@ import {
   memoryOf,
   type Message,
   isPluginError,
+  PluginFailure,
   type Price,
   type Rule,
   type Scope,
@@ -1022,8 +1023,15 @@ export function api(
       );
     });
 
-    routes.get('/api/workflows', () => core().workflows.list(me()));
-    /** The runs that are under way. */
+    routes.get('/api/workflows', () => core().workflows.rows(me()));
+    routes.get<Params>('/api/workflows/:id', (request) =>
+      core().workflows.page(me(), request.params.id),
+    );
+    routes.get<Params>('/api/workflows/runs/:id', async (request) => {
+      const run = await core().workflows.one(me(), request.params.id);
+      if (!run) throw new PluginFailure('not_found', 'That run does not exist.');
+      return run;
+    });
     routes.put<{ Body: Omit<Workflow, 'id'> & { id?: string } }>(
       '/api/workflows',
       body(['name', 'steps'], {
@@ -1040,8 +1048,32 @@ export function api(
               text,
               tool: text,
               input: { type: 'object' },
+              id: { type: 'string', pattern: '^[\\w-]{1,60}$' },
+              ...{ next: text, yes: text, no: text },
+              at: {
+                type: 'object',
+                required: ['x', 'y'],
+                additionalProperties: false,
+                properties: { x: { type: 'number' }, y: { type: 'number' } },
+              },
+              test: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['by', 'text'],
+                properties: {
+                  by: { enum: ['agent', 'words'] },
+                  agentId: text,
+                  text,
+                  is: { enum: ['has', 'same', 'more', 'less', 'empty'] },
+                  value: { type: 'string', maxLength: 1000 },
+                },
+                if: { properties: { by: { const: 'agent' } } },
+                then: { required: ['agentId'] },
+                else: { required: ['is', 'value'] },
+              },
             },
             oneOf: [
+              kind('if', 'test'),
               kind('agent', 'agentId', 'text'),
               kind('tool', 'agentId', 'tool', 'input'),
               kind('approval', 'text'),

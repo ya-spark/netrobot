@@ -6,13 +6,13 @@ import type {
   Schedule,
   ScheduledRun,
   Sender,
-  WorkflowView,
+  WorkflowRow,
 } from '@netrobot/api';
 import { type FormEvent, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Icon } from './Icon.js';
 import { Tabs } from './Tabs.js';
-import { RunSteps } from './Workflows.js';
+import { RunChart } from './Workflows.js';
 import { words } from './words.js';
 import { served } from './base.js';
 
@@ -66,7 +66,7 @@ const Access = ({ id, secret }: { id: string; secret: string }) => (
 function ScheduleForm(props: {
   saved?: Schedule;
   agents: Agent[];
-  workflows: WorkflowView[];
+  workflows: WorkflowRow[];
   reload(): Promise<void>;
 }) {
   const { saved, agents, workflows, reload } = props;
@@ -164,7 +164,7 @@ function ScheduleForm(props: {
                   {agent.name}
                 </option>
               ))}
-              {workflows.map(({ workflow }) => (
+              {workflows.map((workflow) => (
                 <option key={workflow.id} value={`workflow:${workflow.id}`}>
                   {words.runWorkflow(workflow.name)}
                 </option>
@@ -403,9 +403,7 @@ export function RunScreen(props: { id: string; agents: Agent[]; reloadState(): P
       <h1>{run.name || words.schedules}</h1>
       <RunBar run={run} />
       {workflow ? (
-        <div className="card">
-          <RunSteps run={workflow} agents={agents} />
-        </div>
+        <RunChart run={workflow} agents={agents} />
       ) : (
         run.state !== 'missed' && <p className="quiet">{words.chatGone}</p>
       )}
@@ -543,7 +541,7 @@ export function Schedules(props: {
 }) {
   const { agents, id, tab, reloadState } = props;
   const { value, problem, reload } = useLoaded<Schedule[]>('/api/schedules', 5000);
-  const flows = useLoaded<WorkflowView[]>('/api/workflows');
+  const flows = useLoaded<WorkflowRow[]>('/api/workflows');
   const given = { agents, workflows: flows.value ?? [], reload };
   if (id === 'new') {
     return (

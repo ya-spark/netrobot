@@ -41,7 +41,13 @@ import { Starters } from './services/starters.js';
 import { Team } from './services/team.js';
 import { Tips } from './services/tips.js';
 import { type Installed, Updates } from './services/updates.js';
-import { failure, isWorkflowTask, Workflows, workflowWords } from './services/workflows.js';
+import {
+  failure,
+  lastOutput,
+  isWorkflowTask,
+  Workflows,
+  workflowWords,
+} from './services/workflows.js';
 
 const ownVersion = '0.5.0';
 
@@ -694,7 +700,7 @@ export class NetroBot {
     if (run.from === 'person' || run.state === 'stopped') return;
     const text =
       run.state === 'done'
-        ? `The workflow "${run.name}" finished:\n\n${run.steps.at(-1)?.output ?? ''}`.slice(0, 1000)
+        ? `The workflow "${run.name}" finished:\n\n${lastOutput(run)}`.slice(0, 1000)
         : `The workflow "${run.name}" stopped. ${failure(run) ?? ''}`;
     await this.tell(text.trim(), `workflow/${run.id}`);
   }
