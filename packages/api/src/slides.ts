@@ -114,7 +114,8 @@ export interface SlideLine {
 /** The lines of a text, with what is between two stars in bold. */
 export const linesOf = (text: string): SlideLine[] =>
   text.split('\n').map((line) => {
-    const [, space, rest] = /^(\s*)[-*•]\s+(.*)$/.exec(line) ?? [];
+    const [mark, space] = /^(\s*)[-*•]\s/.exec(line) ?? [];
+    const rest = mark === undefined ? undefined : line.slice(mark.length).trimStart();
     const words = rest ?? line;
     const runs = words
       .split(/(\*\*[^*]+\*\*)/)
