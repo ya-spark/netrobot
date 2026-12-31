@@ -48,13 +48,14 @@ function ask(path: string, headers: Record<string, string>, body?: object) {
 const signIn = (headers: Record<string, string>, password: string) =>
   ask('/api/auth/sign-in', headers, { password });
 
-test('the public address refuses until the password is chosen on this computer', async () => {
-  const early = await signIn(proxied, 'open sesame');
-  expect(early).toMatchObject({ status: 403, cookie: '' });
-  const { cookie } = await signIn({}, 'open sesame');
-  const session = cookie.split(';')[0]!;
-  await ask('/api/auth/password', { cookie: session }, { password: 'my own password' });
-  expect((await ask('/api/auth', proxied)).status).toBe(200);
+test('from outside, the first password only serves to choose another', async () => {
+  const first = await signIn(proxied, 'open sesame');
+  expect(first.status).toBe(200);
+  const headers = { ...proxied, cookie: first.cookie.split(';')[0]! };
+  expect((await ask('/api/state', headers)).status).toBe(401);
+  const chosen = await ask('/api/auth/password', headers, { password: 'my own password' });
+  expect(chosen.status).toBe(200);
+  expect((await signIn(proxied, 'open sesame')).status).toBe(401);
 });
 
 test('the cookie of the public address is for its path and HTTPS only', async () => {
