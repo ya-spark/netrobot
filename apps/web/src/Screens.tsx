@@ -1,3 +1,4 @@
+import { ChangePassword } from '@netro-auth/core/pages';
 import type { Activity, Agent, Page, PluginForm, Template } from '@netro-runtime/contracts';
 import type { ActivityEntry, GatewayView, LibraryView, Memories } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
@@ -430,6 +431,7 @@ const parts: [string, string][] = [
   ['general', words.general],
   ['costs', words.costs],
   ['devices', words.otherDevices],
+  ['password', words.password],
   ['backups', words.backups],
   ['updates', words.updates],
 ];
@@ -445,6 +447,7 @@ export function Settings({ agents, tab }: { agents: Agent[]; tab?: string | unde
       {now === 'general' && value && <SettingsForm saved={value} />}
       {now === 'costs' && <CostsCard agents={agents} />}
       {now === 'devices' && <SharingCard />}
+      {now === 'password' && <ChangePassword recovery={words.keepCode} />}
       {now === 'backups' && <BackupCard />}
       {now === 'updates' && <UpdateCard />}
     </section>

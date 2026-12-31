@@ -33,7 +33,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 
 test('the owner gives an agent a folder, changes what it may do there, and takes it away', async () => {
   await expect(call('/api/agents/x/folders')).rejects.toMatchObject({ status: 401 });
-  await call('/api/auth/sign-in', 'POST', { password: 'netrobot' });
+  await call('/api/auth/sign-in', 'POST', { username: 'netro', password: 'netro' });
   await call('/api/auth/password', 'POST', { password: 'my own password' });
   const [agent] = (await call<{ agents: Agent[] }>('/api/state')).agents;
   const folders = `/api/agents/${agent!.id}/folders`;

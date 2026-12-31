@@ -40,7 +40,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 test('the owner makes a library, adds a file and a folder, and gives it to an agent', async () => {
   await expect(call('/api/libraries')).rejects.toMatchObject({ status: 401 });
   await expect(call('/api/folders')).rejects.toMatchObject({ status: 401 });
-  await call('/api/auth/sign-in', 'POST', { password: 'netrobot' });
+  await call('/api/auth/sign-in', 'POST', { username: 'netro', password: 'netro' });
   await call('/api/auth/password', 'POST', { password: 'my own password' });
 
   const papers = join(base, 'Papers');
