@@ -1,5 +1,4 @@
 import {
-  firstPassword,
   type PasswordPlace,
   PasswordRefused,
   Passwords,
@@ -22,7 +21,7 @@ const owner: User = { id: 'owner', name: 'Owner', role: 'owner' };
 const workspace: Workspace = { id: 'home', name: 'Home', ownerId: owner.id };
 
 async function accounts(core: Core, now: () => number): Promise<Accounts> {
-  const passwords = new Passwords({ first: firstPassword(), now });
+  const passwords = new Passwords(now);
   // Read each time, because the command line can change it while NetroBot runs.
   const at = (scope: Scope): PasswordPlace => ({
     get: async () =>
@@ -42,14 +41,14 @@ async function accounts(core: Core, now: () => number): Promise<Accounts> {
       },
       required: ['username', 'password'],
       // Only while that is so. The server shows it to nobody outside this computer.
-      ...((await passwords.isStandard(at(scope))) && {
-        description: `The username is "${standard.username}" and the password is "${standard.password}", until you change it.`,
+      ...((await at(scope).get()) === undefined && {
+        description: `First time here? The username is "${standard.username}" and the password is "${standard.password}". You then choose your own.`,
       }),
     }),
     async signIn(scope, details) {
       const given = (details ?? {}) as { username?: Json; password?: Json };
       const result = await passwords.check(at(scope), given);
-      if (result.ok) return { user: owner };
+      if (result.ok) return { user: owner, ...(result.mustChange && { mustChange: true }) };
       const { refused, retryAfter } = result;
       return { refused, ...(retryAfter !== undefined && { retryAfter }) };
     },

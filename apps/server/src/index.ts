@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { firstPassword } from '@netro-auth/core';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import { PluginFailure } from '@netro-runtime/contracts';
@@ -163,8 +162,6 @@ export async function startServer(options: StartOptions = {}): Promise<{
   stop: () => Promise<void>;
 }> {
   const { port = 4310, webRoot } = options;
-  // Says at once what is wrong with NETRO_PASSWORD, and not only when someone signs in.
-  firstPassword();
   const folder = dataFolder(options.data);
   await prepareFolder(folder);
   await preparePython(folder.pluginData);

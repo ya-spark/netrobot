@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { readCookie, standard, writeCookie } from '@netro-auth/core';
+import { readCookie, writeCookie } from '@netro-auth/core';
 import type { SignInState } from '@netro-auth/core/pages';
 import {
   type Agent,
@@ -141,13 +141,12 @@ export function api(
 
     routes.get('/api/auth', async (request): Promise<SignInState> => {
       const session = await core().session(cookie(request));
-      // It is there while the password is the one that everyone knows.
-      const hint = await core().signInHint();
+      // It has the standard password, so only this computer shows it.
+      const hint = session || !isLocal(request) ? undefined : await core().signInHint();
       return {
         signedIn: session !== undefined,
         mustChange: session?.mustChange === true,
-        ...(hint && session && { isStandard: true }),
-        ...(hint && !session && isLocal(request) && { hint }),
+        ...(hint && { hint }),
       };
     });
     const secret = { type: 'string', maxLength: 200 };
@@ -161,18 +160,6 @@ export function api(
       async (request, reply) => {
         const result = await core().signIn(request.body);
         if ('refused' in result) return refuse(reply, result);
-        // Everyone knows the standard password, so it opens nothing from outside this computer.
-        const isKnown = !isLocal(request) && request.body.password === standard.password;
-        if (
-          isKnown ||
-          (publicAddress(request) && (await core().session(result.token))?.mustChange)
-        ) {
-          await core().signOut(result.token);
-          return reply.code(403).send({
-            message:
-              'Everyone knows the standard password, so it works only on the computer that runs NetroBot. Change it there first, or set NETRO_PASSWORD.',
-          });
-        }
         reply.header('set-cookie', keep(request, result.token));
         return {};
       },

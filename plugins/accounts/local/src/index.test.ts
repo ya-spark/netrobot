@@ -18,10 +18,10 @@ async function start() {
   return { plugin, scope, sign, pass: (seconds: number) => (time += seconds * 1000) };
 }
 
-test('the standard password works until the owner chooses another', async () => {
+test('the standard password works once, only to be changed', async () => {
   const { plugin, scope, sign } = await start();
   const hint = async () => (await plugin.signInForm(scope)) as { description?: string };
-  expect(await sign('netro')).toEqual({ user: expect.objectContaining({ id: 'owner' }) });
+  expect(await sign('netro')).toMatchObject({ user: { id: 'owner' }, mustChange: true });
   expect((await hint()).description).toContain('"netro"');
   expect(await plugin.signIn(scope, { username: 'sam', password: 'netro' })).toMatchObject({
     refused: expect.any(String),
@@ -29,7 +29,7 @@ test('the standard password works until the owner chooses another', async () => 
   await expect(plugin.setPassword(scope, 'owner', 'short')).rejects.toThrow('at least 8');
   await plugin.setPassword(scope, 'owner', 'my own password');
   expect(await sign('netro')).toMatchObject({ refused: expect.any(String) });
-  expect(await sign('my own password')).toMatchObject({ user: { id: 'owner' } });
+  expect(await sign('my own password')).not.toHaveProperty('mustChange');
   expect(await hint()).not.toHaveProperty('description');
 });
 

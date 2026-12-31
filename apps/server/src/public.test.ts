@@ -48,13 +48,14 @@ function ask(path: string, headers: Record<string, string>, body?: object) {
 const signIn = (headers: Record<string, string>, password: string) =>
   ask('/api/auth/sign-in', headers, { password });
 
-test('the public address refuses until the password is chosen on this computer', async () => {
-  const early = await signIn(proxied, 'open sesame');
-  expect(early).toMatchObject({ status: 403, cookie: '' });
-  const { cookie } = await signIn({}, 'open sesame');
-  const session = cookie.split(';')[0]!;
-  await ask('/api/auth/password', { cookie: session }, { password: 'my own password' });
-  expect((await ask('/api/auth', proxied)).status).toBe(200);
+test('from outside, the first password only serves to choose another', async () => {
+  const first = await signIn(proxied, 'open sesame');
+  expect(first.status).toBe(200);
+  const headers = { ...proxied, cookie: first.cookie.split(';')[0]! };
+  expect((await ask('/api/state', headers)).status).toBe(401);
+  const chosen = await ask('/api/auth/password', headers, { password: 'my own password' });
+  expect(chosen.status).toBe(200);
+  expect((await signIn(proxied, 'open sesame')).status).toBe(401);
 });
 
 test('the cookie of the public address is for its path and HTTPS only', async () => {
@@ -76,35 +77,4 @@ test.each([
 
 test('the recovery page stays on this computer', async () => {
   expect((await ask('/recovery', proxied)).status).toBe(403);
-});
-
-/** Another NetroBot, with the sign-in that it comes with. */
-async function withOwn(work: () => Promise<void>) {
-  const folder = await mkdtemp(join(tmpdir(), 'netrobot-public-'));
-  const plugins = fileURLToPath(new URL('../../../plugins', import.meta.url));
-  const main = server;
-  server = await startServer({ port: 0, data: folder, bundled: plugins });
-  try {
-    await work();
-  } finally {
-    await server.stop();
-    server = main;
-    await rm(folder, { recursive: true, maxRetries: 5 });
-  }
-}
-
-test('the standard password works only on this computer', () =>
-  withOwn(async () => {
-    expect(await signIn(proxied, 'netro')).toMatchObject({ status: 403, cookie: '' });
-    expect(await signIn({}, 'netro')).toMatchObject({ status: 200 });
-  }));
-
-test('the password that the server was set up with works from outside', async () => {
-  vi.stubEnv('NETRO_PASSWORD', 'short');
-  await expect(startServer({ port: 0, data })).rejects.toThrow('NETRO_PASSWORD');
-  vi.stubEnv('NETRO_PASSWORD', 'from the server');
-  await withOwn(async () => {
-    expect((await signIn(proxied, 'netro')).status).toBe(401);
-    expect((await signIn(proxied, 'from the server')).status).toBe(200);
-  });
 });

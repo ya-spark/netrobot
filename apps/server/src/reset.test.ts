@@ -30,13 +30,18 @@ const signIn = async (password: string) => {
 
 test('a changed or reset password signs everyone out, keeps what there was, and is recorded', async () => {
   const first = await signIn('netro');
-  expect(await (await send('/api/auth', first)).json()).toMatchObject({ isStandard: true });
+  expect(await (await send('/api/auth', first)).json()).toMatchObject({ mustChange: true });
   const password = 'the first password';
-  const wrong = await send('/api/auth/password', first, { password });
-  expect(wrong.status).toBe(401);
-  const changed = await send('/api/auth/password', first, { password, current: 'netro' });
-  expect(await changed.json()).toMatchObject({ recoveryCode: expect.any(String) });
   expect((await send('/api/state', first)).status).toBe(401);
+  const chosen = await send('/api/auth/password', first, { password: 'my own password' });
+  expect(await chosen.json()).toMatchObject({ recoveryCode: expect.any(String) });
+  const mine = chosen.headers.get('set-cookie')!.split(';')[0]!;
+  const wrong = await send('/api/auth/password', mine, { password });
+  expect(wrong.status).toBe(401);
+  const current = 'my own password';
+  const changed = await send('/api/auth/password', mine, { password, current });
+  expect(changed.status).toBe(200);
+  expect((await send('/api/state', mine)).status).toBe(401);
   const session = changed.headers.get('set-cookie')!.split(';')[0]!;
   const agents = async (cookie: string) =>
     ((await (await send('/api/state', cookie)).json()) as { agents: unknown[] }).agents;

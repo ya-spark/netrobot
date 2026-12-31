@@ -18,7 +18,7 @@ This works on Windows, Mac and Linux.
    The first start installs what it needs and builds NetroBot.
 
 3. Open the address it shows, normally http://127.0.0.1:4310.
-4. Sign in with the username `netro` and the password `netro`. You can change the password in **Settings**.
+4. Sign in with the username `netro` and the password `netro`, and choose your own.
 
 Leave the terminal open while you use NetroBot, and press Ctrl+C to stop it. To start it again, run `npm start` in the `netrobot` folder. To get newer code, stop NetroBot and run `git pull`, `npm ci` and `npm start`.
 
@@ -76,7 +76,7 @@ Then open http://localhost:4310 on your own computer. Do not open the port in th
 
 You can put NetroBot on a public address, such as `https://example.com/netrobot`. Anyone who finds it can try your password, and whoever signs in can use your accounts and run code where NetroBot runs, so choose a long one.
 
-1. Set `NETRO_PASSWORD` to a password of your own before the first start, and sign in as `netro`. Or change the password on the computer that runs NetroBot. The public address refuses the standard password, because everyone knows it.
+1. Sign in as `netro` with the password `netro`, and choose your own, before you make the address public. Until then, whoever finds it can do that instead of you.
 2. Set `NETROBOT_PUBLIC_URL` to the address. Separate several with commas.
 3. Run a proxy on the same computer that adds HTTPS, removes the path (`/netrobot`) and passes on the host name, as Caddy does. Send `/netrobot` to `/netrobot/`.
 

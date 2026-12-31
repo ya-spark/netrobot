@@ -1,7 +1,7 @@
 # Your first ten minutes
 
 1. **Install NetroBot.** For now, [run it from the code](install.md).
-2. **Sign in** with the username `netro` and the password `netro`. You can change the password under **Settings**, **Password**. Keep the recovery code it then shows.
+2. **Sign in** with the username `netro` and the password `netro`, and choose your own. Keep the recovery code it shows. You can change the password later under **Settings**, **Password**.
 3. **Choose an AI model.** Paste a key for Claude, OpenAI, Gemini or AWS Bedrock (Claude and Llama on your AWS account), or use a model on your computer through [Ollama](https://ollama.com). The AI company charges for what you use; a local model costs nothing. The [key guide](keys.md) shows each step.
 4. **Say hello to Netro Assistant**, your main assistant. Ask it for what you need, such as "Create an agent for job applications". When it wants to change something, a card shows exactly what, and nothing happens until you press the button.
 
