@@ -18,7 +18,6 @@ type Kept = Pick<Profile, 'about' | 'personality' | 'rules'>;
 export type ProfileChange = Partial<Omit<Profile, 'tips'>>;
 
 const longest = { about: 1000, personality: 500, rules: 2000 };
-const longestName = 40;
 
 const checkInTask = `Write my morning summary. Use your tools to see what has happened since
 yesterday and what is waiting for me. Put what needs me first, and keep it short. If there is
@@ -44,7 +43,6 @@ export class ProfileService {
     const rule = await this.checkIn(scope);
     return {
       ...(await this.kept(workspaceId)),
-      name: (await this.assistant(scope))?.name ?? '',
       checkIn: rule && !rule.paused ? timeOf(rule) : null,
     };
   }
@@ -61,16 +59,7 @@ export class ProfileService {
       }
       kept[part] = text;
     }
-    const name = change.name?.trim();
-    if (name !== undefined && (name === '' || name.length > longestName)) {
-      throw new PluginFailure('invalid', `Give just a name, of at most ${longestName} characters.`);
-    }
     if (change.checkIn !== undefined) await this.setCheckIn(scope, change.checkIn, timeZone);
-    if (name !== undefined) {
-      const agent = await this.assistant(scope);
-      const agents = await this.options.plugins().use('agents');
-      if (agent && agent.name !== name) await agents.update(scope, agent.id, { name });
-    }
     await setOption(this.options.db, workspaceId, option, { ...kept });
   }
 
@@ -105,7 +94,7 @@ export class ProfileService {
     }
     if (isMain) {
       parts.push(
-        'The user can change your name, how you talk, your rules and what you know about them on the Profile screen. You cannot change those yourself.',
+        'The user can change how you talk, your rules and what you know about them on the Profile screen. You cannot change those yourself.',
       );
     }
     return parts.join('\n\n');
@@ -129,8 +118,8 @@ export class ProfileService {
     }
     const [, hour, minute] = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(at) ?? [];
     if (hour === undefined) throw new PluginFailure('invalid', 'Choose a time, such as 08:00.');
-    const agent = await this.assistant(scope);
-    if (!agent) throw new PluginFailure('not_found', 'The main assistant was deleted.');
+    const agent = await this.options.main().find(scope);
+    if (!agent) throw new PluginFailure('not_found', 'The main assistant is missing.');
     // Days chosen on the Schedules screen stay as they are.
     const days = (before && cronOf(before)?.days) ?? '* * *';
     const id = await scheduler.save(scope, {
@@ -141,12 +130,6 @@ export class ProfileService {
       paused: false,
     });
     await setOption(this.options.db, scope.workspaceId, checkInOption, id);
-  }
-
-  private async assistant(scope: Scope) {
-    const id = await this.options.main().id(scope.workspaceId);
-    if (id === undefined) return undefined;
-    return (await this.options.plugins().use('agents')).get(scope, id);
   }
 
   private async kept(workspaceId: Id): Promise<Kept> {

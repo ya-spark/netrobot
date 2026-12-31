@@ -1,7 +1,8 @@
 import type { Agent, ChatFile, Gateway, PluginForm, Skill } from '@netro-runtime/contracts';
 import type { LibraryView, Memories } from '@netrobot/api';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { MainId } from './Avatar.js';
 import { Copy } from './Copy.js';
 import { Drop } from './Drop.js';
 import { Folders } from './Folders.js';
@@ -293,9 +294,12 @@ function Choices(props: {
   );
 }
 
+export type AgentPart = 'gateways' | 'libraries' | 'memories' | 'skills';
+
 /** What an agent is connected to. Each tick counts at once. */
-export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(): void }) {
-  const { agent, reload, close } = props;
+export function AgentParts(props: { agent: Agent; parts: AgentPart[]; reload(): Promise<void> }) {
+  const { agent, parts, reload } = props;
+  const mainId = useContext(MainId);
   const gateways = useLoaded<Gateway[]>('/api/gateways');
   const plugins = useLoaded<PluginForm[]>('/api/plugins');
   const libraries = useLoaded<LibraryView[]>('/api/libraries');
@@ -324,74 +328,117 @@ export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(
   /** Its own memory first, which has the same id for every agent. */
   const places = memories.value && [
     { id: 'own', name: words.ownMemory },
-    ...memories.value.places.filter(({ id }) => id !== agent.id),
+    ...memories.value.places.filter(
+      ({ id, kind }) => id !== agent.id && id !== mainId && kind !== 'project',
+    ),
   ];
 
   const pluginName = (id: string) => plugins.value?.find((plugin) => plugin.id === id)?.name ?? id;
   const failed =
     problem ?? gateways.problem ?? libraries.problem ?? memories.problem ?? skills.problem;
   return (
-    <Pane title={words.connectedTo(agent.name)} close={close}>
+    <>
       {failed && (
         <p className="notice" role="alert">
           {failed}
         </p>
       )}
-      <Choices
-        title={words.gateways}
-        about={words.gatewaysAbout}
-        link="#/gateways"
-        none={words.noGateway}
-        all={gateways.value?.map(({ id, name, tools }) => ({
-          id,
-          name,
-          about: tools
-            .map(({ pluginId }) => pluginName(pluginId))
-            .filter((tool) => tool !== name)
-            .join(', '),
-        }))}
-        chosen={having(agent.gatewayIds, gateways.value)}
-        disabled={busy}
-        choose={(gatewayIds) => change({ gatewayIds })}
-      />
-      <Choices
-        title={words.libraries}
-        about={words.librariesAbout}
-        link="#/libraries"
-        none={words.noLibraries}
-        all={libraries.value?.map(({ id, name, files, folders }) => ({
-          id,
-          name,
-          about: words.files(files.length + folders.reduce((sum, folder) => sum + folder.files, 0)),
-        }))}
-        chosen={(libraries.value ?? [])
-          .filter(({ agentIds }) => agentIds.includes(agent.id))
-          .map(({ id }) => id)}
-        disabled={busy}
-        choose={(libraryIds) =>
-          void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds }))
-        }
-      />
-      <Folders key={agent.id} agentId={agent.id} />
-      <Choices
-        title={words.memories}
-        about={words.memoriesNote}
-        link="#/memory"
-        none=""
-        all={places}
-        chosen={having(agent.memoryIds ?? ['own', 'shared'], places)}
-        disabled={busy}
-        choose={(memoryIds) => change({ memoryIds })}
-      />
-      <Choices
-        title={words.skills}
-        about={words.skillsAbout}
-        link="#/skills"
-        none={words.noSkills}
-        all={skills.value?.map(({ id, name, description }) => ({ id, name, about: description }))}
-        chosen={having(agent.skillIds, skills.value)}
-        disabled={busy}
-        choose={(skillIds) => change({ skillIds })}
+      {parts.includes('gateways') && (
+        <>
+          {' '}
+          <Choices
+            title={words.gateways}
+            about={words.gatewaysAbout}
+            link="#/gateways"
+            none={words.noGateway}
+            all={gateways.value?.map(({ id, name, tools }) => ({
+              id,
+              name,
+              about: tools
+                .map(({ pluginId }) => pluginName(pluginId))
+                .filter((tool) => tool !== name)
+                .join(', '),
+            }))}
+            chosen={having(agent.gatewayIds, gateways.value)}
+            disabled={busy}
+            choose={(gatewayIds) => change({ gatewayIds })}
+          />
+        </>
+      )}
+      {parts.includes('libraries') && (
+        <>
+          {' '}
+          <Choices
+            title={words.libraries}
+            about={words.librariesAbout}
+            link="#/libraries"
+            none={words.noLibraries}
+            all={libraries.value?.map(({ id, name, files, folders }) => ({
+              id,
+              name,
+              about: words.files(
+                files.length + folders.reduce((sum, folder) => sum + folder.files, 0),
+              ),
+            }))}
+            chosen={(libraries.value ?? [])
+              .filter(({ agentIds }) => agentIds.includes(agent.id))
+              .map(({ id }) => id)}
+            disabled={busy}
+            choose={(libraryIds) =>
+              void save(() => call(`/api/agents/${agent.id}/libraries`, 'PUT', { libraryIds }))
+            }
+          />
+          <Folders key={agent.id} agentId={agent.id} />
+        </>
+      )}
+      {parts.includes('memories') && (
+        <>
+          {' '}
+          <Choices
+            title={words.memories}
+            about={words.memoriesNote}
+            link="#/memories"
+            none=""
+            all={places}
+            chosen={having(agent.memoryIds ?? ['own', 'shared'], places)}
+            disabled={busy}
+            choose={(memoryIds) => change({ memoryIds })}
+          />
+        </>
+      )}
+      {parts.includes('skills') && (
+        <>
+          {' '}
+          <Choices
+            title={words.skills}
+            about={words.skillsAbout}
+            link="#/skills"
+            none={words.noSkills}
+            all={skills.value?.map(({ id, name, description }) => ({
+              id,
+              name,
+              about: description,
+            }))}
+            chosen={having(agent.skillIds, skills.value)}
+            disabled={busy}
+            choose={(skillIds) => change({ skillIds })}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+/** The same beside the chat. Netro uses every memory, and only Netro has skills. */
+export function AgentPane(props: { agent: Agent; reload(): Promise<void>; close(): void }) {
+  const { agent, reload, close } = props;
+  const main = agent.id === useContext(MainId);
+  return (
+    <Pane title={words.connectedTo(agent.name)} close={close}>
+      <AgentParts
+        agent={agent}
+        parts={['gateways', 'libraries', main ? 'skills' : 'memories']}
+        reload={reload}
       />
       <a className="button" href={`#/agent/${agent.id}`}>
         <Icon name="edit" /> {words.editAgent}

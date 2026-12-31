@@ -19,7 +19,9 @@ interface Props {
   codeAsks: number;
   speaking: boolean;
   paused: boolean;
-  mainMissing: boolean;
+  main: Agent | undefined;
+  /** The agents at work right now. */
+  working: string[];
   reload(): Promise<void>;
 }
 
@@ -34,7 +36,8 @@ export function Menu(props: Props) {
     codeAsks,
     speaking,
     paused,
-    mainMissing,
+    main,
+    working,
     reload,
   } = props;
   const [open, setOpen] = useState(false);
@@ -45,13 +48,32 @@ export function Menu(props: Props) {
     localStorage.setItem('menu', small ? 'full' : 'small');
     setSmall(!small);
   };
-  const link = (to: Parameters<typeof Icon>[0]['name'], label: string, waits = 0) => (
+  const link = (
+    to: string,
+    label: string,
+    { waits = 0, icon = to as Parameters<typeof Icon>[0]['name'] } = {},
+  ) => (
     <a href={`#/${to}`} title={label} aria-current={screen === to ? 'page' : undefined}>
-      <Icon name={to} />
+      <Icon name={icon} />
       <span className="name">{label}</span>
       {waits > 0 && <b className="count">{waits}</b>}
     </a>
   );
+  const person = (agent: Agent) => {
+    const busy = working.includes(agent.id) || (speaking && agent.id === current?.id);
+    return (
+      <a
+        key={agent.id}
+        href={`#/chat/${agent.id}`}
+        title={busy ? words.atWork(agent.name) : agent.name}
+        aria-current={chatting && agent.id === current?.id ? 'page' : undefined}
+      >
+        <Avatar agent={agent} speaking={busy} />
+        <span className="name">{agent.name}</span>
+        {agent === main && <span className="badge">{words.mainBadge}</span>}
+      </a>
+    );
+  };
 
   return (
     <>
@@ -101,6 +123,16 @@ export function Menu(props: Props) {
         </a>
 
         <div className="places">
+          {main && (
+            <>
+              {person(main)}
+              <div className="own">
+                {link('skills', words.skills)}
+                {link('memory', words.memory)}
+                {link('profile', words.profile)}
+              </div>
+            </>
+          )}
           <div className="group">
             <h2>{words.agents}</h2>
             <a
@@ -113,35 +145,17 @@ export function Menu(props: Props) {
               <Icon name="plus" />
             </a>
           </div>
-          {agents.map((agent) => (
-            <a
-              key={agent.id}
-              href={`#/chat/${agent.id}`}
-              title={agent.name}
-              aria-current={chatting && agent.id === current?.id ? 'page' : undefined}
-            >
-              <Avatar agent={agent} speaking={speaking && agent.id === current?.id} />
-              <span className="name">{agent.name}</span>
-            </a>
-          ))}
-          {mainMissing && (
-            <button type="button" onClick={() => void call('/api/netro', 'POST').then(reload)}>
-              {words.bringNetroBack}
-            </button>
-          )}
+          {agents.filter((agent) => agent !== main).map(person)}
           <h2>{words.work}</h2>
-          {link('approvals', words.approvals, count)}
-          {link('tasks', words.tasks)}
+          {link('approvals', words.approvals, { waits: count })}
           {link('workflows', words.workflows)}
           {link('schedules', words.schedules)}
-          {link('code', words.code, codeAsks)}
+          {link('code', words.code, { waits: codeAsks })}
           {link('activity', words.activity)}
           <h2>{words.setUp}</h2>
-          {link('profile', words.profile)}
           {link('permissions', words.permissions)}
           {link('libraries', words.libraries)}
-          {link('skills', words.skills)}
-          {link('memory', words.memory)}
+          {link('memories', words.memories, { icon: 'memory' })}
           {link('gateways', words.gateways)}
           {link('plugins', words.plugins)}
         </div>

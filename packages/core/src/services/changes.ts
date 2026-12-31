@@ -25,6 +25,7 @@ import {
 import type { PendingChange } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { Scheduler } from './scheduler.js';
+import type { Team } from './team.js';
 
 type Values = { [name: string]: Json };
 
@@ -39,6 +40,7 @@ interface Field {
 
 export interface ChangesOptions {
   memories: Memories;
+  team: Team;
   db: NetroBotDatabase;
   scopes: Scopes;
   activity: ActivityLog;
@@ -217,19 +219,18 @@ export class Changes {
       case 'agent.save': {
         const { id: agentId, ...agent } = change.agent;
         if (agentId !== undefined) {
-          await (await agents()).update(owner, agentId, agent);
+          await this.options.team.update(owner, agentId, agent);
           return;
         }
         // Without a choice of its own, it uses the AI model of the one that made it.
         const list = await agents();
         const main = await this.options.main(owner.workspaceId);
         const model = agent.model ?? (main ? (await list.get(owner, main))?.model : undefined);
-        await list.create(owner, { ...agent, ...(model && { model }) });
+        await this.options.team.create(owner, { ...agent, ...(model && { model }) });
         return;
       }
       case 'agent.delete':
-        await this.options.memories.keepOf(owner, change.agentId);
-        return (await agents()).delete(owner, change.agentId);
+        return this.options.team.delete(owner, change.agentId);
       case 'plugin.add': {
         const library = this.options.library();
         if (!/^https?:/.test(change.from)) return library.bringBack(owner, change.from);
@@ -304,25 +305,15 @@ export class Changes {
         return only(`Delete the rule: ${rule.text}`);
       }
       case 'agent.save': {
-        const {
-          id,
-          name,
-          role,
-          instructions,
-          gatewayIds = [],
-          skillIds = [],
-          memoryIds,
-        } = change.agent;
+        const { id, name, role, instructions, gatewayIds = [], memoryIds } = change.agent;
         const memories = await this.options.memories.list(owner);
         const gateways = await (await this.options.plugins().use('gateways')).list(owner);
-        const skills = await (await this.options.plugins().use('agents')).skills(owner);
         const names = (ids: Id[], all: { id: Id; name: string }[]) =>
           ids.map((one) => all.find((item) => item.id === one)?.name ?? one).join(', ');
         return {
           title: `${id === undefined ? 'Create' : 'Change'} the agent "${name}"`,
           parts: [
             ...(role ? [part('Role', role)] : []),
-            part('Skills', names(skillIds, skills) || 'None'),
             part('Can use', names(gatewayIds, gateways) || 'No tools or accounts'),
             ...(memoryIds
               ? [
@@ -337,6 +328,7 @@ export class Changes {
         };
       }
       case 'agent.delete':
+        await this.options.team.mayDelete(owner, change.agentId);
         return only(`Delete the agent "${agent(change.agentId)}"`);
       case 'plugin.add':
         return only(`Add the plugin "${change.from}"`);

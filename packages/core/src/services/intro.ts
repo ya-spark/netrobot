@@ -11,12 +11,12 @@ import type { MainAgent } from './main-agent.js';
 import type { ProfileChange, ProfileService } from './profile.js';
 
 const option = 'intro';
-/** Without `step` it is over. */
-type State = { chatId?: Id; step?: number };
+/** Without `step` it is over. `of` is how many questions there were when it began. */
+type State = { chatId?: Id; step?: number; of?: number };
 
 interface Question {
-  ask: (name: string) => string;
-  choices?: (name: string) => IntroStep['choices'];
+  ask: string;
+  choices?: IntroStep['choices'];
   /** True where only one of the choices will do. */
   only?: true;
   change: (answer: string) => ProfileChange;
@@ -24,32 +24,24 @@ interface Question {
 
 const questions: Question[] = [
   {
-    ask: (name) =>
-      `Hello, I am ${name}. May I ask you five short questions? You can skip any of them, and change your answers later on the Profile screen.\n\nWhat should I call you, and what do you do?`,
+    ask: `Hello, I am Netro. May I ask you four short questions? You can skip any of them, and change your answers later on the Profile screen.\n\nWhat should I call you, and what do you do?`,
     change: (about) => ({ about }),
   },
   {
-    ask: () => 'What name should I go by?',
-    choices: (name) => [{ label: `Keep ${name}`, answer: name }],
-    change: (name) => ({ name }),
-  },
-  {
-    ask: () => 'How should I talk to you? Choose one, or say it in your own words.',
-    choices: () => [
+    ask: 'How should I talk to you? Choose one, or say it in your own words.',
+    choices: [
       { label: 'Short and direct', answer: 'Short and direct' },
       { label: 'Warm and chatty', answer: 'Warm and chatty' },
     ],
     change: (personality) => ({ personality }),
   },
   {
-    ask: () =>
-      'What should I never do without asking you? These become my rules. The Permissions screen still sets what I am able to do at all.',
+    ask: 'What should I never do without asking you? These become my rules. The Permissions screen still sets what I am able to do at all.',
     change: (rules) => ({ rules: `Never do this without asking me first: ${rules}` }),
   },
   {
-    ask: () =>
-      'Last one. Should I write you a summary every morning? NetroBot has to be running at that time.',
-    choices: () => [
+    ask: 'Last one. Should I write you a summary every morning? NetroBot has to be running at that time.',
+    choices: [
       { label: 'At 7:00', answer: '07:00' },
       { label: 'At 8:00', answer: '08:00' },
       { label: 'At 9:00', answer: '09:00' },
@@ -84,19 +76,17 @@ export class Intro {
   /** Starts it, or gives back the chat it is already in. */
   async start(scope: Scope): Promise<{ agentId: Id; chatId: Id }> {
     const workspaceId = this.person(scope);
-    const { chats, db, main, profile } = this.options;
-    const { name } = await profile.get(scope);
-    const agentId = await main().id(workspaceId);
-    if (agentId === undefined || name === '') {
-      throw new PluginFailure('not_found', 'The main assistant was deleted.');
-    }
+    const { chats, db, main } = this.options;
+    const agentId = (await main().find(scope))?.id;
+    if (agentId === undefined)
+      throw new PluginFailure('not_found', 'The main assistant is missing.');
     const before = await this.state(workspaceId);
     if (before?.step !== undefined && before.chatId && (await chats.get(scope, before.chatId))) {
       return { agentId, chatId: before.chatId };
     }
     const { id: chatId } = await chats.create(scope, { agentId, title: 'Hello' });
-    await this.say(scope, chatId, 'agent', questions[0]!.ask(name), 'intro/0');
-    await setOption(db, workspaceId, option, { chatId, step: 0 });
+    await this.say(scope, chatId, 'agent', questions[0]!.ask, 'intro/0');
+    await setOption(db, workspaceId, option, { chatId, step: 0, of: questions.length });
     return { agentId, chatId };
   }
 
@@ -105,11 +95,10 @@ export class Intro {
     const state = await this.state(this.person(scope));
     if (state?.step === undefined || state.chatId !== chatId) return undefined;
     const { choices, only } = questions[state.step]!;
-    const { name } = await this.options.profile.get(scope);
     return {
       step: state.step,
       of: questions.length,
-      choices: choices?.(name) ?? [],
+      choices: choices ?? [],
       only: only === true,
     };
   }
@@ -124,8 +113,7 @@ export class Intro {
     const { profile, db } = this.options;
     const question = questions[step]!;
     const text = answer?.trim() ?? '';
-    const { name } = await profile.get(scope);
-    const choice = question.choices?.(name).find((item) => item.answer === text);
+    const choice = question.choices?.find((item) => item.answer === text);
     if (text !== '') {
       if (question.only && !choice) throw new PluginFailure('invalid', 'Choose one of these.');
       await profile.save(scope, question.change(text), timeZone);
@@ -142,10 +130,15 @@ export class Intro {
       scope,
       chatId,
       'agent',
-      next ? next.ask(name) : 'Thank you, that is all. What would you like help with first?',
+      next ? next.ask : 'Thank you, that is all. What would you like help with first?',
       `intro/${step + 1}`,
     );
-    await setOption(db, workspaceId, option, next ? { chatId, step: step + 1 } : {});
+    await setOption(
+      db,
+      workspaceId,
+      option,
+      next ? { chatId, step: step + 1, of: questions.length } : {},
+    );
   }
 
   /** Ends it, or says no to it before it began. */
@@ -164,8 +157,11 @@ export class Intro {
     return this.options.chats.add(scope, { chatId, from, text }, key);
   }
 
-  private state(workspaceId: Id): Promise<State | undefined> {
-    return getOption<State>(this.options.db, workspaceId, option);
+  private async state(workspaceId: Id): Promise<State | undefined> {
+    const state = await getOption<State>(this.options.db, workspaceId, option);
+    // An older version was in the middle of other questions. The Profile screen has them all.
+    if (state?.step && state.of !== questions.length) return {};
+    return state;
   }
 
   private person(scope: Scope): Id {

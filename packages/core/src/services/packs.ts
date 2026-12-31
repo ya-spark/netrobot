@@ -9,20 +9,21 @@ import {
   preview,
   type Scopes,
   shown,
-  type Skills,
   unzip,
 } from '@netro-runtime/core';
 import type { AgentPack } from '@netrobot/api';
 import { strToU8, zipSync } from 'fflate';
 import { stringify } from 'yaml';
 import type { Scheduler } from './scheduler.js';
+import { withSkills } from './skill-text.js';
+import type { Team } from './team.js';
 
 export interface PacksOptions {
   scopes: Scopes;
   packages: PluginPackage[];
   plugins: () => Plugins;
-  skills: Skills;
   scheduler: Scheduler;
+  team: Team;
 }
 
 const bad = (message: string) => new PluginFailure('invalid', message);
@@ -57,25 +58,17 @@ export class Packs {
    */
   async add(scope: Scope, pack: AgentPack, gatewayIds: Id[], timeZone: string): Promise<Id> {
     this.person(scope);
-    const agents = await this.options.plugins().use('agents');
     if (pack.name.trim() === '') throw bad('An agent needs a name.');
-    const agent = await agents.create(scope, {
+    // Only Netro has skills, so those that come with it become part of its instructions.
+    const agent = await this.options.team.create(scope, {
       name: pack.name,
       role: pack.role,
       ...(pack.avatar && { avatar: pack.avatar }),
-      instructions: pack.instructions,
+      instructions: withSkills(pack.instructions, pack.skills),
       ...(await this.model(scope)),
       gatewayIds,
       skillIds: [],
     });
-    for (const skill of pack.skills) {
-      // A skill of the same name that is already there is left as the person had it.
-      const before = (await agents.skills(scope)).find(({ name }) => name === skill.name);
-      if (before) {
-        const own = (await agents.get(scope, agent.id))!;
-        await agents.update(scope, agent.id, { skillIds: [...own.skillIds, before.id] });
-      } else await this.options.skills.add(scope, skill, [agent.id], 'community');
-    }
     if (pack.schedule) {
       await this.options.scheduler.save(scope, {
         name: `${pack.name}`.slice(0, 60),

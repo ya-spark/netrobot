@@ -9,7 +9,7 @@ import {
   type PluginPackage,
   originals,
 } from '@netrobot/core';
-import { strToU8, unzipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 let folder: DataFolder;
@@ -58,18 +58,27 @@ Help.`;
   const id = await netrobot.packs.add(person(), pack, [], 'UTC');
   const gateways = await netrobot.plugins.use('gateways');
   expect(await gateways.list(person())).toEqual([]);
-  await netrobot.skills.add(
-    person(),
-    { name: 'tidy', description: 'Tidies', text: 'Tidy up.', files: [] },
-    [id],
-  );
   await netrobot.connections.signIn(person(), 'gmail', { TOKEN: 'planted-key' });
 
   const saved = await netrobot.packs.save(person(), id);
   const unzipped = unzipSync(saved.zip);
-  expect(Object.keys(unzipped).sort()).toEqual(['AGENT.md', 'skills/tidy/SKILL.md']);
+  expect(Object.keys(unzipped).sort()).toEqual(['AGENT.md']);
   expect(saved.files.map((file) => file.text).join()).not.toContain('planted-key');
   const again = await netrobot.packs.fromFile(person(), saved.name, saved.zip);
   expect(again).toMatchObject({ name: 'Helper', role: 'Helps', instructions: 'Help.' });
-  expect(again.skills.map(({ name }) => name)).toEqual(['tidy']);
+});
+
+test('skills that come with an agent become part of its instructions', async () => {
+  const zip = zipSync({
+    'AGENT.md': strToU8('---\nname: Helper\n---\nHelp.'),
+    'skills/tidy/SKILL.md': strToU8('---\nname: tidy\ndescription: Tidies\n---\nTidy up.'),
+  });
+  const pack = await netrobot.packs.fromFile(person(), 'helper.zip', zip);
+  const id = await netrobot.packs.add(person(), pack, [], 'UTC');
+  const agents = await netrobot.plugins.use('agents');
+  expect(await agents.get(person(), id)).toMatchObject({
+    instructions: 'Help.\n\n# tidy\n\nTidies\n\nTidy up.',
+    skillIds: [],
+  });
+  expect(await agents.skills(person())).toEqual([]);
 });

@@ -14,8 +14,7 @@ const skill = (name: string, description: string, lines: string[]): Starter => (
 });
 
 /**
- * What a new user can use from the first day. Every agent with a skill reads all of it in every
- * chat, so each one is short.
+ * What a new user can use from the first day. Netro reads all of each in every chat, so they are short.
  */
 export const starters: Starter[] = [
   skill(news, 'A short news update, with links', [
@@ -23,7 +22,7 @@ export const starters: Starter[] = [
     '- Cover the topics and places the user cares about, as far as you know them. If you know none, give the main world news, and ask at the end what to follow.',
     '- Search the web for news of the last day. If searching does not work, read https://feeds.bbci.co.uk/news/rss.xml instead, or the "world", "business" or "technology" feed, such as https://feeds.bbci.co.uk/news/technology/rss.xml.',
     '- Give 5 to 8 items, the most important first. For each: a bold headline, one or two sentences, and a link to where you read it.',
-    '- Report only what you read just now, never news from memory. If you could read nothing, say so and why. If you have no tool for the web, say that the user can give you the "External services" gateway on the Agents page.',
+    '- Report only what you read just now, never news from memory. If you could read nothing, say so and why. If you have no tool for the web, say that the user can give you the "External services" gateway: it is a tick behind the button next to your name in the chat.',
     '- If the user wants it every day, say that "Daily news" is ready on the Schedules page and only has to be resumed.',
   ]),
   skill('Resume writer', 'Fits your resume to a job description, using only true facts', [

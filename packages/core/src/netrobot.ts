@@ -34,6 +34,7 @@ import { ProfileService } from './services/profile.js';
 import { Scheduler } from './services/scheduler.js';
 import { sessionsIn } from './services/sessions.js';
 import { Starters } from './services/starters.js';
+import { Team } from './services/team.js';
 import { Tips } from './services/tips.js';
 import { type Installed, Updates } from './services/updates.js';
 import { failure, isWorkflowTask, Workflows, workflowWords } from './services/workflows.js';
@@ -95,6 +96,7 @@ export class NetroBot {
   readonly updates: Updates;
   readonly gateways: GatewayService;
   readonly main: MainAgent;
+  readonly team: Team;
   /** About the person, and how the main assistant should be. */
   readonly profile: ProfileService;
   readonly intro: Intro;
@@ -206,6 +208,12 @@ export class NetroBot {
       plugins: () => this.plugins,
       defaultGateway: (scope) => this.gateways.default(scope),
     });
+    this.team = new Team({
+      scopes,
+      plugins: () => this.plugins,
+      memories: this.memories,
+      main: this.main,
+    });
     this.documents = new Documents({
       db,
       folder: options.folder,
@@ -256,6 +264,7 @@ export class NetroBot {
     });
     this.changes = new Changes({
       memories: this.memories,
+      team: this.team,
       db,
       scopes,
       activity,
@@ -286,8 +295,8 @@ export class NetroBot {
       scopes,
       packages: options.packages,
       plugins: () => this.plugins,
-      skills: this.skills,
       scheduler: this.scheduler,
+      team: this.team,
     });
   }
 
@@ -513,24 +522,44 @@ export class NetroBot {
   }
 
   /**
-   * Makes the first agent of a workspace, once. Gives nothing back if that was done before, so
-   * that one the user deleted does not come back.
+   * Makes Netro, also when it went missing, and has everything about the agents as it should be.
+   * Without the tools Netro needs, one agent is made instead, once. Gives back one it made.
    */
   async firstAgent(scope: Scope): Promise<Agent | undefined> {
     const { workspaceId } = this.scopes.check(scope);
-    if ((await getOption(this.runtime.db, workspaceId, 'firstAgent')) !== undefined)
-      return undefined;
-    const agents = await this.plugins.use('agents');
-    if (this.main.possible() && (await agents.list(scope)).length === 0) {
-      const netro = await this.main.make(scope);
-      await setOption(this.runtime.db, workspaceId, 'firstAgent', netro.id);
-      return netro;
+    const { db } = this.runtime;
+    if (this.main.possible()) {
+      const before = await this.main.find(scope);
+      const { id } = await this.main.make(scope);
+      await this.team.settle(scope);
+      if (before) return undefined;
+      await setOption(db, workspaceId, 'firstAgent', id);
+      return this.main.find(scope);
     }
+    if ((await getOption(db, workspaceId, 'firstAgent')) !== undefined) return undefined;
+    const agents = await this.plugins.use('agents');
     const [template] = await agents.templates(scope);
     if (!template || (await agents.list(scope)).length > 0) return undefined;
     const agent = await agents.create(scope, { templateId: template.templateId });
-    await setOption(this.runtime.db, workspaceId, 'firstAgent', agent.id);
+    await setOption(db, workspaceId, 'firstAgent', agent.id);
     return agent;
+  }
+
+  /** The agents that are at work right now. One that waits for an answer is not. */
+  async working(scope: Scope): Promise<Id[]> {
+    const { workspaceId } = this.scopes.check(scope);
+    const open = await this.runtime.db
+      .selectFrom('jobs')
+      .select(['id', 'agentId'])
+      .where('workspaceId', '=', workspaceId)
+      .where('state', '=', 'open')
+      .execute();
+    const busy = await Promise.all(
+      open.map(async ({ id, agentId }) =>
+        (await this.jobs.status(scope, id).catch(() => undefined)) === 'running' ? [agentId] : [],
+      ),
+    );
+    return [...new Set(busy.flat())];
   }
 
   /** The main assistant gives a task to another agent, and waits for what it says. */

@@ -3,14 +3,14 @@
 1. **Install NetroBot.** For now, [run it from the code](install.md).
 2. **Sign in** with the username `netro` and the password `netro`, and choose your own. Keep the recovery code it shows. You can change the password later under **Settings**, **Password**.
 3. **Choose an AI platform** from the list. Paste a key for Claude, OpenAI, Gemini or AWS Bedrock (Claude and Llama on your AWS account), or use a model on your computer through [Ollama](https://ollama.com). The AI company charges for what you use; a local model costs nothing. The [key guide](keys.md) shows each step. You can add other platforms later under **Plugins**, and set a monthly cost limit under **Settings**.
-4. **Say hello to Netro Assistant**, your main assistant. Ask it for what you need, such as "Create an agent for job applications". When it wants to change something, a card shows exactly what, and nothing happens until you press the button.
+4. **Say hello to Netro Assistant**, your main assistant, called **Netro** on the screen. Ask it for what you need, such as "Create an agent for job applications". When it wants to change something, a card shows exactly what, and nothing happens until you press the button.
 
 ## Try the starter skills
 
 Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cover letter**, **Email writer**, **Summarizer** and **Day planner**. Just ask, such as "Fit my resume to this job" with the job description and your old resume. It uses only facts you gave it.
 
 - **News every day:** open **Schedules**, choose "Daily news" and press **Resume**. For news on your own topics, open **External services** under **Gateways** and add a free [search key](keys.md) for **Web**.
-- **Make them yours:** change, delete or add skills on the **Skills** screen.
+- **Make them yours:** change, delete or add skills under **Skills**, below Netro in the menu. Only Netro has skills. Your other agents work from their own prompt.
 
 ## Good to know
 
@@ -18,7 +18,8 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 - **Approvals:** sending and deleting wait for you. You can set rules on the **Permissions** screen.
 - **Libraries:** documents your agents can search and read. Netro Assistant can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
 - **Files:** ask for a plan, a letter or a table as a file. It opens beside the chat, where you can copy it, download it or save it to a library. Each change is a new version.
-- **What an agent can use:** press the button next to its name in the chat, and tick its gateways, libraries, memories and skills.
+- **What an agent can use:** press the button next to its name in the chat, and tick its gateways, libraries and memories. The page of an agent has the same, and its prompt.
+- **Memories:** what your agents remember. Give each memory to the agents that need it on the **Memories** screen. Netro can use all of them, and has one of its own that no other agent sees.
 - **Work in your folders:** in the same place, add a folder on your computer. The agent can then find, read and change files there, and it asks you before each change unless you choose otherwise. You can also let it ask to run commands. Nothing outside the folder is shown to it, but a command you allow runs as you and can reach more.
 - **Long tasks:** when a task grows long, the agent writes down what it has done and goes on from there, so it does not lose its way or cost more and more.
 - **Thinking:** press the line above an answer to see what the agent did and what its model shares of its thinking. For Ollama, turn this on under **Plugins**.

@@ -160,12 +160,6 @@ export class Workflows {
     );
   }
 
-  /** Those under way now. */
-  async active(scope: Scope): Promise<WorkflowRun[]> {
-    this.person(scope);
-    return this.running();
-  }
-
   async save(scope: Scope, given: Omit<Workflow, 'id'> & { id?: Id }): Promise<Id> {
     const workspaceId = this.person(scope);
     const name = given.name.trim();

@@ -209,7 +209,8 @@ export function api(
         paused: core().isPaused(me()),
         codeAsks: code.asks(),
         agents,
-        mainMissing: core().main.possible() && !listed.some(({ id }) => id === main),
+        ...(main !== undefined && listed.some(({ id }) => id === main) && { mainId: main }),
+        working: await core().working(me()),
         setup: await core().needsSetup(me()),
         intro: await core().intro.open(me()),
         ...(cap !== null && total >= cap * 0.8 && { nearCap: { spent: total, cap } }),
@@ -236,7 +237,8 @@ export function api(
       name: { type: 'string', minLength: 1, maxLength: 60 },
       role: { type: 'string', maxLength: 200 },
       avatar: { type: 'string', maxLength: 8 },
-      instructions: { type: 'string', maxLength: 20_000 },
+      // An agent that came with skills has their text in here too.
+      instructions: { type: 'string', maxLength: 200_000 },
       gatewayIds: { type: 'array', maxItems: 50, items: text },
       skillIds: { type: 'array', maxItems: 50, items: text },
       memoryIds: { type: 'array', maxItems: 100, items: text },
@@ -248,35 +250,27 @@ export function api(
       },
     };
     const agents = () => core().plugins.use('agents');
-    routes.get('/api/templates', async () => (await agents()).templates(me()));
+    routes.get('/api/templates', async () =>
+      // Netro is always there already.
+      (await (await agents()).templates(me())).filter(
+        ({ templateId }) => templateId !== 'assistant',
+      ),
+    );
     routes.post<{ Body: { templateId?: string; name?: string } }>(
       '/api/agents',
       body([], { templateId: text, ...fields }),
       async (request) => {
         const { templateId, ...own } = request.body;
-        const made = templateId
-          ? await (await agents()).create(me(), { templateId })
-          : await (
-              await agents()
-            ).create(me(), {
-              name: '',
-              role: '',
-              instructions: '',
-              gatewayIds: [],
-              skillIds: [],
-              ...own,
-            });
-        return templateId ? (await agents()).update(me(), made.id, own) : made;
+        return core().team.create(me(), own, templateId);
       },
     );
     routes.patch<Params & { Body: Partial<Omit<Agent, 'id'>> }>(
       '/api/agents/:id',
       body([], fields),
-      async (request) => (await agents()).update(me(), request.params.id, request.body),
+      async (request) => core().team.update(me(), request.params.id, request.body),
     );
     routes.delete<Params>('/api/agents/:id', async (request) => {
-      await core().memories.keepOf(me(), request.params.id);
-      await (await agents()).delete(me(), request.params.id);
+      await core().team.delete(me(), request.params.id);
       return {};
     });
 
@@ -359,19 +353,6 @@ export function api(
       body(['text'], { text }),
       async (request) => {
         await core().jobs.redirect(me(), request.params.id, request.body.text);
-        return {};
-      },
-    );
-
-    /** What the agents do now, what is on their lists and what they did last. */
-    routes.get<{ Querystring: { agentId?: string } }>('/api/tasks', (request) =>
-      core().jobs.list(me(), request.query.agentId),
-    );
-    routes.post<Params & { Body: { before?: string } }>(
-      '/api/tasks/:id/move',
-      body([], { before: text }),
-      async (request) => {
-        await core().jobs.move(me(), request.params.id, request.body.before);
         return {};
       },
     );
@@ -565,6 +546,7 @@ export function api(
     routes.get('/api/memories', async (): Promise<Memories> => {
       const { learner, memories } = core();
       await memories.adopt(me(), 'Deleted agent');
+      await core().team.share(me());
       const items = await remembered();
       const corrected = new Set(items.map(({ corrects }) => corrects));
       return {
@@ -587,13 +569,21 @@ export function api(
     );
     const placeName = body(['name'], { name: { type: 'string', minLength: 1, maxLength: 60 } });
     routes.post<{ Body: { name: string } }>('/api/memories/places', placeName, async (request) => ({
-      id: await core().memories.add(me(), request.body.name),
+      id: await core().team.addMemory(me(), request.body.name),
     }));
     routes.patch<Params & { Body: { name: string } }>(
       '/api/memories/places/:id',
       placeName,
       async (request) => {
         await core().memories.rename(me(), request.params.id, request.body.name);
+        return {};
+      },
+    );
+    routes.put<Params & { Body: { agentIds: string[] } }>(
+      '/api/memories/places/:id/agents',
+      body(['agentIds'], { agentIds: { type: 'array', maxItems: 1000, items: text } }),
+      async (request) => {
+        await core().team.assign(me(), request.params.id, request.body.agentIds);
         return {};
       },
     );
@@ -763,12 +753,12 @@ export function api(
     );
     type NewSkill = Pick<Skill, 'name' | 'description' | 'text' | 'files'> & { id?: string };
     routes.put<{
-      Body: { skill: NewSkill; agentIds: string[]; from?: 'person' | 'community' };
+      Body: { skill: NewSkill; on: boolean; from?: 'person' | 'community' };
     }>(
       '/api/skills',
       {
         bodyLimit: 2 * 1024 * 1024,
-        ...body(['skill', 'agentIds'], {
+        ...body(['skill', 'on'], {
           skill: {
             type: 'object',
             required: ['name', 'description', 'text', 'files'],
@@ -790,12 +780,15 @@ export function api(
               },
             },
           },
-          agentIds: { type: 'array', maxItems: 100, items: text },
+          /** Whether Netro uses it. */
+          on: { type: 'boolean' },
           from: { enum: ['person', 'community'] },
         }),
       },
       async (request) => {
-        const { skill, agentIds, from } = request.body;
+        const { skill, on, from } = request.body;
+        const main = await core().main.id(me().workspaceId);
+        const agentIds = on && main !== undefined ? [main] : [];
         return { id: await core().skills.add(me(), skill, agentIds, from) };
       },
     );
@@ -940,7 +933,6 @@ export function api(
 
     routes.get('/api/workflows', () => core().workflows.list(me()));
     /** The runs that are under way. */
-    routes.get('/api/workflows/active', () => core().workflows.active(me()));
     routes.put<{ Body: Omit<Workflow, 'id'> & { id?: string } }>(
       '/api/workflows',
       body(['name', 'steps'], {
@@ -1142,7 +1134,6 @@ export function api(
         return {};
       },
     );
-    routes.post('/api/netro', () => core().main.make(me()));
     routes.get('/api/senders', () => core().channels.senders(me()));
     type One = { Params: { channel: string; sender: string }; Body: { state?: 'allowed' } };
     routes.put<One>(
@@ -1280,7 +1271,6 @@ export function api(
       body(['timeZone'], {
         timeZone: zone,
         about: sentence,
-        name: sentence,
         personality: sentence,
         rules: sentence,
         checkIn: { type: ['string', 'null'], maxLength: 5 },

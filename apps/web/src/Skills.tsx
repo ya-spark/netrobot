@@ -16,38 +16,24 @@ async function base64(file: File): Promise<string> {
   return btoa(text);
 }
 
-function Choose(props: { agents: Agent[]; chosen: string[]; change(chosen: string[]): void }) {
-  const { agents, chosen, change } = props;
+function Use({ on, change }: { on: boolean; change(on: boolean): void }) {
   return (
-    <fieldset>
-      <legend>{words.givenTo}</legend>
-      {agents.map(({ id, name }) => (
-        <label key={id} className="check">
-          <input
-            type="checkbox"
-            checked={chosen.includes(id)}
-            onChange={(event) =>
-              change(event.target.checked ? [...chosen, id] : chosen.filter((item) => item !== id))
-            }
-          />
-          {name}
-        </label>
-      ))}
-    </fieldset>
+    <label className="check">
+      <input type="checkbox" checked={on} onChange={(event) => change(event.target.checked)} />
+      {words.skillOn}
+    </label>
   );
 }
 
 /** A skill the person writes or edits. */
-function SkillForm(props: { skill?: Skill; agents: Agent[]; done(): Promise<void> }) {
-  const { skill, agents, done } = props;
+function SkillForm(props: { skill?: Skill; main: Agent; done(): Promise<void> }) {
+  const { skill, main, done } = props;
   const [name, setName] = useState(skill?.name ?? '');
   const [description, setDescription] = useState(skill?.description ?? '');
   const [text, setText] = useState(skill?.text ?? '');
-  // Until the person ticks something, show who has it now.
-  const [ticked, setTicked] = useState<string[]>();
-  const chosen =
-    ticked ??
-    agents.filter(({ skillIds }) => skill && skillIds.includes(skill.id)).map(({ id }) => id);
+  // Until the person changes it, show how it is now. A new one is meant to be used.
+  const [ticked, setTicked] = useState<boolean>();
+  const on = ticked ?? (!skill || main.skillIds.includes(skill.id));
   const [problem, setProblem] = useState<string>();
 
   const work = async (run: () => Promise<unknown>) => {
@@ -72,7 +58,7 @@ function SkillForm(props: { skill?: Skill; agents: Agent[]; done(): Promise<void
     void work(async () => {
       await call('/api/skills', 'PUT', {
         skill: draft,
-        agentIds: chosen,
+        on,
         ...(skill && { from: skill.madeBy === 'community' ? 'community' : 'person' }),
       });
       if (!skill) {
@@ -104,7 +90,7 @@ function SkillForm(props: { skill?: Skill; agents: Agent[]; done(): Promise<void
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <Choose agents={agents} chosen={chosen} change={setTicked} />
+        <Use on={on} change={setTicked} />
         <button type="submit">{skill ? words.save : words.create}</button>
         {skill && (
           <button
@@ -122,10 +108,10 @@ function SkillForm(props: { skill?: Skill; agents: Agent[]; done(): Promise<void
 }
 
 /** A skill from someone else, read in full before it is added. */
-function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
+function Import({ done }: { done(): Promise<void> }) {
   const [link, setLink] = useState('');
   const [read, setRead] = useState<SkillPreview>();
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState(true);
   const [problem, setProblem] = useState<string>();
 
   const work = async (run: () => Promise<unknown>) => {
@@ -138,7 +124,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
   };
   const show = async (from: object) => {
     setRead(undefined);
-    setChosen([]);
+    setChosen(true);
     setRead(await call<SkillPreview>('/api/skills/read', 'POST', from));
   };
 
@@ -199,7 +185,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
               <pre>{read.replaces.shown}</pre>
             </details>
           )}
-          <Choose agents={agents} chosen={chosen} change={setChosen} />
+          <Use on={chosen} change={setChosen} />
           <button
             type="button"
             className="primary"
@@ -213,7 +199,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
                   text,
                   files,
                 };
-                await call('/api/skills', 'PUT', { skill, agentIds: chosen, from: 'community' });
+                await call('/api/skills', 'PUT', { skill, on: chosen, from: 'community' });
                 setRead(undefined);
                 setLink('');
                 await done();
@@ -229,7 +215,7 @@ function Import({ agents, done }: { agents: Agent[]; done(): Promise<void> }) {
   );
 }
 
-export function SkillsScreen({ agents, reload }: { agents: Agent[]; reload(): Promise<void> }) {
+export function SkillsScreen({ main, reload }: { main: Agent; reload(): Promise<void> }) {
   const skills = useLoaded<Skill[]>('/api/skills');
   const done = async () => {
     await Promise.all([skills.reload(), reload()]);
@@ -239,11 +225,11 @@ export function SkillsScreen({ agents, reload }: { agents: Agent[]; reload(): Pr
       <h1>{words.skills}</h1>
       <p className="quiet">{words.skillsNote}</p>
       {skills.problem && <p className="notice">{skills.problem}</p>}
-      <SkillForm agents={agents} done={done} />
-      <Import agents={agents} done={done} />
+      <SkillForm main={main} done={done} />
+      <Import done={done} />
       {skills.value && skills.value.length > 0 && <h2>{words.yourSkills}</h2>}
       {skills.value?.map((skill) => (
-        <SkillForm key={skill.id} skill={skill} agents={agents} done={done} />
+        <SkillForm key={skill.id} skill={skill} main={main} done={done} />
       ))}
     </section>
   );

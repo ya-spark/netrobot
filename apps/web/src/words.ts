@@ -98,6 +98,10 @@ export const words = {
   folderCommandsAbout: 'You see each command and allow it, or allow exactly that one from then on.',
   confirmCommands:
     'A command you allow runs as you, so it can reach more than this folder. Let this agent ask to run commands?',
+  promptTab: 'Prompt',
+  toolsTab: 'Tools',
+  settingsTab: 'Settings',
+  promptNote: 'Who it is and how it works, in your own words. It counts from the next message.',
   skillsAbout: 'Written instructions for certain jobs.',
   noSkills: 'No skills yet.',
 
@@ -203,25 +207,25 @@ export const words = {
   question: (step: number, of: number) => `Question ${step} of ${of}`,
   skipOne: 'Skip',
   skipAll: 'Skip all',
-  offerIntro: 'May I ask you five short questions, so that I can help you better?',
+  offerIntro: 'May I ask you four short questions, so that I can help you better?',
   startIntro: 'Ask me',
   noThanks: 'No, thank you',
   tipFrom: (name: string) => `A tip from ${name}`,
   noTips: 'No more tips',
 
   profile: 'Profile',
-  profileNote:
-    'Who you are, and how your main assistant should be. Changes count from the next message.',
+  profileNote: 'Who you are, and how Netro should be. Changes count from the next message.',
   aboutYou: 'About you',
   aboutYouNote:
-    'This is also at the top of the Shared memory. Every agent that uses that memory follows it.',
+    'This is also at the top of the Shared memory, under Memories. Every agent that uses that memory follows it.',
   aboutYouInShared:
     'Who you are and what you prefer. Every agent that uses this memory always knows it, and adds to it as you chat.',
-  yourAssistant: 'Your assistant',
+  mainBadge: 'Main',
+  atWork: (name: string) => `${name} is working`,
   personality: 'Personality',
   rules: 'Rules',
   rulesNote:
-    'Your main assistant is told to follow these, but an AI can make mistakes. To make sure something never happens, set it here:',
+    'Netro is told to follow these, but an AI can make mistakes. To make sure something never happens, set it here:',
   profileExamples: {
     about: 'Call me Sam. I run a small bakery.',
     personality: 'Short and direct',
@@ -234,9 +238,9 @@ export const words = {
   showTips: 'Now and then, show me something I have not used yet',
 
   memory: 'Memory',
+  learning: 'Learning',
   learn: 'Remember useful things from my messages by itself',
   learnNote: 'Each time, this asks your AI model once more, which adds a little to the cost.',
-  remembered: 'What NetroBot remembers',
   moveMemories: 'Move your memories',
   toSave: 'These are sensitive. Save them?',
   saveIt: 'Save',
@@ -244,20 +248,23 @@ export const words = {
   nothingRemembered: 'Nothing is remembered yet.',
   group: 'Group',
   inMemory: 'Memory',
+  netroMemoryNote:
+    'What Netro remembers about doing its work. No other agent can see it. What several agents need is under Memories.',
   memories: 'Memories',
+  memoriesPageNote:
+    'What your agents can remember. Give each memory to the agents that need it. Netro can use all of them, and has one of its own under Netro.',
   memoriesNote: 'What it knows, and where it can save what you tell it.',
+  whoUsesMemory: 'Agents that use it',
   ownMemory: 'Its own',
-  sharedMemory: 'Shared',
   addMemory: 'Add a memory',
   addMemoryNote:
-    'A memory of its own for a client, a project or anything else. Then choose which agents use it, on the page of each agent.',
+    'A memory of its own for a client, a project or anything else. Then choose which agents use it.',
   memoryName: 'Name',
   rename: 'Rename',
   deleteMemory: 'Delete memory',
   confirmDeleteMemory: (name: string, count: number) =>
     `Delete the memory "${name}" and everything in it (${count})?`,
-  memoryUsedBy: (names: string[]) => `Used by ${names.join(', ')}`,
-  usedByNone: 'No agent uses this memory. Choose it on the page of an agent.',
+  noOtherAgents: 'There are no other agents yet.',
   memoryCount: (count: number) => (count === 1 ? '1 memory' : `${count} memories`),
   notSorted: 'Not sorted yet',
   savedOn: (date: string) => `Saved ${date}`,
@@ -267,6 +274,7 @@ export const words = {
   forget: 'Delete',
   downloadText: 'Download as text',
   downloadData: 'Download to move elsewhere',
+  moveMemoriesNote: 'The downloads hold everything, also what is in Netro’s own memory.',
   importData: 'Import memories',
   imported: (count: number) => `Imported ${count}.`,
 
@@ -347,7 +355,7 @@ export const words = {
 
   skills: 'Skills',
   skillsNote:
-    'A skill is written instructions for a job. It gives an agent no extra permissions, and nothing in it is ever run. NetroBot comes with a few to start with. Change them, delete them, or add your own.',
+    'A skill is written instructions for a job. Only Netro has skills. A skill gives it no extra permissions, and nothing in it is ever run. A few are there to start with. Change them, delete them, or add your own.',
   yourSkills: 'Your skills',
   addSkill: 'Add a skill someone else wrote',
   skillFile: 'A SKILL.md file or a ZIP',
@@ -357,37 +365,17 @@ export const words = {
     author ? `Written by ${author}` : 'It does not say who wrote it.',
   notText: 'Not a text file. It is kept by name only.',
   replaces: 'You already have a skill with this name. See what yours says now.',
-  givenTo: 'Which agents use it',
+  skillOn: 'Netro uses this skill',
   writeSkill: 'Write a skill',
   skillName: 'Skill name',
   skillAbout: 'What it is for',
   skillText: 'Instructions',
 
-  tasks: 'Tasks',
-  tasksNote:
-    'What your agents are doing now, and what comes next. Each agent takes one task at a time. One that waits for your answer does not hold up the others.',
-  agentIs: { working: 'Working', asking: 'Needs you', free: 'Free' },
-  next: 'Next',
-  before: 'Done before',
-  askedBy: {
-    person: 'You asked',
-    agent: 'Another agent asked',
-    schedule: 'From a schedule',
-    channel: 'From a chat app',
-    app: 'From another app',
-  },
-  taskEnded: { done: 'Done', stopped: 'Stopped', failed: 'Did not work' },
-  needsApproval: 'Waits for your approval',
-  needsYou: 'Stopped to ask you',
-  sooner: (task: string) => `Do sooner: ${task}`,
-  later: (task: string) => `Do later: ${task}`,
-  takeOff: (task: string) => `Take off the list: ${task}`,
-  stopTask: (task: string) => `Stop: ${task}`,
-  addTask: 'Add a task',
-  addTaskFor: (name: string) => `A task for ${name}`,
-
   code: 'Code',
   workflows: 'Workflows',
+  before: 'Done before',
+  needsApproval: 'Waits for your approval',
+  stopTask: (task: string) => `Stop: ${task}`,
   workflowsNote:
     'Steps that run in the same order every time. Start one here, from a schedule, or by asking an agent. If a step does not work, the workflow stops and says why.',
   newWorkflow: 'New workflow',
@@ -480,7 +468,7 @@ export const words = {
 
   addAgentPack: 'Add an agent someone else made',
   agentFile: 'An AGENT.md file or a ZIP',
-  withSkill: (name: string) => `Comes with the skill "${name}"`,
+  withSkill: (name: string) => `Added to its instructions: ${name}`,
   asksFor: (names: string[]) =>
     `It asks for: ${names.join(', ')}. It gets none unless you give it a gateway below.`,
   giveGateways: 'Gateways to give it',
@@ -524,7 +512,6 @@ export const words = {
   goOn: 'Go on',
   refuseChange: 'No',
   made: (title: string) => `Done: ${title}`,
-  bringNetroBack: 'Bring back Netro Assistant',
   otherDevices: 'Other devices',
   shareHome: 'Let other devices on my home network open NetroBot',
   shareWarning:
