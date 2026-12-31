@@ -134,7 +134,9 @@ export function App() {
           {screen === 'permissions' && (
             <Permissions agents={agents} {...(first && { ruleId: first })} />
           )}
-          {screen === 'libraries' && <Libraries agents={agents} />}
+          {screen === 'libraries' && (
+            <Libraries agents={agents} path={route.slice(1).filter(Boolean)} />
+          )}
           {screen === 'skills' && main && <SkillsScreen main={main} reload={state.reload} />}
           {screen === 'workflows' && <Workflows agents={agents} />}
           {screen === 'schedules' && (

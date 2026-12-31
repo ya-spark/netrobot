@@ -17,7 +17,7 @@ const body = (properties: Record<string, object>) => ({
 });
 
 type Library = { Params: { id: string } };
-type File = { Params: { id: string; name: string } };
+type At = { Params: { id: string }; Querystring: { path?: string } };
 
 /** The Libraries screen. The routes it joins let only the signed-in owner in. */
 export function libraryRoutes(routes: FastifyInstance, core: () => NetroBot, me: () => Scope) {
@@ -58,7 +58,7 @@ export function libraryRoutes(routes: FastifyInstance, core: () => NetroBot, me:
     },
   );
 
-  routes.post<Library & { Querystring: { name?: string } }>(
+  routes.post<Library & { Querystring: { name?: string; folder?: string } }>(
     '/api/libraries/:id/files',
     { bodyLimit: largestDocument },
     async (request) => {
@@ -74,21 +74,47 @@ export function libraryRoutes(routes: FastifyInstance, core: () => NetroBot, me:
           yield part;
         }
       }
-      const { name = '' } = request.query;
-      return { name: await documents().add(me(), request.params.id, name, limited()) };
+      const { name = '', folder } = request.query;
+      const { id } = request.params;
+      return { name: await documents().add(me(), id, name, limited(), folder) };
     },
   );
-  routes.get<File>('/api/libraries/:id/files/:name', async (request, reply) => {
-    const { id, name } = request.params;
-    const bytes = await documents().download(me(), id, name);
+  /** What is in one folder. */
+  routes.get<At>('/api/libraries/:id/contents', (request) =>
+    documents().look(me(), request.params.id, request.query.path ?? ''),
+  );
+  routes.get<At>('/api/libraries/:id/text', (request) =>
+    documents().preview(me(), request.params.id, request.query.path ?? ''),
+  );
+  routes.get<Library & { Querystring: { words?: string } }>(
+    '/api/libraries/:id/search',
+    (request) =>
+      documents().try(me(), request.params.id, (request.query.words ?? '').slice(0, 500)),
+  );
+  routes.get<At>('/api/libraries/:id/file', async (request, reply) => {
+    const { path = '' } = request.query;
+    const bytes = await documents().download(me(), request.params.id, path);
+    const name = encodeURIComponent(path.split('/').at(-1)!);
     return reply
       .header('x-content-type-options', 'nosniff')
-      .header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`)
+      .header('content-disposition', `attachment; filename*=UTF-8''${name}`)
       .type('application/octet-stream')
       .send(Buffer.from(bytes));
   });
-  routes.delete<File>('/api/libraries/:id/files/:name', async (request) => {
-    await documents().remove(me(), request.params.id, request.params.name);
+  routes.delete<At>('/api/libraries/:id/file', async (request) => {
+    await documents().remove(me(), request.params.id, request.query.path ?? '');
+    return {};
+  });
+  routes.post<Library & { Body: { path: string } }>(
+    '/api/libraries/:id/own-folders',
+    body({ path: text }),
+    async (request) => {
+      await documents().addFolder(me(), request.params.id, request.body.path);
+      return {};
+    },
+  );
+  routes.delete<At>('/api/libraries/:id/own-folders', async (request) => {
+    await documents().removeFolder(me(), request.params.id, request.query.path ?? '');
     return {};
   });
 

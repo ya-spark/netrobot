@@ -2,10 +2,9 @@ import type { Agent } from '@netro-runtime/contracts';
 import type { FolderList, LibraryView } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
-import { Fold } from './Fold.js';
+import { Explorer } from './Explorer.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
-import { served } from './base.js';
 
 export function useWork(reload: () => Promise<void>) {
   const [problem, setProblem] = useState<string>();
@@ -32,17 +31,19 @@ export function useWork(reload: () => Promise<void>) {
   return { work, busy, shown };
 }
 
-const size = (bytes: number) =>
+export const size = (bytes: number) =>
   bytes < 1_000_000
     ? `${Math.max(1, Math.round(bytes / 1000))} KB`
     : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
-/** Puts a file in a library. */
-export async function upload(libraryId: string, file: File) {
-  const response = await fetch(
-    `/api/libraries/${libraryId}/files?${new URLSearchParams({ name: file.name })}`,
-    { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file },
-  ).catch(() => {
+/** Puts a file in a library, in one of its own folders if it is given. */
+export async function upload(libraryId: string, file: File, folder = '') {
+  const query = new URLSearchParams({ name: file.name, ...(folder && { folder }) });
+  const response = await fetch(`/api/libraries/${libraryId}/files?${query}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: file,
+  }).catch(() => {
     throw new Error(words.unreachable);
   });
   if (response.ok) return;
@@ -126,138 +127,117 @@ export function ChooseFolder(props: { choose(path: string): Promise<void>; close
   );
 }
 
-function Folder(props: { folder: LibraryView['folders'][number]; remove(): void }) {
-  const { path, files, left, more, problem, unread } = props.folder;
+/** What a library holds, in a few words. */
+function about({ files, folders }: LibraryView) {
+  const count = files.length + folders.reduce((sum, folder) => sum + folder.files, 0);
+  const left = folders.reduce((sum, folder) => sum + folder.left, 0);
+  const unread =
+    files.filter(({ problem }) => problem).length +
+    folders.reduce((sum, folder) => sum + folder.unread.length, 0);
+  return { count, left, unread, lost: folders.filter(({ problem }) => problem) };
+}
+
+function List(props: { libraries: LibraryView[]; agents: Agent[]; reload(): Promise<void> }) {
+  const { libraries, agents, reload } = props;
+  const [name, setName] = useState<string>();
+  const { work, shown } = useWork(reload);
+  const create = (event: FormEvent) => {
+    event.preventDefault();
+    void work(async () => {
+      const { id } = await call<{ id: string }>('/api/libraries', 'POST', { name });
+      location.hash = `/libraries/${id}`;
+    });
+  };
   return (
-    <li className="item">
-      <div>
-        <p>{path}</p>
-        <p className="quiet">
-          {problem ?? (left > 0 ? words.readingFiles(files - left, files) : words.files(files))}
-          {more && ` ${words.tooManyFiles}`}
-        </p>
-        {unread.length > 0 && (
-          <details>
-            <summary>{words.unreadFiles}</summary>
-            <ul>
-              {unread.map(({ file, problem }) => (
-                <li key={file}>
-                  {file}: {problem}
-                </li>
-              ))}
-            </ul>
-          </details>
+    <section>
+      <div className="titled">
+        <h1>{words.libraries}</h1>
+        {name === undefined && (
+          <button type="button" onClick={() => setName('')}>
+            <Icon name="plus" /> {words.newLibrary}
+          </button>
         )}
       </div>
-      <button type="button" onClick={props.remove}>
-        {words.takeOut}
-      </button>
-    </li>
+      <p className="quiet">{words.librariesNote}</p>
+      {name !== undefined && (
+        <form className="card" onSubmit={create}>
+          <label>
+            {words.libraryName}
+            <input
+              required
+              autoFocus
+              maxLength={60}
+              placeholder={words.libraryExample}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <button type="submit">{words.create}</button>
+          <button type="button" onClick={() => setName(undefined)}>
+            {words.cancel}
+          </button>
+          {shown}
+        </form>
+      )}
+      <div className="cards">
+        {libraries.map((library) => {
+          const { count, left, unread, lost } = about(library);
+          const users = agents.filter(({ id }) => library.agentIds.includes(id));
+          return (
+            <a key={library.id} className="card open" href={`#/libraries/${library.id}`}>
+              <b className="with-icon">
+                <Icon name="libraries" /> {library.name}
+              </b>
+              <span>{left > 0 ? words.readingFiles(count - left, count) : words.files(count)}</span>
+              <span className="quiet">{words.usedBy(users.map((agent) => agent.name))}</span>
+              {unread > 0 && <span className="wrong">{words.unreadCount(unread)}</span>}
+              {lost.map(({ id, problem }) => (
+                <span key={id} className="wrong">
+                  {problem}
+                </span>
+              ))}
+            </a>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
-function Library(props: {
+function LibrarySettings(props: {
   library: LibraryView;
   agents: Agent[];
-  open: boolean;
   reload(): Promise<void>;
 }) {
   const { library, agents, reload } = props;
   const { id, name, agentIds, files, folders } = library;
-  const [choosing, setChoosing] = useState(false);
-  const [renamed, setRenamed] = useState<string>();
+  const [renamed, setRenamed] = useState(name);
   const { work, busy, shown } = useWork(reload);
-  const users = agents.filter((agent) => agentIds.includes(agent.id)).map((agent) => agent.name);
-  const count = files.length + folders.reduce((sum, folder) => sum + folder.files, 0);
-
   return (
-    <Fold title={name} about={`${words.files(count)}. ${words.usedBy(users)}`} open={props.open}>
-      <h3>{words.libraryFiles}</h3>
-      {files.length > 0 && (
-        <ul className="items">
-          {files.map((file) => (
-            <li key={file.name} className="item">
-              <div>
-                <p>
-                  <a
-                    href={served(`/api/libraries/${id}/files/${encodeURIComponent(file.name)}`)}
-                    download
-                  >
-                    {file.name}
-                  </a>
-                </p>
-                <p className="quiet">
-                  {size(file.bytes)}
-                  {file.problem && `. ${file.problem}`}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="danger"
-                aria-label={words.remove(file.name)}
-                onClick={() => {
-                  if (!confirm(words.confirmDeleteFile(file.name))) return;
-                  void work(() =>
-                    call(`/api/libraries/${id}/files/${encodeURIComponent(file.name)}`, 'DELETE'),
-                  );
-                }}
-              >
-                {words.forget}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <label>
-        {words.addFiles}
-        <input
-          type="file"
-          multiple
-          disabled={busy}
-          accept=".pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.log"
-          onChange={(event) => {
-            const { target } = event;
-            const chosen = [...(target.files ?? [])];
-            void work(async () => {
-              for (const file of chosen) await upload(id, file);
-            }).then(() => (target.value = ''));
-          }}
-        />
-      </label>
-
-      <h3>{words.libraryFolders}</h3>
-      <p className="quiet">{words.libraryFoldersNote}</p>
-      {folders.length > 0 && (
-        <ul className="items">
-          {folders.map((folder) => (
-            <Folder
-              key={folder.id}
-              folder={folder}
-              remove={() =>
-                void work(() => call(`/api/libraries/${id}/folders/${folder.id}`, 'DELETE'))
-              }
-            />
-          ))}
-        </ul>
-      )}
-      {choosing ? (
-        <ChooseFolder
-          close={() => setChoosing(false)}
-          choose={async (path) => {
-            if (await work(() => call(`/api/libraries/${id}/folders`, 'POST', { path }))) {
-              setChoosing(false);
-            }
-          }}
-        />
-      ) : (
-        <button type="button" onClick={() => setChoosing(true)}>
-          <Icon name="plus" /> {words.addFolder}
-        </button>
-      )}
+    <>
       {shown}
-
-      <fieldset>
-        <legend>{words.libraryAgents}</legend>
+      <form
+        className="card"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void work(() => call(`/api/libraries/${id}/name`, 'PUT', { name: renamed }));
+        }}
+      >
+        <label>
+          {words.libraryName}
+          <input
+            required
+            maxLength={60}
+            value={renamed}
+            onChange={(event) => setRenamed(event.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={busy || renamed === name}>
+          {words.save}
+        </button>
+      </form>
+      <section className="card">
+        <h2>{words.libraryAgents}</h2>
         {agents.map((agent) => (
           <label key={agent.id} className="check">
             <input
@@ -274,78 +254,93 @@ function Library(props: {
             {agent.name}
           </label>
         ))}
-      </fieldset>
-
-      <form
-        className="row"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void work(() => call(`/api/libraries/${id}/name`, 'PUT', { name: renamed })).then(
-            (done) => done && setRenamed(undefined),
-          );
-        }}
-      >
-        <label>
-          {words.libraryName}
-          <input
-            required
-            maxLength={60}
-            value={renamed ?? name}
-            onChange={(event) => setRenamed(event.target.value)}
-          />
-        </label>
-        {renamed !== undefined && renamed !== name && <button type="submit">{words.save}</button>}
-      </form>
-      <button
-        type="button"
-        className="danger"
-        onClick={() => {
-          if (!confirm(words.confirmDeleteLibrary(name, files.length))) return;
-          void work(() => call(`/api/libraries/${id}`, 'DELETE'));
-        }}
-      >
-        {words.deleteLibrary}
-      </button>
-    </Fold>
+      </section>
+      {folders.length > 0 && (
+        <section className="card">
+          <h2>{words.libraryFolders}</h2>
+          <p className="quiet">{words.libraryFoldersNote}</p>
+          <ul className="items">
+            {folders.map((folder) => (
+              <li key={folder.id} className="item">
+                <div>
+                  <p>{folder.path}</p>
+                  <p className="quiet">
+                    {folder.problem ?? words.files(folder.files)}
+                    {folder.more && ` ${words.tooManyFiles}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void work(() => call(`/api/libraries/${id}/folders/${folder.id}`, 'DELETE'))
+                  }
+                >
+                  {words.takeOut}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="card">
+        <h2>{words.deleteLibrary}</h2>
+        <p className="quiet">{words.deleteLibraryNote}</p>
+        <button
+          type="button"
+          className="danger"
+          onClick={() => {
+            if (!confirm(words.confirmDeleteLibrary(name, files.length))) return;
+            void work(async () => {
+              await call(`/api/libraries/${id}`, 'DELETE');
+              location.hash = '/libraries';
+            });
+          }}
+        >
+          {words.deleteLibrary}
+        </button>
+      </section>
+    </>
   );
 }
 
-export function Libraries({ agents }: { agents: Agent[] }) {
-  const { value, problem, reload } = useLoaded<LibraryView[]>('/api/libraries', 3000);
-  const [name, setName] = useState('');
-  const { work, shown } = useWork(reload);
-  const create = (event: FormEvent) => {
-    event.preventDefault();
-    void work(() => call('/api/libraries', 'POST', { name })).then((done) => done && setName(''));
-  };
+/** The libraries, or one of them: `path` is what follows "#/libraries/" in the address. */
+export function Libraries({ agents, path }: { agents: Agent[]; path: string[] }) {
+  const { value, problem, reload } = useLoaded<LibraryView[]>('/api/libraries', 5000);
+  const [id, tab, folder] = path;
+  const library = value?.find((one) => one.id === id);
+  if (id === undefined || (value && !library)) {
+    return (
+      <>
+        {problem && <p className="notice">{problem}</p>}
+        <List libraries={value ?? []} agents={agents} reload={reload} />
+      </>
+    );
+  }
+  const now = tab === 'settings' ? tab : 'files';
   return (
-    <section>
-      <h1>{words.libraries}</h1>
-      <p className="quiet">{words.librariesNote}</p>
+    <section className="wide">
+      <a className="back" href="#/libraries">
+        ‹ {words.libraries}
+      </a>
+      <h1>{library?.name}</h1>
+      <div className="tabs" role="navigation" aria-label={library?.name}>
+        <a href={`#/libraries/${id}`} aria-current={now === 'files' ? 'page' : undefined}>
+          {words.libraryFiles}
+        </a>
+        <a
+          href={`#/libraries/${id}/settings`}
+          aria-current={now === 'settings' ? 'page' : undefined}
+        >
+          {words.settings}
+        </a>
+      </div>
       {problem && <p className="notice">{problem}</p>}
-      {value?.map((library, index) => (
-        <Library
-          key={library.id}
-          library={library}
-          agents={agents}
-          open={index === 0}
-          reload={reload}
-        />
-      ))}
-      <form className="card" onSubmit={create}>
-        <label>
-          {words.newLibrary}
-          <input
-            required
-            maxLength={60}
-            placeholder={words.libraryExample}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <button type="submit">{words.create}</button>
-        {shown}
-      </form>
+      {library && now === 'settings' && (
+        <LibrarySettings key={id} library={library} agents={agents} reload={reload} />
+      )}
+      {now === 'files' && (
+        <Explorer key={id} id={id} folder={folder ? decodeURIComponent(folder) : ''} />
+      )}
     </section>
   );
 }

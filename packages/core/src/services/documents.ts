@@ -22,7 +22,13 @@ import {
   type Scopes,
   setOption,
 } from '@netro-runtime/core';
-import type { FolderList, LibraryView } from '@netrobot/api';
+import type {
+  FolderList,
+  LibraryFile,
+  LibraryFolder,
+  LibraryHit,
+  LibraryView,
+} from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import { kinds, readable, writable } from '../documents/extract.js';
 import { type Place, plain, within } from '../documents/places.js';
@@ -64,6 +70,7 @@ const pageLength = 20_000;
 const longestText = 200_000;
 const mostListed = 200;
 const mostHits = 8;
+const longestPreview = 100_000;
 /** How long an agent waits for documents that are still being read. */
 const patience = 10_000;
 
@@ -302,13 +309,16 @@ export class Documents {
     id: Id,
     given: string,
     content: AsyncIterable<Uint8Array>,
+    folder = '',
   ): Promise<string> {
     const workspaceId = this.person(scope);
     const { name: library, places } = await this.one(workspaceId, id);
     const name = given.trim();
     if (!plain(name) || name.length > 200) throw invalid('That file name cannot be used.');
     if (!readable(name)) throw invalid(`NetroBot can read these: ${kinds.join(', ')}.`);
-    const part = join(this.home(id), `.${randomUUID()}.part`);
+    const own = places.find((place) => place.own)!;
+    const home = await this.shelf.places.folder(own, folder);
+    const part = join(home, `.${randomUUID()}.part`);
     let kept: string;
     try {
       const file = await open(part, 'wx', 0o600);
@@ -318,26 +328,128 @@ export class Documents {
       } finally {
         await file.close();
       }
-      const taken = (await readdir(this.home(id))).map((item) => item.toLowerCase());
+      const taken = (await readdir(home)).map((item) => item.toLowerCase());
       const { name: stem, ext } = parse(name);
       kept = name;
       for (let n = 2; taken.includes(kept.toLowerCase()); n++) kept = `${stem} (${n})${ext}`;
-      await rename(part, join(this.home(id), kept));
+      await rename(part, join(home, kept));
     } catch (error) {
       await rm(part, { force: true });
       throw error;
     }
-    void this.shelf.changed(places.find((place) => place.own)!);
+    void this.shelf.changed(own);
     await this.record(scope, `Added "${kept}" to the library "${library}"`);
     return kept;
   }
 
-  async download(scope: Scope, id: Id, name: string): Promise<Uint8Array> {
-    const { places } = await this.one(this.person(scope), id);
-    const { bytes } = await this.shelf.places.read(
-      places.find((place) => place.own)!,
-      name,
-    );
+  /** What is in one folder of a library, and the folders on the way to it. */
+  async look(scope: Scope, id: Id, path: string): Promise<LibraryFolder> {
+    const library = await this.one(this.person(scope), id);
+    const { place, path: inner } = this.where(library, path);
+    void this.shelf.refresh(place);
+    const own = library.places.find((one) => one.own)!;
+    const linked = library.places.filter((one) => !one.own);
+    const names = (all: string[]) => all.sort((a, b) => a.localeCompare(b));
+    const rootFolders = async () => {
+      const { folders } = await this.shelf.places.look(own, '');
+      return [...names(folders), ...names(linked.map(({ name }) => name!))];
+    };
+    const levels = [{ path: '', folders: await rootFolders() }];
+    const parts = path === '' ? [] : path.split('/');
+    for (let to = 1; to <= parts.length; to++) {
+      const at = parts.slice(0, to).join('/');
+      const one = this.where(library, at);
+      const { folders } = await this.shelf.places.look(one.place, one.path);
+      levels.push({ path: at, folders: names(folders) });
+    }
+    const { files, others } = await this.shelf.places.look(place, inner);
+    const start = inner === '' ? '' : `${inner}/`;
+    const known = new Map(this.shelf.index.all(place.id).map((file) => [file.path, file]));
+    return {
+      levels,
+      linked: linked.map((one) => ({
+        id: one.id,
+        name: one.name!,
+        path: one.root,
+        ...this.shelf.progress(one),
+      })),
+      isOwn: place.own,
+      others,
+      files: files
+        .map(({ path: name, size, modified }): LibraryFile => {
+          const file = known.get(start + name);
+          const isRead = file?.size === size && file.modified === modified;
+          return {
+            name,
+            path: path === '' ? name : `${path}/${name}`,
+            bytes: size,
+            changed: new Date(modified).toISOString(),
+            isRead,
+            ...(isRead && file.problem !== null && { problem: file.problem }),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  }
+
+  /** The words in a file, as an agent gets them. */
+  async preview(scope: Scope, id: Id, file: string) {
+    const { place, path } = this.where(await this.one(this.person(scope), id), file);
+    if (!readable(path)) throw invalid(`NetroBot can read these: ${kinds.join(', ')}.`);
+    const { text, cut, problem } = await this.shelf.text(place, path);
+    return {
+      text: text.slice(0, longestPreview),
+      isCut: cut || text.length > longestPreview,
+      ...(problem !== undefined && { problem }),
+    };
+  }
+
+  /** What an agent would find in this library. */
+  async try(scope: Scope, id: Id, words: string): Promise<LibraryHit[]> {
+    const library = await this.one(this.person(scope), id);
+    await this.ready([library]);
+    return this.shelf.index
+      .search(
+        library.places.map((place) => place.id),
+        words,
+        mostHits,
+      )
+      .map(({ place, path, part }) => {
+        const { name } = library.places.find((one) => one.id === place)!;
+        return { path: name === undefined ? path : `${name}/${path}`, part };
+      });
+  }
+
+  /** Makes a folder among the files that were added. */
+  async addFolder(scope: Scope, id: Id, path: string): Promise<void> {
+    const library = await this.one(this.person(scope), id);
+    const parts = path.split('/');
+    if (!parts.every((name) => plain(name) && name.trim() === name && name.length <= 100)) {
+      throw invalid('Give it a short name without a slash or a dot at the start.');
+    }
+    if (parts.length === 1 && library.places.some(({ name }) => name && same(name, path))) {
+      throw invalid('There is already something with that name.');
+    }
+    const { place, path: inner } = this.where(library, path);
+    if (!place.own) throw invalid('Folders on your computer are not changed here.');
+    await this.shelf.places.makeFolder(place, inner);
+    await this.record(scope, `Made the folder "${path}" in the library "${library.name}"`);
+  }
+
+  /** Deletes a folder among the files that were added, with what is in it. */
+  async removeFolder(scope: Scope, id: Id, path: string): Promise<void> {
+    const library = await this.one(this.person(scope), id);
+    const { place, path: inner } = this.where(library, path);
+    if (!place.own) throw invalid('Folders on your computer are not changed here.');
+    await this.shelf.places.removeFolder(place, inner);
+    void this.shelf.changed(place);
+    await this.record(scope, `Deleted the folder "${path}" from the library "${library.name}"`);
+  }
+
+  async download(scope: Scope, id: Id, file: string): Promise<Uint8Array> {
+    const { place, path } = this.where(await this.one(this.person(scope), id), file);
+    if (!readable(path)) throw gone('file');
+    const { bytes } = await this.shelf.places.read(place, path);
     if (!bytes) throw invalid('That file is too large.');
     return bytes;
   }
@@ -367,7 +479,11 @@ export class Documents {
     if (places.some(({ root }) => root === path)) {
       throw invalid('That folder is in this library already.');
     }
-    const taken = places.flatMap((place) => place.name ?? []);
+    const own = places.find((place) => place.own)!;
+    const taken = [
+      ...places.flatMap((place) => place.name ?? []),
+      ...(await this.shelf.places.look(own, '')).folders,
+    ];
     const base = basename(path).replace(/[/\\]/g, ' ');
     let name = base;
     for (let n = 2; taken.some((item) => same(item, name)); n++) name = `${base} (${n})`;
@@ -520,12 +636,12 @@ export class Documents {
       case 'save': {
         const file = word('file');
         const details = { file, text: word('text') };
-        const { library, place } = this.toWrite(granted, file, details.text);
+        const { library, place } = await this.toWrite(granted, file, details.text);
         const where = place.own ? '' : `, in the folder ${place.root}`;
         return act(`Save the new file "${file}"${where}`, [library], details, async (final) => {
           // The person may have changed it. It is checked again, and may still go only here.
           const { file, text } = fields(final, ['file', 'text']);
-          const { place, path } = this.toWrite(await this.granted(scope), file!, text!);
+          const { place, path } = await this.toWrite(await this.granted(scope), file!, text!);
           await this.shelf.places.create(place, path, text!);
           void this.shelf.changed(place);
           return { saved: file! };
@@ -534,11 +650,11 @@ export class Documents {
       case 'change': {
         const file = word('file');
         const details = { file, old: word('old'), new: String(given['new'] ?? '') };
-        const { library, place } = this.toWrite(granted, file, details.new);
+        const { library, place } = await this.toWrite(granted, file, details.new);
         const where = place.own ? '' : `, in the folder ${place.root}`;
         return act(`Change the file "${file}"${where}`, [library], details, async (final) => {
           const { file, old, new: text } = fields(final, ['file', 'old', 'new']);
-          const { place, path } = this.toWrite(await this.granted(scope), file!, text!);
+          const { place, path } = await this.toWrite(await this.granted(scope), file!, text!);
           await this.shelf.places.replace(place, path, (before) => {
             const parts = before.split(old!);
             if (old === '' || parts.length !== 2) {
@@ -646,22 +762,37 @@ export class Documents {
   private find(granted: Shelved[], file: string) {
     const [name, ...rest] = file.trim().split('/');
     const library = this.library(granted, name!);
-    const linked = library.places.find(
-      (place) => place.name !== undefined && rest.length > 1 && same(place.name, rest[0]!),
-    );
-    const place = linked ?? library.places.find(({ own }) => own)!;
-    const path = (linked ? rest.slice(1) : rest).join('/');
+    const { place, path } = this.where(library, rest.join('/'));
     if (path === '') throw invalid('Give the whole name of the file.');
     return { library, place, path };
   }
 
-  private toWrite(granted: Shelved[], file: string, text: string) {
+  /** Which of its places a path in a library is in. A linked folder is known by its name. */
+  private where(
+    library: Shelved,
+    path: string,
+  ): { place: Shelved['places'][number]; path: string } {
+    const [first, ...rest] = path.split('/');
+    const linked = library.places.find(({ name }) => name !== undefined && same(name, first!));
+    if (linked) return { place: linked, path: rest.join('/') };
+    return { place: library.places.find(({ own }) => own)!, path };
+  }
+
+  private async toWrite(granted: Shelved[], file: string, text: string) {
     const found = this.find(granted, file);
     if (!writable.includes(extname(found.path).toLowerCase())) {
       throw invalid(`Only these can be saved: ${writable.join(', ')}.`);
     }
     if (text.length > longestText) throw invalid('That is too long for one file.');
-    if (!found.path.split('/').every(plain) || (found.place.own && found.path.includes('/'))) {
+    const parts = found.path.split('/');
+    // Agents write only in folders that are there. Among the added files that is known at once.
+    const isThere = async () =>
+      !found.place.own ||
+      this.shelf.places.folder(found.place, parts.slice(0, -1).join('/')).then(
+        () => true,
+        () => false,
+      );
+    if (!parts.every(plain) || !(await isThere())) {
       const folders = found.library.places.flatMap(({ name }) => name ?? []);
       throw invalid(
         folders.length > 0

@@ -16,7 +16,7 @@ Netro Assistant comes with six skills: **Daily news**, **Resume writer**, **Cove
 
 - **Agents finish the job:** they plan, work step by step, check the result and go on until it is done or they need you. They stop to ask after 25 steps or about $1 of AI for one task. Press **Stop** at any time, and change the limits under **AI costs** in **Settings** and in the settings of LangGraph or Strands under **Plugins**.
 - **Approvals:** sending and deleting wait for you. You can set rules on the **Permissions** screen.
-- **Libraries:** documents your agents can search and read. Netro Assistant can use the default library. Add files, or a folder on your computer, and choose which agents see it. An agent asks you before it saves or changes a file.
+- **Libraries:** documents your agents can search and read. Netro Assistant can use the default library. Open a library to look through it like a file explorer: drop files or folders in it, connect a folder on your computer, open a file beside the list, and search for the passages an agent would find. Its settings say which agents see it. An agent asks you before it saves or changes a file.
 - **Files:** ask for a plan, a letter or a table as a file. It opens beside the chat, where you can copy it, download it or save it to a library. Each change is a new version.
 - **What an agent can use:** press the button next to its name in the chat, and tick its gateways, libraries and memories. The page of an agent has the same, and its prompt.
 - **Memories:** what your agents remember. Give each memory to the agents that need it on the **Memories** screen. Netro can use all of them, and has one of its own that no other agent sees.

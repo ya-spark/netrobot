@@ -243,6 +243,62 @@ test.skipIf(process.platform === 'win32')(
   },
 );
 
+test('files can be put in folders, and are looked through one folder at a time', async () => {
+  await use(await netro(), 'list_documents', {});
+  const { id } = (await libraries())[0]!;
+  const { documents } = netrobot;
+  await documents.addFolder(person(), id, 'Jobs');
+  await documents.addFolder(person(), id, 'Jobs/Old');
+  await expect(documents.addFolder(person(), id, 'Jobs')).rejects.toThrow('already');
+  await expect(documents.addFolder(person(), id, '../out')).rejects.toThrow('short name');
+  await documents.add(person(), id, 'cv.md', bytes('Ten years of carpentry.'), 'Jobs/Old');
+  await expect(documents.add(person(), id, 'a.md', bytes('x'), '../..')).rejects.toThrow();
+  await writeFile(join(own, 'lease.txt'), 'The lease ends in June.');
+  await writeFile(join(own, 'photo.jpg'), 'x');
+  await documents.link(person(), id, own);
+
+  const look = (path: string) => documents.look(person(), id, path);
+  await vi.waitFor(async () =>
+    expect(await look('Jobs/Old')).toMatchObject({
+      levels: [
+        { path: '', folders: ['Jobs', 'Papers'] },
+        { path: 'Jobs', folders: ['Old'] },
+        { path: 'Jobs/Old', folders: [] },
+      ],
+      isOwn: true,
+      files: [{ name: 'cv.md', path: 'Jobs/Old/cv.md', isRead: true }],
+    }),
+  );
+  await vi.waitFor(async () =>
+    expect(await look('Papers')).toMatchObject({
+      isOwn: false,
+      others: 1,
+      files: [{ path: 'Papers/lease.txt', isRead: true }],
+    }),
+  );
+  await expect(look('Papers/../..')).rejects.toThrow('not a file in the library');
+  expect(await documents.preview(person(), id, 'Papers/lease.txt')).toEqual({
+    text: 'The lease ends in June.',
+    isCut: false,
+  });
+  expect(await documents.try(person(), id, 'lease carpentry')).toEqual(
+    expect.arrayContaining([
+      { path: 'Papers/lease.txt', part: 'The lease ends in June.' },
+      { path: 'Jobs/Old/cv.md', part: 'Ten years of carpentry.' },
+    ]),
+  );
+  // An agent uses the same names.
+  const file = 'Default library/Jobs/Old/cv.md';
+  expect(await use(await netro(), 'read_document', { file })).toMatchObject({
+    text: 'Ten years of carpentry.',
+  });
+
+  await expect(documents.removeFolder(person(), id, 'Papers/old')).rejects.toThrow('not changed');
+  await documents.removeFolder(person(), id, 'Jobs');
+  expect((await look('')).levels[0]!.folders).toEqual(['Papers']);
+  await expect(use(await netro(), 'read_document', { file })).rejects.toThrow();
+});
+
 test('a folder of NetroBot itself, or a whole disk, cannot be added', async () => {
   await use(await netro(), 'list_documents', {});
   const [library] = await libraries();

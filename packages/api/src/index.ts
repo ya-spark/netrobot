@@ -319,6 +319,43 @@ export interface LibraryView {
   }[];
 }
 
+/** One folder of a library. A path starts at the library, with "/" between the parts. */
+export interface LibraryFolder {
+  /** The names of the folders in the library, and in each folder down to this one. */
+  levels: { path: string; folders: string[] }[];
+  /** Which folders of the library are folders on the computer. */
+  linked: {
+    id: Id;
+    name: string;
+    path: string;
+    files: number;
+    left: number;
+    more: boolean;
+    problem?: string;
+  }[];
+  files: LibraryFile[];
+  /** How many files are of a kind that agents cannot read. */
+  others: number;
+  /** Whether files can be added and deleted here. */
+  isOwn: boolean;
+}
+
+export interface LibraryFile {
+  name: string;
+  path: string;
+  bytes: number;
+  changed: string;
+  /** Whether agents can find it now. If there is a problem, it was tried. */
+  isRead: boolean;
+  problem?: string;
+}
+
+/** A passage of a file with the words that were looked for. */
+export interface LibraryHit {
+  path: string;
+  part: string;
+}
+
 /** The folders in one folder of this computer. */
 export interface FolderList {
   path: string;

@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { type FileHandle, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import {
+  type FileHandle,
+  mkdir,
+  open,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { PluginFailure } from '@netro-runtime/contracts';
 import { readable } from './extract.js';
@@ -10,7 +19,7 @@ export interface Place {
   id: string;
   /** Its real path, with no links in it. */
   root: string;
-  /** NetroBot's own folder for a library, which has no folders in it. */
+  /** NetroBot's own folder for a library, which holds what the person adds. */
   own: boolean;
 }
 
@@ -19,6 +28,14 @@ export interface Found {
   path: string;
   size: number;
   modified: number;
+}
+
+/** One folder, with the names of what is in it. */
+export interface Look {
+  folders: string[];
+  files: Found[];
+  /** How many files agents cannot read, by their kind. */
+  others: number;
 }
 
 export const largestDocument = 25 * 1024 * 1024;
@@ -61,7 +78,7 @@ export class Places {
   /** Where a file is or would be. The folder it is in must be exactly where its name says. */
   private async at(place: Place, path: string): Promise<string> {
     const parts = path.split('/');
-    if (!parts.every(plain) || (place.own && parts.length > 1)) throw outside();
+    if (!parts.every(plain)) throw outside();
     const root = await realpath(place.root).catch(() => undefined);
     if (root !== place.root) {
       throw new PluginFailure('not_found', `The folder ${place.root} is no longer there.`);
@@ -162,6 +179,52 @@ export class Places {
     });
   }
 
+  /** Where a folder is, once it is sure to be in the place. */
+  async folder(place: Place, folder: string): Promise<string> {
+    return dirname(await this.at(place, folder === '' ? 'x' : `${folder}/x`));
+  }
+
+  /** What is in one folder, without what is in the folders inside it. */
+  async look(place: Place, folder: string): Promise<Look> {
+    const full = await this.folder(place, folder);
+    const secret = place.own ? undefined : await identity(this.secret);
+    const entries = await readdir(full, { withFileTypes: true }).catch(() => {
+      throw new PluginFailure('not_allowed', 'NetroBot may not open that folder.');
+    });
+    const found: Look = { folders: [], files: [], others: 0 };
+    for (const entry of entries) {
+      if (!plain(entry.name)) continue;
+      if (entry.isDirectory()) {
+        if (entry.name === 'node_modules') continue;
+        if (secret !== undefined && (await identity(join(full, entry.name))) === secret) continue;
+        found.folders.push(entry.name);
+      } else if (entry.isFile()) {
+        const about =
+          readable(entry.name) && (await stat(join(full, entry.name)).catch(() => undefined));
+        if (!about) found.others++;
+        else found.files.push({ path: entry.name, size: about.size, modified: about.mtimeMs });
+      }
+    }
+    return found;
+  }
+
+  /** Makes a folder. The one it goes in has to be there. */
+  async makeFolder(place: Place, folder: string): Promise<void> {
+    const full = await this.at(place, folder);
+    await mkdir(full, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'EEXIST') {
+        throw new PluginFailure('invalid', 'There is already something with that name.');
+      }
+      throw new PluginFailure('failed', `The folder could not be made (${error.code}).`);
+    });
+  }
+
+  /** Deletes a folder with everything in it. */
+  async removeFolder(place: Place, folder: string): Promise<void> {
+    if (!place.own || folder === '') throw outside();
+    await rm(await this.folder(place, folder), { recursive: true });
+  }
+
   /** Every document in a place. Links, hidden files and NetroBot's own data are left out. */
   async list(place: Place): Promise<{ files: Found[]; more: boolean }> {
     if ((await realpath(place.root).catch(() => undefined)) !== place.root) {
@@ -179,7 +242,7 @@ export class Places {
         if (++entries > mostEntries) return { files, more: true };
         if (!plain(entry.name)) continue;
         const path = folder === '' ? entry.name : `${folder}/${entry.name}`;
-        if (entry.isDirectory() && !place.own && entry.name !== 'node_modules') folders.push(path);
+        if (entry.isDirectory() && entry.name !== 'node_modules') folders.push(path);
         if (!entry.isFile() || !readable(entry.name)) continue;
         if (files.length === mostFiles) return { files, more: true };
         const found = await stat(join(full, entry.name)).catch(() => undefined);

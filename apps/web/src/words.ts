@@ -330,7 +330,39 @@ export const words = {
   libraryExample: 'Such as Job search',
   libraryName: 'Library name',
   libraryFiles: 'Files',
-  addFiles: 'Add PDF, Word or text files',
+  unreadCount: (count: number) =>
+    count === 1 ? '1 file could not be read' : `${count} files could not be read`,
+  allFiles: 'All files',
+  libraryPath: 'Where you are',
+  uploadFiles: 'Add files',
+  newFolder: 'New folder',
+  folderName: 'Name of the folder',
+  connectFolder: 'Connect a folder',
+  addedFiles: (count: number, skipped: number) =>
+    `${count === 1 ? '1 file' : `${count} files`} added.${skipped > 0 ? ` ${skipped} left out, as agents cannot read that kind.` : ''}`,
+  onComputer: (path: string) => `This is the folder ${path} on your computer.`,
+  folder: 'Folder',
+  computerFolder: 'Folder on this computer',
+  fileName: 'Name',
+  fileKind: 'Type',
+  fileSize: 'Size',
+  fileState: 'Agents',
+  fileStates: { ready: 'Can read it', reading: 'Reading…', unread: 'Cannot read it' },
+  dropHere: 'Nothing here yet. Drop files or a folder anywhere on this page, or press Add files.',
+  emptyFolder: 'There are no documents in this folder.',
+  otherFiles: (count: number) =>
+    count === 1
+      ? 'One more file is of a kind agents cannot read.'
+      : `${count} more files are of a kind agents cannot read.`,
+  confirmDeleteFolder: (name: string) => `Delete the folder ${name} and all files in it?`,
+  searchLibrary: 'Search in this library, as an agent would',
+  found: 'What was found',
+  foundPassages: 'Passages an agent would find',
+  foundNone: 'An agent would find nothing for this',
+  asWords: 'This is the text an agent gets from the file.',
+  previewCut: 'Only the start is shown. Download the file for the rest.',
+  deleteLibraryNote:
+    'The files you added are deleted with it. Folders on your computer stay as they are.',
   libraryFolders: 'Folders on this computer',
   libraryFoldersNote:
     'Agents see the documents in the folder and the folders inside it, but never hidden files. Your files stay where they are.',
@@ -344,7 +376,6 @@ export const words = {
   files: (count: number) => (count === 1 ? '1 file' : `${count} files`),
   readingFiles: (done: number, all: number) => `Reading ${done} of ${all} files…`,
   tooManyFiles: 'The folder has more. NetroBot reads the first 5,000.',
-  unreadFiles: 'Files that could not be read',
   libraryAgents: 'Which agents can use it',
   usedBy: (names: string[]) =>
     names.length === 0 ? 'No agent can use it yet' : `Used by ${names.join(', ')}`,
