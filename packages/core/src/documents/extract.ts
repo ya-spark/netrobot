@@ -23,7 +23,8 @@ const mostXml = 50 * 1024 * 1024;
 const bad = (message: string) => new Error(message);
 
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const decoded = (text: string) =>
+/** Text with the letters that XML and HTML write in another way. */
+export const decoded = (text: string) =>
   text.replace(
     /&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(amp|lt|gt|quot|apos));/gi,
     (all, hex, dec, name) => {

@@ -51,6 +51,8 @@ export interface WorkflowsOptions {
   gate: () => Gate;
   rules: () => Rules;
   plugins: () => Plugins;
+  /** With the tools that NetroBot itself gives an agent. */
+  gateways: () => Promise<Gateways>;
   owner: () => Scope;
   /** What an agent wrote in a task. */
   said: (scope: Scope, chatId: Id, jobId: Id) => Promise<string>;
@@ -415,7 +417,7 @@ export class Workflows {
   /** The tools a step can use, which are those of its agent. */
   async tools(scope: Scope, agentId: Id): Promise<ToolInfo[]> {
     const workspaceId = this.person(scope);
-    const gateways = await this.options.plugins().use('gateways');
+    const gateways = await this.options.gateways();
     return gateways.toolsFor(this.options.scopes.make({ workspaceId, agentId }));
   }
 
@@ -597,10 +599,10 @@ export class Workflows {
     step: Extract<WorkflowStep, { type: 'tool' }>,
     model?: { pluginId: string; model: string },
   ): Promise<Partial<WorkflowStepRun>> {
-    const { db, plugins, scopes } = this.options;
+    const { db, scopes } = this.options;
     const { workspaceId } = this.options.owner();
     const scope = scopes.make({ workspaceId, agentId: step.agentId });
-    const gateways = await plugins().use('gateways');
+    const gateways = await this.options.gateways();
     const info = (await gateways.toolsFor(scope)).find(({ name }) => name === step.tool);
     if (!info) {
       throw new PluginFailure('not_allowed', `The agent cannot use the tool "${step.tool}".`);

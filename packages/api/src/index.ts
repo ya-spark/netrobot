@@ -325,6 +325,8 @@ export interface AgentDraft {
   libraryIds: Id[];
   /** For a library of which it may use only one folder. */
   libraryFolders?: { [libraryId: Id]: string };
+  /** What it may do with artefacts. Without it, nothing. */
+  artefacts?: 'read' | 'write';
   memoryIds: Id[];
   /** Makes a memory with this name for it too. */
   newMemory?: string;
@@ -529,3 +531,57 @@ export interface CodeNews {
   options: CodeOption[];
   problem?: string;
 }
+
+/** A part of a document, as the editor keeps it. */
+export interface DocNode {
+  type: string;
+  attrs?: { [name: string]: Json };
+  content?: DocNode[];
+  text?: string;
+  marks?: { type: string; attrs?: { [name: string]: Json } }[];
+}
+
+/** Something the person and their agents write together. */
+export interface ArtefactRow {
+  id: Id;
+  kind: 'document';
+  name: string;
+  /** The folder it is sorted into. An empty one is none. */
+  folder: string;
+  /** Goes up by one with every change, so that nobody saves over what they did not see. */
+  revision: number;
+  changedAt: string;
+  changedBy: string;
+  /** The start of it, for its card. */
+  preview: string;
+}
+
+export type Artefact = ArtefactRow & {
+  content: DocNode;
+  /** Whether it came from a file, which is kept. */
+  hasOriginal: boolean;
+  /** What was left out when it was read from a file. */
+  leftOut?: string[];
+};
+
+export interface ArtefactVersion {
+  version: number;
+  name: string;
+  at: string;
+  by: string;
+  isAgent: boolean;
+}
+
+/** What Netro would change. Nothing is saved until the person accepts it. */
+export interface ArtefactIdea {
+  say: string;
+  /** With the changes in it, if there are any. */
+  content?: DocNode;
+  /** Which of its parts are new, from the first one. */
+  changed: number[];
+  /** What it was made from. */
+  revision: number;
+}
+
+/** What each agent may do with artefacts. Those that are not here cannot see them. */
+export type ArtefactAccess = { [agentId: Id]: 'read' | 'write' };

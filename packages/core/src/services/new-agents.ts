@@ -2,6 +2,7 @@ import type { Agent, Scope } from '@netro-runtime/contracts';
 import { PluginFailure } from '@netro-runtime/contracts';
 import type { Costs, PluginPackage, Plugins, Scopes } from '@netro-runtime/core';
 import type { AgentDraft, AgentIdea } from '@netrobot/api';
+import type { Artefacts } from './artefacts.js';
 import type { Documents } from './documents.js';
 import type { MainAgent } from './main-agent.js';
 import type { Scheduler } from './scheduler.js';
@@ -15,6 +16,7 @@ export interface NewAgentsOptions {
   main: MainAgent;
   team: Team;
   documents: Documents;
+  artefacts: Artefacts;
   scheduler: Scheduler;
 }
 
@@ -59,7 +61,7 @@ export class NewAgents {
   /** Makes it whole or not at all. A schedule is saved switched off, for the person to turn on. */
   async make(scope: Scope, draft: AgentDraft): Promise<Agent> {
     this.person(scope);
-    const { team, documents, scheduler } = this.options;
+    const { team, documents, artefacts, scheduler } = this.options;
     if (draft.name.trim() === '') throw new PluginFailure('invalid', 'An agent needs a name.');
     this.known(draft.model);
     const agent = await team.create(scope, {
@@ -76,6 +78,7 @@ export class NewAgents {
       if (draft.libraryIds.length > 0) {
         await documents.giveAgent(scope, agent.id, draft.libraryIds, draft.libraryFolders);
       }
+      if (draft.artefacts) await artefacts.giveAgent(scope, agent.id, draft.artefacts);
       if (draft.schedule) {
         const { cron, task, timeZone } = draft.schedule;
         await scheduler.save(scope, {
@@ -92,6 +95,7 @@ export class NewAgents {
       }
     } catch (error) {
       await documents.forgetAgent(scope.workspaceId, agent.id);
+      await artefacts.forgetAgent(scope.workspaceId, agent.id);
       await team.delete(scope, agent.id);
       throw error;
     }

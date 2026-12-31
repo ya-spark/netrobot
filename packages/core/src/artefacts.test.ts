@@ -1,0 +1,184 @@
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DocNode } from '@netrobot/api';
+import { dataFolder, NetroBot, originals, type PluginPackage } from '@netrobot/core';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+let base: string;
+let netrobot: NetroBot;
+
+beforeEach(async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), 'netrobot-')));
+  const found = await originals();
+  netrobot = await NetroBot.start({
+    folder: dataFolder(join(base, 'data')),
+    packages: found.filter((item): item is PluginPackage => 'manifest' in item),
+  });
+  await netrobot.firstAgent(person());
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await netrobot.stop();
+  await rm(base, { recursive: true, maxRetries: 5 });
+});
+
+const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+const agents = () => netrobot.plugins.use('agents');
+const netro = async () => (await (await agents()).list(person()))[0]!.id;
+const agent = async (name = 'Writer') =>
+  (
+    await (
+      await agents()
+    ).create(person(), { name, role: '', instructions: '', gatewayIds: [], skillIds: [] })
+  ).id;
+const as = (agentId: string) =>
+  netrobot.scopes.make({ workspaceId: 'home', agentId, jobId: 'job' });
+const gateways = async () =>
+  netrobot.artefacts.beside(netrobot.documents.beside(await netrobot.plugins.use('gateways')));
+const toolsOf = async (agentId: string) =>
+  (await (await gateways()).toolsFor(as(agentId)))
+    .map(({ name }) => name)
+    .filter((name) => /artefact/.test(name));
+let calls = 0;
+const use = async (agentId: string, tool: string, input: object, id = `job/${++calls}`) =>
+  (await (await gateways()).call(as(agentId), { id, tool, input: input as never })) as {
+    id: string;
+    text: string;
+    link: string;
+    artefacts: { name: string }[];
+  };
+const doc = (...lines: string[]): DocNode => ({
+  type: 'doc',
+  content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
+});
+
+test('the person writes, and every sitting is a version that can come back', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T10:00:00Z') });
+  const { artefacts } = netrobot;
+  const id = await artefacts.create(person(), { folder: ' Work ' });
+  const first = await artefacts.save(person(), id, { revision: 1, content: doc('One') });
+  const second = await artefacts.save(person(), id, {
+    revision: first.revision,
+    content: doc('One', 'Two'),
+    name: 'Plan',
+  });
+  expect(second).toMatchObject({ name: 'Plan', folder: 'Work', preview: 'One\nTwo', revision: 3 });
+  expect(await artefacts.versions(person(), id)).toHaveLength(1);
+  // What another window did not see is not overwritten.
+  await expect(
+    artefacts.save(person(), id, { revision: 1, content: doc('Old') }),
+  ).rejects.toMatchObject({ code: 'invalid' });
+
+  vi.setSystemTime(new Date('2027-01-01T11:00:00Z'));
+  await artefacts.save(person(), id, { revision: 3, content: doc('Three') });
+  await artefacts.restore(person(), id, 1);
+  expect((await artefacts.get(person(), id)).content).toEqual(doc('One', 'Two'));
+  expect((await artefacts.versions(person(), id)).map(({ version }) => version)).toEqual([3, 2, 1]);
+  expect(await artefacts.version(person(), id, 2)).toEqual(doc('Three'));
+
+  await artefacts.delete(person(), id);
+  expect(await artefacts.list(person())).toEqual([]);
+  await expect(artefacts.get(person(), id)).rejects.toMatchObject({ code: 'not_found' });
+});
+
+test('agents have only the tools they were given', async () => {
+  const [main, other] = [await netro(), await agent()];
+  const { artefacts } = netrobot;
+  expect(await toolsOf(main)).toEqual([
+    'list_artefacts',
+    'read_artefact',
+    'create_artefact',
+    'change_artefact',
+    'export_artefact',
+  ]);
+  expect(await toolsOf(other)).toEqual([]);
+  await artefacts.giveAgent(person(), other, 'read');
+  expect(await toolsOf(other)).toEqual(['list_artefacts', 'read_artefact']);
+  await expect(use(other, 'create_artefact', { name: 'x', text: 'y' })).rejects.toMatchObject({
+    code: 'not_allowed',
+  });
+  expect(await artefacts.access(person())).toEqual({ [main]: 'write', [other]: 'read' });
+  await artefacts.giveAgent(person(), main, 'none');
+  expect(await toolsOf(main)).toEqual([]);
+  await expect(artefacts.list(as(main))).rejects.toMatchObject({ code: 'not_allowed' });
+});
+
+test('an agent writes a document and changes it without asking', async () => {
+  const id = await agent();
+  const { artefacts } = netrobot;
+  await artefacts.giveAgent(person(), id, 'write');
+  const made = await use(id, 'create_artefact', {
+    name: 'Report',
+    text: '# Sales\n\nThey went up.\n\n![x](picture:made-up)',
+  });
+  expect(made.link).toBe(`#/artefacts/${made.id}`);
+  await use(id, 'change_artefact', { artefact: 'report', old: 'went up', new: 'went **down**' });
+  expect((await use(id, 'read_artefact', { artefact: made.link })).text).toBe(
+    '# Sales\n\nThey went **down**.',
+  );
+  await expect(
+    use(id, 'change_artefact', { artefact: made.id, old: 'nowhere', new: 'x' }),
+  ).rejects.toMatchObject({ code: 'invalid' });
+  expect((await use(id, 'list_artefacts', { words: 'sales DOWN' })).artefacts).toHaveLength(1);
+  expect((await use(id, 'list_artefacts', { words: 'bananas' })).artefacts).toHaveLength(0);
+  expect(await artefacts.versions(person(), made.id)).toMatchObject([
+    { version: 2, by: 'Writer', isAgent: true },
+    { version: 1, by: 'Writer', isAgent: true },
+  ]);
+  expect((await artefacts.list(person()))[0]).toMatchObject({ changedBy: 'Writer' });
+});
+
+test('saving one in a library asks first, and goes only where the agent may write', async () => {
+  const id = await netro();
+  const { artefacts, documents } = netrobot;
+  const made = await use(id, 'create_artefact', { name: 'Report', text: 'Hello' });
+  const input = { artefact: made.id, file: 'Default library/report.docx' };
+  await expect(
+    use(id, 'export_artefact', { artefact: made.id, file: 'Other/report.docx' }),
+  ).rejects.toMatchObject({ code: 'not_found' });
+  await expect(
+    use(id, 'export_artefact', { artefact: made.id, file: 'Default library/report.md' }),
+  ).rejects.toMatchObject({ code: 'invalid' });
+  await expect(use(id, 'export_artefact', input, 'job/export')).rejects.toMatchObject({
+    code: 'needs_approval',
+  });
+  const [waiting] = await netrobot.rules.waiting(person());
+  await netrobot.rules.answer(person(), waiting!.approvalId, 'allow');
+  await use(id, 'export_artefact', input, 'job/export');
+  const [library] = await documents.list(person());
+  expect(library!.files.map(({ name }) => name)).toEqual(['report.docx']);
+  const word = await artefacts.word(person(), made.id);
+  expect(word.name).toBe('Report.docx');
+  const imported = await artefacts.import(
+    person(),
+    'report.docx',
+    await documents.download(person(), library!.id, 'report.docx'),
+  );
+  expect(imported).toMatchObject({ name: 'report', content: doc('Hello'), hasOriginal: true });
+  expect((await artefacts.file(person(), imported.id)).bytes.length).toBeGreaterThan(1000);
+  await expect(artefacts.import(person(), 'old.doc', new Uint8Array([1]))).rejects.toMatchObject({
+    code: 'invalid',
+  });
+});
+
+test('pictures belong to one document, and a copy has its own', async () => {
+  const { artefacts } = netrobot;
+  const id = await artefacts.create(person(), { name: 'Album' });
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  await expect(
+    artefacts.addPicture(person(), id, 'x.svg', new TextEncoder().encode('<svg/>')),
+  ).rejects.toMatchObject({ code: 'invalid' });
+  const picture = await artefacts.addPicture(person(), id, 'icon.png', png);
+  await artefacts.save(person(), id, {
+    revision: 1,
+    content: { type: 'doc', content: [{ type: 'picture', attrs: { id: picture, alt: 'Us' } }] },
+  });
+  const copy = await artefacts.copy(person(), id);
+  await artefacts.delete(person(), id);
+  const { content, name } = await artefacts.get(person(), copy);
+  expect(name).toBe('Copy of Album');
+  const own = String(content.content![0]!.attrs!['id']);
+  expect(own).not.toBe(picture);
+  expect((await artefacts.file(person(), copy, own)).type).toBe('image/png');
+});

@@ -168,6 +168,7 @@ export function Menu(props: Props) {
           <h2>{words.work}</h2>
           {link('approvals', words.approvals, { waits: count })}
           {link('workflows', words.workflows)}
+          {link('artefacts', words.artefacts, { icon: 'document' })}
           {link('schedules', words.schedules, { waits: unseen.runs, bad: unseen.failed > 0 })}
           {link('code', words.code, { waits: codeAsks })}
           {link('activity', words.activity)}

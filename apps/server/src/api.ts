@@ -36,6 +36,7 @@ import type {
 import rateLimit from '@fastify/rate-limit';
 import { isWorkflowTask, type NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { artefactRoutes } from './artefacts.js';
 import { Code, codeRoutes, type CodeOptions } from './code.js';
 import { folderRoutes } from './folders.js';
 import { libraryFolders, libraryRoutes } from './libraries.js';
@@ -302,6 +303,7 @@ export function api(
         gatewayIds: { type: 'array', maxItems: 50, items: text, default: [] },
         libraryIds: { type: 'array', maxItems: 200, items: text, default: [] },
         libraryFolders,
+        artefacts: { enum: ['read', 'write'] },
         memoryIds: { type: 'array', maxItems: 200, items: text, default: ['own', 'shared'] },
         newMemory: { type: 'string', maxLength: 60 },
         settings: chosenSettings,
@@ -894,6 +896,7 @@ export function api(
     );
 
     libraryRoutes(routes, core, me);
+    artefactRoutes(routes, core, me);
     folderRoutes(routes, core, me);
     codeRoutes(routes, code, core, me);
     if (pluginData !== undefined) prepareTools = pythonRoutes(routes, core, me, () => pluginData);

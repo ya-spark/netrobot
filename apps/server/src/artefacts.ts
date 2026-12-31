@@ -1,0 +1,185 @@
+import type { Scope } from '@netro-runtime/contracts';
+import { largestDocument, type NetroBot } from '@netrobot/core';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+
+const name = { type: 'string', minLength: 1, maxLength: 400 };
+const folder = { type: 'string', maxLength: 200 };
+const id = { type: 'string', maxLength: 100 };
+const body = (required: Record<string, object>, optional: Record<string, object> = {}) => ({
+  schema: {
+    body: {
+      type: 'object',
+      required: Object.keys(required),
+      properties: { ...required, ...optional },
+      additionalProperties: false,
+    },
+  },
+});
+const large = { bodyLimit: 8 * 1024 * 1024 };
+
+type One = { Params: { id: string } };
+type Version = { Params: { id: string; version: number } };
+const version = {
+  schema: {
+    params: { type: 'object', properties: { id, version: { type: 'integer', minimum: 1 } } },
+  },
+};
+
+async function received(content: unknown): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of content as AsyncIterable<Uint8Array>) {
+    size += part.length;
+    if (size > largestDocument) {
+      throw Object.assign(new Error('That file is too large. The most is 25 MB.'), {
+        statusCode: 413,
+      });
+    }
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
+const download = (reply: FastifyReply, file: { name: string; bytes: Uint8Array }) =>
+  reply
+    .header('x-content-type-options', 'nosniff')
+    .header(
+      'content-disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replaceAll("'", '%27')}`,
+    )
+    .type('application/octet-stream')
+    .send(Buffer.from(file.bytes));
+
+/** The Artefacts screen. The routes it joins let only the signed-in owner in. */
+export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me: () => Scope) {
+  const artefacts = () => core().artefacts;
+
+  routes.get('/api/artefacts', () => artefacts().list(me()));
+  routes.post<{ Body: { name?: string; folder?: string } }>(
+    '/api/artefacts',
+    body({}, { name, folder }),
+    async (request) => ({ id: await artefacts().create(me(), request.body) }),
+  );
+  /** Reads a Word file into a new one. */
+  routes.post<{ Querystring: { name?: string; folder?: string } }>(
+    '/api/artefacts/import',
+    { bodyLimit: largestDocument },
+    async (request) => {
+      const { name = '', folder } = request.query;
+      const { id, leftOut } = await artefacts().import(
+        me(),
+        name,
+        await received(request.body),
+        folder,
+      );
+      return { id, leftOut };
+    },
+  );
+  routes.get('/api/artefacts/access', () => artefacts().access(me()));
+  routes.put<One & { Body: { access: 'none' | 'read' | 'write' } }>(
+    '/api/agents/:id/artefacts',
+    body({ access: { enum: ['none', 'read', 'write'] } }),
+    async (request) => {
+      await artefacts().giveAgent(me(), request.params.id, request.body.access);
+      return {};
+    },
+  );
+
+  routes.get<One>('/api/artefacts/:id', (request) => artefacts().get(me(), request.params.id));
+  /** Asked often by an open editor, to see if others changed it. */
+  routes.get<One>('/api/artefacts/:id/revision', async (request) => ({
+    revision: await artefacts().revision(me(), request.params.id),
+  }));
+  routes.put<One & { Body: { revision: number; content?: object; name?: string } }>(
+    '/api/artefacts/:id',
+    { ...large, ...body({ revision: { type: 'integer' } }, { content: { type: 'object' }, name }) },
+    (request) => artefacts().save(me(), request.params.id, request.body),
+  );
+  routes.delete<One>('/api/artefacts/:id', async (request) => {
+    await artefacts().delete(me(), request.params.id);
+    return {};
+  });
+  routes.put<One & { Body: { folder: string } }>(
+    '/api/artefacts/:id/folder',
+    body({ folder }),
+    async (request) => {
+      await artefacts().sort(me(), request.params.id, request.body.folder);
+      return {};
+    },
+  );
+  routes.post<One>('/api/artefacts/:id/copy', async (request) => ({
+    id: await artefacts().copy(me(), request.params.id),
+  }));
+
+  routes.get<One>('/api/artefacts/:id/versions', (request) =>
+    artefacts().versions(me(), request.params.id),
+  );
+  routes.get<Version>('/api/artefacts/:id/versions/:version', version, (request) =>
+    artefacts().version(me(), request.params.id, request.params.version),
+  );
+  routes.post<Version>('/api/artefacts/:id/versions/:version/restore', version, async (request) => {
+    await artefacts().restore(me(), request.params.id, request.params.version);
+    return {};
+  });
+
+  type Asked = {
+    text: string;
+    selection?: string;
+    before?: { from: 'person' | 'agent'; text: string }[];
+  };
+  routes.post<One & { Body: Asked }>(
+    '/api/artefacts/:id/ask',
+    body(
+      { text: { type: 'string', minLength: 1, maxLength: 8000 } },
+      {
+        selection: { type: 'string', maxLength: 50_000 },
+        before: {
+          type: 'array',
+          maxItems: 12,
+          items: {
+            type: 'object',
+            required: ['from', 'text'],
+            additionalProperties: false,
+            properties: {
+              from: { enum: ['person', 'agent'] },
+              text: { type: 'string', maxLength: 8000 },
+            },
+          },
+        },
+      },
+    ),
+    (request) => artefacts().ask(me(), request.params.id, request.body),
+  );
+
+  routes.post<One & { Querystring: { name?: string } }>(
+    '/api/artefacts/:id/pictures',
+    { bodyLimit: largestDocument },
+    async (request) => ({
+      id: await artefacts().addPicture(
+        me(),
+        request.params.id,
+        request.query.name ?? '',
+        await received(request.body),
+      ),
+    }),
+  );
+  routes.get<{ Params: { id: string; pictureId: string } }>(
+    '/api/artefacts/:id/pictures/:pictureId',
+    async (request, reply) => {
+      const { id, pictureId } = request.params;
+      const { type, bytes } = await artefacts().file(me(), id, pictureId);
+      if (!type.startsWith('image/')) return reply.code(404).send({ message: 'Not a picture.' });
+      return reply
+        .header('x-content-type-options', 'nosniff')
+        .header('cache-control', 'private, max-age=31536000, immutable')
+        .type(type)
+        .send(Buffer.from(bytes));
+    },
+  );
+  routes.get<One>('/api/artefacts/:id/original', async (request, reply) =>
+    download(reply, await artefacts().file(me(), request.params.id)),
+  );
+  routes.get<One>('/api/artefacts/:id/word', async (request, reply) =>
+    download(reply, await artefacts().word(me(), request.params.id)),
+  );
+}
