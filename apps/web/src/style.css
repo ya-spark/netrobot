@@ -2199,37 +2199,6 @@ button.small {
   border-top: 1px solid var(--line);
 }
 
-.workflows .steps {
-  display: grid;
-  margin: 0 0 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.workflows .steps fieldset {
-  margin: 0;
-}
-
-.workflows details > form {
-  margin-top: 1rem;
-}
-
-.workflows .steps .buttons {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.workflows .now .task {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.35rem;
-}
-
-.workflows .start {
-  margin-bottom: 1rem;
-}
-
 .run-steps {
   display: grid;
   gap: 0.4rem;
@@ -3042,5 +3011,356 @@ a.button.primary {
   .stages li > :not([aria-current]) {
     font-size: 0;
     gap: 0;
+  }
+}
+
+/* Workflows */
+
+.designer {
+  --wide: 100rem;
+}
+
+.designer form.titled {
+  margin: 0.5rem 0 1rem;
+}
+
+.designer form.titled > input {
+  flex: 1 1 14rem;
+  max-width: 28rem;
+  font-size: 1.15rem;
+  font-weight: 620;
+}
+
+.views {
+  display: flex;
+  margin-left: auto;
+}
+
+.views button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.views button:last-child {
+  margin-left: -1px;
+  border-radius: 0 8px 8px 0;
+}
+
+.views [aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+
+.drawing {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 21rem;
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.drawing > aside {
+  max-height: calc(100vh - 10rem);
+  overflow-y: auto;
+}
+
+.designer h2:not(:first-child) {
+  margin-top: 1.5rem;
+}
+
+.replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: start;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.add-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.add-steps h2,
+.add-steps p {
+  margin: 0;
+}
+
+.add-steps p {
+  font-size: 0.88rem;
+}
+
+.add-steps button {
+  justify-content: flex-start;
+}
+
+.add-steps button[draggable] {
+  cursor: grab;
+}
+
+.put-in {
+  width: auto;
+  max-width: 100%;
+  margin: -0.6rem 0 1rem;
+  color: var(--quiet);
+  font-size: 0.88rem;
+}
+
+.past-runs {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.past-runs a {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.past-runs a:hover,
+.past-runs [aria-current] {
+  background: var(--press);
+}
+
+.chart {
+  height: calc(100vh - 10rem);
+  min-height: 24rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--card);
+  --xy-edge-stroke-default: var(--edge);
+  --xy-edge-stroke-selected-default: var(--accent);
+  --xy-background-pattern-dots-color-default: var(--line);
+}
+
+.chart.seen {
+  height: min(34rem, 65vh);
+}
+
+.shape {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 240px;
+  min-height: 74px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-left: 4px solid var(--shape, var(--edge));
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.88rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.shape.agent {
+  --shape: var(--accent);
+}
+
+.shape.tool {
+  --shape: light-dark(#0c7a6d, #5fd0c2);
+}
+
+.shape.approval {
+  --shape: light-dark(#b06a00, #f0b85a);
+}
+
+.shape.if {
+  --shape: light-dark(#a1268c, #f29be0);
+}
+
+.shape:is(.start, .end) {
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border-left-width: 1px;
+  border-radius: 2rem;
+  background: var(--press);
+  text-align: center;
+}
+
+.shape strong {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 620;
+}
+
+.shape .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.shape .text {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--quiet);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.shape .warning {
+  color: var(--bad);
+}
+
+.shape .state {
+  display: grid;
+  place-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--good-back);
+  color: var(--good);
+}
+
+.shape .state .sr {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.shape.done {
+  border-color: var(--good);
+}
+
+.shape:is(.doing, .asking) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--tint);
+}
+
+.shape:is(.doing, .asking) .state {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.shape.failed {
+  border-color: var(--bad);
+}
+
+.shape.failed .state {
+  background: var(--bad-back);
+  color: var(--bad);
+}
+
+.seen .shape:is(.waiting, .skipped) {
+  opacity: 0.55;
+}
+
+.react-flow__node.selected .shape,
+.react-flow__node:focus-visible .shape {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.seen .react-flow__node.selectable,
+.seen .react-flow__node {
+  cursor: pointer;
+}
+
+.chart .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--edge);
+}
+
+.chart .react-flow__handle.yes {
+  left: 25%;
+  background: var(--good);
+}
+
+.chart .react-flow__handle.no {
+  left: 75%;
+}
+
+.seen .react-flow__handle {
+  visibility: hidden;
+}
+
+.chart .went .react-flow__edge-path {
+  stroke: var(--good);
+  stroke-width: 2.5;
+}
+
+.chart .react-flow__edge-text {
+  fill: var(--text);
+  font-size: 12px;
+}
+
+.chart .react-flow__edge-textbg {
+  fill: var(--card);
+}
+
+.chart .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.chart .react-flow__controls-button {
+  display: grid;
+  place-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.chart .react-flow__controls-button svg {
+  width: 0.8rem;
+  fill: currentColor;
+}
+
+.chart .react-flow__attribution {
+  background: none;
+  font-size: 10px;
+}
+
+.chart .react-flow__attribution a {
+  color: var(--quiet);
+}
+
+@media (width < 80rem) {
+  .drawing {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+
+  .drawing > .add-steps {
+    grid-column: 1 / -1;
+    flex-flow: row wrap;
+    align-items: center;
+  }
+}
+
+@media (width < 56rem) {
+  .drawing,
+  .replay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chart {
+    height: 60vh;
+  }
+
+  .designer > .add-steps {
+    flex-flow: row wrap;
+    margin: 1rem 0;
+  }
+
+  .designer > .add-steps h2 {
+    width: 100%;
   }
 }

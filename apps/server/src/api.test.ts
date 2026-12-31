@@ -239,8 +239,8 @@ test('a workflow is made, run and removed, and a wrong step is refused', async (
     shown: asked.shown,
   });
   await vi.waitFor(async () => {
-    const [view] = await call<{ runs: { state: string }[] }[]>('/api/workflows');
-    expect(view!.runs[0]!.state).toBe('done');
+    const [view] = await call<{ last: { state: string } }[]>('/api/workflows');
+    expect(view!.last.state).toBe('done');
   });
   expect(await call(`/api/agents/${agentId}/tools`)).toBeInstanceOf(Array);
   await call(`/api/workflows/${id}`, 'DELETE');

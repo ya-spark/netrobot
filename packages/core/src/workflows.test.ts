@@ -198,3 +198,49 @@ test('refuses a workflow without steps, a name twice, and changes from an agent'
   const agent = netrobot.scopes.make({ workspaceId: 'home', agentId });
   await expect(netrobot.workflows.list(agent)).rejects.toMatchObject({ code: 'not_allowed' });
 });
+
+const words = (text: string, value: string) => ({
+  ...{ type: 'if' as const, id: 'split' },
+  test: { by: 'words' as const, text, is: 'more' as const, value },
+});
+
+test('a run goes one of two ways, and both can come together again', async () => {
+  const id = await make([
+    { ...words('{{start}}', '100'), yes: 'dear', no: 'cheap' },
+    { ...echo('dear: {{before}}'), id: 'dear', next: 'both' },
+    { ...echo('cheap: {{before}}'), id: 'cheap', next: 'both' },
+    { ...echo('{{before}}, {{2}}'), id: 'both', next: 'end' },
+  ]);
+  await run(id, 'It costs 1,250.50 dollars');
+  await reaches({ state: 'done' });
+  const { steps } = await last();
+  expect(steps.map(({ state }) => state)).toEqual(['done', 'done', 'skipped', 'done']);
+  expect(steps[0]!.yes).toBe(true);
+  expect(steps[3]!.output).toBe('dear: It costs 1,250.50 dollars, dear: It costs 1,250.50 dollars');
+  await run(id, 'Only 9');
+  await reaches({ state: 'done', input: 'Only 9' });
+  expect((await last()).steps[3]!.output).toBe('cheap: Only 9, ');
+});
+
+test('an AI model can decide the way, and a side can end the run', async () => {
+  const test = { by: 'agent' as const, agentId, text: 'It is a bill' };
+  const id = await make([
+    { type: 'if', id: 'split', test, yes: 'pay', no: 'end' },
+    { ...echo('to pay'), id: 'pay' },
+  ]);
+  await run(id, 'A letter');
+  await reaches({ state: 'failed' });
+  expect((await last()).steps[0]!.note).toContain('yes or no');
+  const model = vi.spyOn(netrobot.workflows as unknown as { model(): Promise<string> }, 'model');
+  model.mockResolvedValue('No, it is not.');
+  await run(id, 'A letter');
+  await reaches({ state: 'done' });
+  expect((await last()).steps).toMatchObject([{ yes: false }, { state: 'skipped' }]);
+});
+
+test('steps cannot go round, lead nowhere, or be left without a line to them', async () => {
+  const [first, second, third] = ['a', 'b', 'c'].map((id) => ({ ...echo(id), id }));
+  await expect(make([first!, { ...second!, next: 'a' }])).rejects.toThrow('cannot lead back');
+  await expect(make([{ ...first!, next: 'x' }])).rejects.toThrow('not there');
+  await expect(make([{ ...first!, next: 'c' }, second!, third!])).rejects.toThrow('to step 2');
+});

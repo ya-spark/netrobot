@@ -169,13 +169,30 @@ export interface Schedule {
 }
 
 /** One step of a workflow. The words of a step can hold "{{before}}", for what the step before gave. */
-export type WorkflowStep =
+export type WorkflowStep = Drawn &
   /** An agent is given a task. */
-  | { type: 'agent'; agentId: Id; text: string }
-  /** One tool is used, just as written here, with what this agent may do. */
-  | { type: 'tool'; agentId: Id; tool: string; input: { [name: string]: Json } }
-  /** It goes on only once the person says yes. */
-  | { type: 'approval'; text: string };
+  (
+    | { type: 'agent'; agentId: Id; text: string }
+    /** One tool is used, just as written here, with what this agent may do. */
+    | { type: 'tool'; agentId: Id; tool: string; input: { [name: string]: Json } }
+    /** It goes on only once the person says yes. */
+    | { type: 'approval'; text: string }
+    /** It goes one way or the other. A side that leads nowhere goes on with the next step. */
+    | { type: 'if'; test: WorkflowTest; yes?: Id; no?: Id }
+  );
+
+/** Where a step is in the chart, and what comes after it. */
+interface Drawn {
+  id?: Id;
+  /** The id of the step after it, or "end". Without it, the next one in the list. */
+  next?: Id;
+  at?: { x: number; y: number };
+}
+
+export type WorkflowTest =
+  /** The AI model of an agent says whether it is so. It sees only what the step before gave. */
+  | { by: 'agent'; agentId: Id; text: string }
+  | { by: 'words'; text: string; is: 'has' | 'same' | 'more' | 'less' | 'empty'; value: string };
 
 export interface Workflow {
   id: Id;
@@ -185,7 +202,10 @@ export interface Workflow {
 
 export interface WorkflowStepRun {
   step: WorkflowStep;
-  state: 'waiting' | 'doing' | 'asking' | 'done' | 'failed';
+  /** It is "skipped" if the run ended without coming to it. */
+  state: 'waiting' | 'doing' | 'asking' | 'done' | 'failed' | 'skipped';
+  /** Which way an "if" went. */
+  yes?: boolean;
   /** What it gave, for the steps after it. */
   output?: string;
   /** Why it did not work. */
@@ -211,6 +231,23 @@ export interface WorkflowRun {
   pluginId?: string;
   state: 'running' | 'done' | 'failed' | 'stopped';
   steps: WorkflowStepRun[];
+}
+
+/** A run in a list, without what its steps gave. */
+export type WorkflowRunHead = Omit<WorkflowRun, 'steps' | 'input'>;
+
+/** A workflow in the list of all. */
+export interface WorkflowRow {
+  id: Id;
+  name: string;
+  steps: number;
+  last?: WorkflowRunHead;
+}
+
+/** One workflow, with its newest runs. */
+export interface WorkflowPage {
+  workflow: Workflow;
+  runs: WorkflowRunHead[];
 }
 
 /** A workflow, with what happened last. */
