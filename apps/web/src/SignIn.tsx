@@ -102,34 +102,46 @@ function Choice({ plugin, done }: { plugin: PluginForm; done(): Promise<void> })
   );
 }
 
-/** Choosing an AI model. It is all that is left after the password. */
+/** The platforms in one list. Only the details of the chosen one are asked for. */
+export function Platforms({ plugins, done }: { plugins: PluginForm[]; done(): Promise<void> }) {
+  const [id, setId] = useState('');
+  const chosen = plugins.find((plugin) => plugin.id === id);
+  return (
+    <>
+      <label>
+        {words.platform}
+        <select value={id} onChange={(event) => setId(event.target.value)}>
+          <option value="" disabled>
+            {words.choosePlatform}
+          </option>
+          {plugins.map((plugin) => (
+            <option key={plugin.id} value={plugin.id}>
+              {plugin.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {/* The key makes a new form, so that a key typed for one platform never goes to another. */}
+      {chosen && <Choice key={chosen.id} plugin={chosen} done={done} />}
+      <p>{words.morePlatforms}</p>
+    </>
+  );
+}
+
+/** Choosing an AI platform. It is all that is left after the password. */
 export function Setup({ done }: { done(): Promise<void> }) {
   const { value, problem } = useLoaded<PluginForm[]>('/api/plugins');
-  const [cap, setCap] = useState('');
-  const finish = async () => {
-    if (cap) await call('/api/costs/cap', 'PUT', { cap: Number(cap) });
-    await done();
-  };
   return (
     <Page title={words.chooseAi}>
       <p>{words.free}</p>
       <p>{words.whatIsKey}</p>
       <Problem text={problem} />
-      <label>
-        {words.capOptional}
-        <input
-          type="number"
-          min={0}
-          step="any"
-          value={cap}
-          onChange={(event) => setCap(event.target.value)}
+      {value && (
+        <Platforms
+          plugins={value.filter(({ type, state }) => type === 'models' && state === 'active')}
+          done={done}
         />
-      </label>
-      {value
-        ?.filter(({ type, state }) => type === 'models' && state === 'active')
-        .map((plugin) => (
-          <Choice key={plugin.id} plugin={plugin} done={finish} />
-        ))}
+      )}
     </Page>
   );
 }
