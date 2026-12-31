@@ -39,6 +39,7 @@ import { Scheduler } from './services/scheduler.js';
 import { sessionsIn } from './services/sessions.js';
 import { Starters } from './services/starters.js';
 import { Team } from './services/team.js';
+import { Topics } from './services/topics.js';
 import { Tips } from './services/tips.js';
 import { type Installed, Updates } from './services/updates.js';
 import {
@@ -110,6 +111,8 @@ export class NetroBot {
   readonly gateways: GatewayService;
   readonly main: MainAgent;
   readonly team: Team;
+  /** Memories that are sorted in topics. */
+  readonly topics: Topics;
   /** About the person, and how the main assistant should be. */
   readonly profile: ProfileService;
   readonly intro: Intro;
@@ -231,6 +234,13 @@ export class NetroBot {
       plugins: () => this.plugins,
       defaultGateway: (scope) => this.gateways.default(scope),
     });
+    this.topics = new Topics({
+      db,
+      scopes,
+      plugins: () => this.plugins,
+      memories: this.memories,
+      main: this.main,
+    });
     this.team = new Team({
       scopes,
       plugins: () => this.plugins,
@@ -259,6 +269,7 @@ export class NetroBot {
       main: () => this.main,
       memories: () => this.memories,
       scheduler: () => this.scheduler,
+      owner: () => this.ownerScope(),
       isShared: (scope) => this.channels.isShared(scope),
     });
     this.intro = new Intro({
@@ -346,6 +357,7 @@ export class NetroBot {
         return told.filter(Boolean).join('\n\n');
       },
       memories: (scope) => netrobot.channels.memories(scope),
+      describeMemories: (scope, places) => netrobot.topics.describe(scope, places),
       forbid: async ({ scope, action }) =>
         settingUp.test(action.name) && (await netrobot.channels.isShared(scope))
           ? 'Others can read this chat, so NetroBot cannot be looked at or changed from here.'

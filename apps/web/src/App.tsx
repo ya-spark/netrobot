@@ -13,7 +13,7 @@ import { Chat } from './Chat.js';
 import { GatewaysScreen } from './Connections.js';
 import { money } from './Costs.js';
 import { Libraries } from './Libraries.js';
-import { MemoriesScreen, NetroMemory } from './Memory.js';
+import { MemoriesScreen } from './Memory.js';
 import { Menu } from './Menu.js';
 import { ProfileScreen } from './Profile.js';
 import { NewAgent, Unfinished } from './NewAgent.js';
@@ -152,11 +152,18 @@ export function App() {
             <CodeScreen folder={first} chatId={second} reloadState={state.reload} />
           )}
           {screen === 'activity' && <ActivityScreen agents={agents} />}
-          {screen === 'memory' && main && <NetroMemory main={main} />}
           {screen === 'memories' && (
-            <MemoriesScreen agents={agents} mainId={mainId} tab={first} reload={state.reload} />
+            <MemoriesScreen
+              agents={agents}
+              mainId={mainId}
+              path={route.slice(1).filter(Boolean)}
+              reload={state.reload}
+            />
           )}
-          {screen === 'profile' && <ProfileScreen />}
+          {/* What Netro remembers had a page of its own once. */}
+          {(screen === 'profile' || screen === 'memory') && (
+            <ProfileScreen tab={screen === 'memory' ? 'netro' : first} />
+          )}
           {screen === 'gateways' && (
             <GatewaysScreen agents={agents} path={route.slice(1).filter(Boolean)} />
           )}

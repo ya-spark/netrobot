@@ -36,7 +36,7 @@ import type {
 } from '@netrobot/api';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
-import { compare, fill, given, route, wrongIn } from './flow.js';
+import { compare, fill, given, isDraft, missingIn, route, wrongIn } from './flow.js';
 
 export interface WorkflowsOptions {
   db: NetroBotDatabase;
@@ -67,6 +67,7 @@ const mostWorkflows = 200;
 const mostRuns = 20;
 const longestOutput = 40_000;
 const tries = 3;
+const untitled = 'Untitled workflow';
 
 const listTool = 'list_workflows';
 const runTool = 'run_workflow';
@@ -178,16 +179,18 @@ export class Workflows {
     return Promise.all(
       all.map(async ({ id, name, steps }) => {
         const [last] = await this.runs(workspaceId, id, 1);
-        return { id, name, steps: steps.length, ...(last && { last: head(last) }) };
+        return {
+          ...{ id, name, steps: steps.length },
+          ...(isDraft(steps) && { isDraft: true }),
+          ...(last && { last: head(last) }),
+        };
       }),
     );
   }
 
+  /** Also one that is not finished. A run of it stops at the step where something is missing. */
   async save(scope: Scope, given: Omit<Workflow, 'id'> & { id?: Id }): Promise<Id> {
     const workspaceId = this.person(scope);
-    const name = given.name.trim();
-    if (name === '') throw invalid('A workflow needs a name.');
-    if (given.steps.length === 0) throw invalid('Add at least one step.');
     if (given.steps.length > mostSteps) throw invalid(`Use at most ${mostSteps} steps.`);
     const wrong = wrongIn(given.steps);
     if (wrong) throw invalid(wrong);
@@ -197,7 +200,14 @@ export class Workflows {
       throw invalid('There are too many workflows.');
     }
     // Agents and rules know a workflow by its name.
-    if (all.some((one) => one.id !== given.id && one.name.toLowerCase() === name.toLowerCase())) {
+    const isTaken = (name: string) =>
+      all.some((one) => one.id !== given.id && one.name.toLowerCase() === name.toLowerCase());
+    let name = given.name.trim();
+    if (name === '') {
+      name = untitled;
+      for (let n = 2; isTaken(name); n++) name = `${untitled} ${n}`;
+    }
+    if (isTaken(name)) {
       throw invalid(`There is already a workflow called "${name}".`);
     }
     const id = given.id ?? randomUUID();
@@ -238,6 +248,7 @@ export class Workflows {
     }
     const workflow = (await this.all(workspaceId)).find(({ id }) => id === workflowId);
     if (!workflow) throw gone();
+    if (workflow.steps.length === 0) throw invalid('Add a step first.');
     const id = randomUUID();
     const steps = workflow.steps.map((step): WorkflowStepRun => ({ step, state: 'waiting' }));
     await this.options.db
@@ -492,6 +503,8 @@ export class Workflows {
   /** Does one step, or looks how far it is. */
   private async take(run: WorkflowRun, at: number): Promise<Partial<WorkflowStepRun>> {
     const { step } = run.steps[at]!;
+    const missing = missingIn(step);
+    if (missing) throw invalid(`This step is not finished. Fill in ${missing}.`);
     if (step.type === 'approval') {
       return { state: 'asking' };
     }
@@ -591,6 +604,14 @@ export class Workflows {
     const info = (await gateways.toolsFor(scope)).find(({ name }) => name === step.tool);
     if (!info) {
       throw new PluginFailure('not_allowed', `The agent cannot use the tool "${step.tool}".`);
+    }
+    const { required } = info.input as { required?: unknown };
+    const open = (Array.isArray(required) ? required : []).filter(
+      (name) => step.input[String(name)] === undefined,
+    );
+    if (open.length > 0) {
+      const names = open.map((name) => `"${String(name).replace(/[_-]+/g, ' ')}"`).join(', ');
+      throw invalid(`This step is not finished. Fill in ${names}.`);
     }
     const id = `${mark}${run.id}/${at}`;
     const input = fillAll(step.input, run, at);

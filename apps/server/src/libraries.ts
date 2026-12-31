@@ -5,12 +5,18 @@ import { largestDocument } from '@netrobot/core';
 
 const text = { type: 'string', minLength: 1, maxLength: 4000 };
 const ids = { type: 'array', maxItems: 200, items: text };
-const body = (properties: Record<string, object>) => ({
+/** The folder an agent may use in a library, by the id of the library. */
+export const libraryFolders = {
+  type: 'object',
+  maxProperties: 200,
+  additionalProperties: { type: 'string', maxLength: 4000 },
+};
+const body = (properties: Record<string, object>, optional: Record<string, object> = {}) => ({
   schema: {
     body: {
       type: 'object',
       required: Object.keys(properties),
-      properties,
+      properties: { ...properties, ...optional },
       additionalProperties: false,
     },
   },
@@ -49,11 +55,13 @@ export function libraryRoutes(routes: FastifyInstance, core: () => NetroBot, me:
     await documents().delete(me(), request.params.id);
     return {};
   });
-  routes.put<Library & { Body: { libraryIds: string[] } }>(
+  type Given = { libraryIds: string[]; folders?: { [id: string]: string } };
+  routes.put<Library & { Body: Given }>(
     '/api/agents/:id/libraries',
-    body({ libraryIds: ids }),
+    body({ libraryIds: ids }, { folders: libraryFolders }),
     async (request) => {
-      await documents().giveAgent(me(), request.params.id, request.body.libraryIds);
+      const { libraryIds, folders } = request.body;
+      await documents().giveAgent(me(), request.params.id, libraryIds, folders);
       return {};
     },
   );

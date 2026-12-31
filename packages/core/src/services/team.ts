@@ -6,7 +6,7 @@ import {
   type Scope,
 } from '@netro-runtime/contracts';
 import type { Memories, Plugins, Scopes } from '@netro-runtime/core';
-import type { MainAgent } from './main-agent.js';
+import { type MainAgent, mainTools } from './main-agent.js';
 import { withSkills } from './skill-text.js';
 
 type NewAgent = Omit<Agent, 'id'>;
@@ -23,7 +23,8 @@ const no = (message: string) => new PluginFailure('not_allowed', message);
 
 /**
  * Every change to the agents goes through here, so that Netro stays what it is. It cannot be
- * renamed or deleted, only it has skills, it uses every memory, and no other agent uses its own.
+ * renamed or deleted, only it has skills and can change NetroBot, it uses every memory, and no
+ * other agent uses its own.
  */
 export class Team {
   constructor(private readonly options: TeamOptions) {}
@@ -113,9 +114,10 @@ export class Team {
       await agents.update(scope, main.id, { name: this.options.main.name });
     }
     const skills = await agents.skills(scope);
+    const managing = await this.managing(scope);
     for (const agent of await agents.list(scope)) {
       if (agent.id === main.id) continue;
-      const { id, skillIds, memoryIds, instructions } = agent;
+      const { id, skillIds, memoryIds, gatewayIds, instructions } = agent;
       const change: Partial<NewAgent> = {};
       if (skillIds.length > 0) {
         const own = skills.filter((skill) => skillIds.includes(skill.id));
@@ -124,6 +126,9 @@ export class Team {
       }
       if (memoryIds?.includes(main.id)) {
         change.memoryIds = memoryIds.filter((one) => one !== main.id);
+      }
+      if (gatewayIds.some((one) => managing.includes(one))) {
+        change.gatewayIds = gatewayIds.filter((one) => !managing.includes(one));
       }
       if (Object.keys(change).length > 0) await agents.update(scope, id, change);
     }
@@ -143,13 +148,26 @@ export class Team {
   }
 
   /** Whether an agent other than Netro may be like this. */
-  private async fits(scope: Scope, { skillIds, memoryIds }: Partial<NewAgent>): Promise<void> {
+  private async fits(scope: Scope, change: Partial<NewAgent>): Promise<void> {
+    const { skillIds, memoryIds, gatewayIds } = change;
     const main = await this.options.main.find(scope);
     if (!main) return;
     if (skillIds && skillIds.length > 0) {
       throw no(`Only ${main.name} has skills. Other agents work from their instructions.`);
     }
     if (memoryIds?.includes(main.id)) throw no(`Only ${main.name} uses its own memory.`);
+    if (gatewayIds && gatewayIds.length > 0) {
+      const own = await this.managing(scope);
+      if (gatewayIds.some((id) => own.includes(id))) throw no(`Only ${main.name} runs NetroBot.`);
+    }
+  }
+
+  /** The gateways that can change NetroBot itself. */
+  private async managing(scope: Scope): Promise<Id[]> {
+    const gateways = await this.options.plugins().use('gateways');
+    return (await gateways.list(scope))
+      .filter(({ tools }) => tools.some(({ pluginId }) => pluginId === mainTools))
+      .map(({ id }) => id);
   }
 
   private agents() {

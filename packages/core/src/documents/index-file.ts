@@ -127,21 +127,27 @@ export class IndexFile {
   }
 
   /** Those with the most and the rarest of the words first. */
-  search(places: string[], words: string, limit: number): Hit[] {
+  search(places: { id: string; folder?: string }[], words: string, limit: number): Hit[] {
     const terms = words.match(/[\p{L}\p{N}]+/gu) ?? [];
     if (terms.length === 0 || places.length === 0) return [];
     // Each one in quotes, so that none is taken for a command.
     const match = [...new Set(terms.slice(0, 30))]
       .map((term) => (term.length < 4 ? `"${term}"` : `"${term}"*`))
       .join(' OR ');
+    const starts = places.map(({ id, folder }) => ({ id, start: folder ? `${folder}/` : '' }));
     const rows = this.open
       .prepare(
         `select place, path, texts.text, snippet(texts, 1, '', '', char(0), 60) as part
          from texts join docs on docs.id = texts.rowid
-         where texts match ? and place in (select value from json_each(?))
+         where texts match ? and exists (
+           select 1 from json_each(?) as one
+           where json_extract(one.value, '$.id') = docs.place
+             and substr(docs.path, 1, length(json_extract(one.value, '$.start')))
+               = json_extract(one.value, '$.start')
+         )
          order by bm25(texts, 4, 1) limit ?`,
       )
-      .all(match, JSON.stringify(places), limit) as unknown as (Hit & { text: string })[];
+      .all(match, JSON.stringify(starts), limit) as unknown as (Hit & { text: string })[];
     return rows.map(({ place, path, text, part: marked }) => {
       const part = marked.replaceAll('\0', '');
       return { place, path, part: part.trim(), from: Math.max(0, text.indexOf(part)) };

@@ -32,7 +32,7 @@ export function saying(step: WorkflowStep, agents: Agent[]): string {
     );
   }
   const who = agents.find(({ id }) => id === step.agentId)?.name ?? words.deletedAgent;
-  return `${who}: ${step.type === 'tool' ? words.usesTool(plain(step.tool)) : step.text}`;
+  return `${who}: ${step.type === 'tool' ? (step.tool ? words.usesTool(plain(step.tool)) : words.isIncomplete) : step.text || words.isIncomplete}`;
 }
 
 /** How far a run is, step by step. */
@@ -61,6 +61,9 @@ export function RunSteps(props: { run: WorkflowRun; agents: Agent[] }) {
               </>
             )}
             {note && <span className="about">{note}</span>}
+            {state === 'failed' && step.id && (
+              <a href={`#/workflows/${run.workflowId}/step/${step.id}`}>{words.openStep}</a>
+            )}
             {output && step.type !== 'approval' && step.type !== 'if' && (
               <details>
                 <summary>{words.whatItGave}</summary>
@@ -114,10 +117,11 @@ function List() {
               </tr>
             </thead>
             <tbody>
-              {value.map(({ id, name, steps, last }) => (
+              {value.map(({ id, name, steps, isDraft, last }) => (
                 <tr key={id}>
                   <td>
-                    <a href={`#/workflows/${id}`}>{name}</a>
+                    <a href={`#/workflows/${id}`}>{name}</a>{' '}
+                    {isDraft && <span className="badge">{words.isDraft}</span>}
                   </td>
                   <td className="quiet">{steps}</td>
                   <td>
@@ -142,11 +146,17 @@ function List() {
 
 /** All workflows, or one of them as a chart. */
 export function Workflows({ agents, path }: { agents: Agent[]; path: string[] }) {
-  const [id, , runId] = path;
+  const [id, what, other] = path;
   if (!id) return <List />;
   return (
     <Suspense fallback={<p className="quiet">{words.loading}</p>}>
-      <Designer key={id} id={id} runId={runId} agents={agents} />
+      <Designer
+        key={id}
+        id={id}
+        runId={what === 'run' ? other : undefined}
+        stepId={what === 'step' ? other : undefined}
+        agents={agents}
+      />
     </Suspense>
   );
 }

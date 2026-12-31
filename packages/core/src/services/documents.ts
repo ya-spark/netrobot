@@ -82,7 +82,12 @@ interface Shelved {
   id: Id;
   name: string;
   places: (Place & { name?: string })[];
+  /** The one folder in it that an agent may use. Without it, the whole library. */
+  folder?: string;
 }
+
+/** What an agent calls the part of a library that it may use. */
+const partOf = ({ name, folder }: Shelved) => (folder ? `${name}/${folder}` : name);
 
 const text = (description: string) => ({ type: 'string', description });
 const fileAbout = 'The file, exactly as another of these tools shows it.';
@@ -96,7 +101,8 @@ const names: Record<string, Name> = {
   change_document: 'change',
 };
 
-function toolInfos(libraries: string[]): ToolInfo[] {
+function toolInfos(granted: Shelved[]): ToolInfo[] {
+  const libraries = granted.map(partOf);
   const list = libraries.map((name) => `"${name}"`).join(', ');
   const make = (
     name: string,
@@ -205,6 +211,7 @@ export class Documents {
     const workspaceId = this.person(scope);
     await this.setUp(workspaceId);
     const grants = await this.grants(workspaceId);
+    const usual = await getOption<Default>(this.options.db, workspaceId, option);
     return Promise.all(
       (await this.libraries(workspaceId)).map(async ({ id, name, places }) => {
         for (const place of places) void this.shelf.refresh(place);
@@ -218,7 +225,13 @@ export class Documents {
         return {
           id,
           name,
+          ...(id === usual?.id && { isDefault: true }),
           agentIds: grants.filter((row) => row.libraryId === id).map((row) => row.agentId),
+          agentFolders: Object.fromEntries(
+            grants
+              .filter((row) => row.libraryId === id && row.folder !== '')
+              .map((row) => [row.agentId, row.folder]),
+          ),
           files: files
             .sort((a, b) => a.path.localeCompare(b.path))
             .map(({ path, size }) => {
@@ -260,6 +273,7 @@ export class Documents {
     const { name, places } = await this.one(workspaceId, id);
     const { db } = this.options;
     await db.deleteFrom('libraryAgents').where('libraryId', '=', id).execute();
+    await db.deleteFrom('libraryAgentFolders').where('libraryId', '=', id).execute();
     await db.deleteFrom('libraryFolders').where('libraryId', '=', id).execute();
     await db.deleteFrom('libraries').where('id', '=', id).execute();
     for (const place of places) await this.shelf.forget(place);
@@ -267,40 +281,84 @@ export class Documents {
     await this.record(scope, `Deleted the library "${name}"`);
   }
 
-  /** Says which agents can use a library. */
+  /** Says which agents can use a library. One that could already keeps to its folder. */
   async give(scope: Scope, id: Id, agentIds: Id[]): Promise<void> {
+    const before = await this.grants(this.person(scope));
+    const folderOf = (agentId: Id) =>
+      before.find((row) => row.libraryId === id && row.agentId === agentId)?.folder ?? '';
+    const next = [...new Set(agentIds)].map((agentId): [Id, string] => [
+      agentId,
+      folderOf(agentId),
+    ]);
+    await this.set(scope, id, new Map(next));
+  }
+
+  private async set(scope: Scope, id: Id, next: Map<Id, string>): Promise<void> {
     const workspaceId = this.person(scope);
     const { name } = await this.one(workspaceId, id);
     await this.options.db.transaction().execute(async (db) => {
       await db.deleteFrom('libraryAgents').where('libraryId', '=', id).execute();
-      for (const agentId of new Set(agentIds)) {
+      await db.deleteFrom('libraryAgentFolders').where('libraryId', '=', id).execute();
+      for (const [agentId, folder] of next) {
         await db
           .insertInto('libraryAgents')
           .values({ workspaceId, libraryId: id, agentId })
+          .execute();
+        if (folder === '') continue;
+        await db
+          .insertInto('libraryAgentFolders')
+          .values({ workspaceId, libraryId: id, agentId, folder })
           .execute();
       }
     });
     await this.record(scope, `Changed which agents can use the library "${name}"`);
   }
 
-  /** Says which libraries an agent can use. */
-  async giveAgent(scope: Scope, agentId: Id, libraryIds: Id[]): Promise<void> {
+  /**
+   * Says which libraries an agent can use, and in which folder of each. An empty folder is the
+   * whole library, and one that is left out stays as it is.
+   */
+  async giveAgent(
+    scope: Scope,
+    agentId: Id,
+    libraryIds: Id[],
+    folders: { [libraryId: Id]: string } = {},
+  ): Promise<void> {
     const workspaceId = this.person(scope);
     const has = await this.grants(workspaceId);
-    for (const { id } of await this.libraries(workspaceId)) {
-      const now = has.filter((row) => row.libraryId === id).map((row) => row.agentId);
-      if (now.includes(agentId) === libraryIds.includes(id)) continue;
-      const next = now.filter((item) => item !== agentId);
-      await this.give(scope, id, libraryIds.includes(id) ? [...next, agentId] : next);
+    const changes: [Id, Map<Id, string>][] = [];
+    for (const library of await this.libraries(workspaceId)) {
+      const { id } = library;
+      const next = new Map(
+        has.filter((row) => row.libraryId === id).map((row) => [row.agentId, row.folder]),
+      );
+      const before = next.get(agentId);
+      const wanted = libraryIds.includes(id)
+        ? ((Object.hasOwn(folders, id) ? folders[id] : before) ?? '')
+        : undefined;
+      if (before === wanted) continue;
+      if (wanted === undefined) next.delete(agentId);
+      else {
+        // It has to be there, spelled just so.
+        if (wanted !== '') {
+          const { place, path } = this.where(library, wanted);
+          await this.shelf.places.folder(place, path);
+        }
+        next.set(agentId, wanted);
+      }
+      changes.push([id, next]);
     }
+    for (const [id, next] of changes) await this.set(scope, id, next);
   }
 
   /** For an agent that is deleted. */
   async forgetAgent(workspaceId: Id, agentId: Id): Promise<void> {
-    await this.options.db
-      .deleteFrom('libraryAgents')
-      .where((is) => is.and({ workspaceId, agentId }))
-      .execute();
+    for (const table of ['libraryAgents', 'libraryAgentFolders'] as const) {
+      await this.options.db
+        .deleteFrom(table)
+        .where((is) => is.and({ workspaceId, agentId }))
+        .execute();
+    }
   }
 
   /** Takes a file the person uploads. Gives the name it was kept under. */
@@ -408,16 +466,10 @@ export class Documents {
   async try(scope: Scope, id: Id, words: string): Promise<LibraryHit[]> {
     const library = await this.one(this.person(scope), id);
     await this.ready([library]);
-    return this.shelf.index
-      .search(
-        library.places.map((place) => place.id),
-        words,
-        mostHits,
-      )
-      .map(({ place, path, part }) => {
-        const { name } = library.places.find((one) => one.id === place)!;
-        return { path: name === undefined ? path : `${name}/${path}`, part };
-      });
+    return this.shelf.index.search(library.places, words, mostHits).map(({ place, path, part }) => {
+      const { name } = library.places.find((one) => one.id === place)!;
+      return { path: name === undefined ? path : `${name}/${path}`, part };
+    });
   }
 
   /** Makes a folder among the files that were added. */
@@ -554,7 +606,7 @@ export class Documents {
         const others = await gateways.toolsFor(scope);
         const granted = await has(scope);
         if (granted.length === 0) return others;
-        const own = await this.allowed(scope, toolInfos(granted.map(({ name }) => name)));
+        const own = await this.allowed(scope, toolInfos(granted));
         return [...own, ...others.filter(({ name }) => !Object.hasOwn(names, name))];
       },
       call: async (scope, call) => {
@@ -677,12 +729,12 @@ export class Documents {
 
   private async search(used: Shelved[], words: string): Promise<Json> {
     const reading = await this.ready(used);
-    const places = used.flatMap((library) => library.places);
-    const hits = this.shelf.index.search(
-      places.map(({ id }) => id),
-      words,
-      mostHits,
-    );
+    const only = used.flatMap((library) => {
+      if (!library.folder) return library.places.map(({ id }) => ({ id }));
+      const { place, path } = this.where(library, library.folder);
+      return [{ id: place.id, folder: path }];
+    });
+    const hits = this.shelf.index.search(only, words, mostHits);
     return {
       found: hits.map(({ place, path, part, from }) => {
         const library = used.find((item) => item.places.some(({ id }) => id === place))!;
@@ -697,10 +749,13 @@ export class Documents {
     const files = used
       .flatMap((library) =>
         library.places.flatMap(({ id }) =>
-          this.shelf.index.all(id).map(({ path, problem }) => ({
-            file: this.shown(library, id, path),
-            ...(problem !== null && { cannotBeRead: problem }),
-          })),
+          this.shelf.index
+            .all(id)
+            .map(({ path, problem }) => ({
+              file: this.shown(library, id, path),
+              ...(problem !== null && { cannotBeRead: problem }),
+            }))
+            .filter(({ file }) => isIn(library, file)),
         ),
       )
       .sort((a, b) => (a.file < b.file ? -1 : 1))
@@ -764,6 +819,9 @@ export class Documents {
     const library = this.library(granted, name!);
     const { place, path } = this.where(library, rest.join('/'));
     if (path === '') throw invalid('Give the whole name of the file.');
+    if (!isIn(library, `${library.name}/${rest.join('/')}`)) {
+      throw new PluginFailure('not_allowed', `You may only use the files in "${partOf(library)}".`);
+    }
     return { library, place, path };
   }
 
@@ -793,6 +851,8 @@ export class Documents {
         () => false,
       );
     if (!parts.every(plain) || !(await isThere())) {
+      const { folder } = found.library;
+      if (folder) throw invalid(`Save it as "${partOf(found.library)}/name.md".`);
       const folders = found.library.places.flatMap(({ name }) => name ?? []);
       throw invalid(
         folders.length > 0
@@ -809,19 +869,29 @@ export class Documents {
     if (agentId === undefined) return [];
     await this.setUp(workspaceId);
     const mine = (await this.grants(workspaceId)).filter((row) => row.agentId === agentId);
-    return (await this.libraries(workspaceId)).filter(({ id }) =>
-      mine.some(({ libraryId }) => libraryId === id),
-    );
+    return (await this.libraries(workspaceId)).flatMap((library) => {
+      const row = mine.find(({ libraryId }) => libraryId === library.id);
+      if (!row) return [];
+      return [{ ...library, ...(row.folder !== '' && { folder: row.folder }) }];
+    });
   }
 
   // Shared by both.
 
-  private grants(workspaceId: Id) {
-    return this.options.db
+  /** Which agent may use which library, and in which folder of it. An empty one is all of it. */
+  private async grants(workspaceId: Id) {
+    const rows = await this.options.db
       .selectFrom('libraryAgents')
-      .selectAll()
-      .where('workspaceId', '=', workspaceId)
+      .leftJoin('libraryAgentFolders', (join) =>
+        join
+          .onRef('libraryAgentFolders.workspaceId', '=', 'libraryAgents.workspaceId')
+          .onRef('libraryAgentFolders.libraryId', '=', 'libraryAgents.libraryId')
+          .onRef('libraryAgentFolders.agentId', '=', 'libraryAgents.agentId'),
+      )
+      .select(['libraryAgents.libraryId', 'libraryAgents.agentId', 'libraryAgentFolders.folder'])
+      .where('libraryAgents.workspaceId', '=', workspaceId)
       .execute();
+    return rows.map(({ folder, ...row }) => ({ ...row, folder: folder ?? '' }));
   }
 
   private async libraries(workspaceId: Id): Promise<Shelved[]> {
@@ -956,6 +1026,10 @@ export class Documents {
     return workspaceId;
   }
 }
+
+/** Whether a file is in the part of a library that an agent may use. */
+const isIn = (library: Shelved, file: string) =>
+  !library.folder || file.slice(library.name.length + 1).startsWith(`${library.folder}/`);
 
 /** The parts of an action, which the person may have edited. */
 function fields(details: Json, wanted: string[]): Record<string, string> {

@@ -191,8 +191,34 @@ test('what a run got from an account can be deleted with it', async () => {
   expect((await netrobot.workflows.list(person()))[0]!.runs).toEqual([]);
 });
 
-test('refuses a workflow without steps, a name twice, and changes from an agent', async () => {
-  await expect(make([])).rejects.toMatchObject({ code: 'invalid' });
+test('one that is not finished is kept, and its run stops where something is missing', async () => {
+  const empty = await make([], ' ');
+  await expect(run(empty)).rejects.toThrow('Add a step');
+  await make([], '');
+  const id = await make([
+    echo('hi'),
+    { type: 'tool', agentId, tool: '', input: {} },
+    { type: 'approval', text: '' },
+  ]);
+  expect(await netrobot.workflows.rows(person())).toMatchObject([
+    { name: 'Post', isDraft: true },
+    { name: 'Untitled workflow' },
+    { name: 'Untitled workflow 2' },
+  ]);
+  await run(id);
+  await vi.waitFor(async () => {
+    const { runs } = await netrobot.workflows.page(person(), id);
+    expect(runs[0]!.state).toBe('failed');
+  });
+  const { runs } = await netrobot.workflows.page(person(), id);
+  expect((await netrobot.workflows.one(person(), runs[0]!.id))!.steps).toMatchObject([
+    { state: 'done' },
+    { state: 'failed', note: expect.stringContaining('Fill in the tool') },
+    { state: 'waiting' },
+  ]);
+});
+
+test('refuses a name twice, and changes from an agent', async () => {
   await make([echo('hi')]);
   await expect(make([echo('hi')], 'post')).rejects.toMatchObject({ code: 'invalid' });
   const agent = netrobot.scopes.make({ workspaceId: 'home', agentId });
@@ -238,9 +264,12 @@ test('an AI model can decide the way, and a side can end the run', async () => {
   expect((await last()).steps).toMatchObject([{ yes: false }, { state: 'skipped' }]);
 });
 
-test('steps cannot go round, lead nowhere, or be left without a line to them', async () => {
+test('steps cannot go round or lead nowhere, and one without a line to it never runs', async () => {
   const [first, second, third] = ['a', 'b', 'c'].map((id) => ({ ...echo(id), id }));
   await expect(make([first!, { ...second!, next: 'a' }])).rejects.toThrow('cannot lead back');
   await expect(make([{ ...first!, next: 'x' }])).rejects.toThrow('not there');
-  await expect(make([{ ...first!, next: 'c' }, second!, third!])).rejects.toThrow('to step 2');
+  await run(await make([{ ...first!, next: 'c' }, second!, third!]));
+  await reaches({ state: 'done' });
+  expect((await last()).steps.map(({ state }) => state)).toEqual(['done', 'skipped', 'done']);
+  expect(await netrobot.workflows.rows(person())).toMatchObject([{ isDraft: true }]);
 });

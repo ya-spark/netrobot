@@ -1,4 +1,4 @@
-import type { Agent } from '@netro-runtime/contracts';
+import type { Agent, Gateway } from '@netro-runtime/contracts';
 import type { AppState, Memories } from '@netrobot/api';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -43,8 +43,16 @@ test('no request can delete or rename Netro, or give another agent what is Netro
   await expect(call(`/api/agents/${mainId}`, 'PATCH', { name: 'Max' })).rejects.toMatchObject(
     refused,
   );
-  const { id } = await call<Agent>('/api/agents', 'POST', { name: 'Inbox' });
-  for (const change of [{ skillIds: ['x'] }, { memoryIds: [mainId] }]) {
+  await expect(call('/api/agents', 'POST', { name: 'Inbox' })).rejects.toMatchObject({
+    status: 400,
+  });
+  const model = { pluginId: 'openai', model: 'auto' };
+  const { id } = await call<Agent>('/api/agents', 'POST', { name: 'Inbox', model });
+  const own = (await call<Gateway[]>('/api/gateways')).find(
+    ({ name }) => name === 'NetroBot itself',
+  )!;
+  const changes = [{ skillIds: ['x'] }, { memoryIds: [mainId] }, { gatewayIds: [own.id] }];
+  for (const change of changes) {
     await expect(call(`/api/agents/${id}`, 'PATCH', change)).rejects.toMatchObject(refused);
   }
   const templates = await call<{ templateId: string }[]>('/api/templates');

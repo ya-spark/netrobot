@@ -9,6 +9,7 @@ import {
   type ToolEffect,
   type AskedValues,
   type Json,
+  longestGroup,
   type MemoryItem,
   memoryOf,
   type Message,
@@ -37,7 +38,7 @@ import { isWorkflowTask, type NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Code, codeRoutes, type CodeOptions } from './code.js';
 import { folderRoutes } from './folders.js';
-import { libraryRoutes } from './libraries.js';
+import { libraryFolders, libraryRoutes } from './libraries.js';
 import { pythonRoutes } from './python-tools.js';
 import { isLocal, isShared, publicAddress } from './recovery.js';
 import { shared, type Sharing } from './sharing.js';
@@ -61,6 +62,8 @@ const statuses = {
 const pictures = /^image\/(png|jpeg|gif|webp)$/;
 
 const text = { type: 'string', minLength: 1, maxLength: 100_000 };
+/** One that may be empty for now. */
+const open = { type: 'string', maxLength: 100_000 };
 const body = (required: string[], properties: object) => ({
   schema: { body: { type: 'object', required, properties, additionalProperties: false } },
 });
@@ -235,7 +238,8 @@ export function api(
           .filter(({ type, state }) => type === 'models' && state === 'active')
           .map(async ({ id, name }) => {
             try {
-              const models = await (await core().plugins.use('models', id)).list(me());
+              const plugin = await core().plugins.use('models', id);
+              const models = await core().costs.meter(id, plugin).list(me());
               return { pluginId: id, name, models };
             } catch (error) {
               return { pluginId: id, name, models: [], problem: toFailure(error).message };
@@ -280,16 +284,24 @@ export function api(
         },
       },
     };
+    const chosenModel = {
+      type: 'object',
+      required: ['pluginId', 'model'],
+      additionalProperties: false,
+      properties: { pluginId: text, model: text },
+    };
     /** Makes an agent with all that was chosen for it. */
     routes.post<{ Body: AgentDraft }>(
       '/api/agents',
-      body(['name'], {
+      body(['name', 'model'], {
         name: { type: 'string', minLength: 1, maxLength: 60 },
         role: { type: 'string', maxLength: 200, default: '' },
         avatar: { type: 'string', maxLength: 16 },
         instructions: { type: 'string', maxLength: 200_000, default: '' },
+        model: chosenModel,
         gatewayIds: { type: 'array', maxItems: 50, items: text, default: [] },
         libraryIds: { type: 'array', maxItems: 200, items: text, default: [] },
+        libraryFolders,
         memoryIds: { type: 'array', maxItems: 200, items: text, default: ['own', 'shared'] },
         newMemory: { type: 'string', maxLength: 60 },
         settings: chosenSettings,
@@ -310,12 +322,13 @@ export function api(
       (request) => core().newAgents.draft(me(), request.body.wish),
     );
     type Said = { from: 'person' | 'agent'; text: string };
-    type Trial = Pick<AgentDraft, 'instructions' | 'settings'> & { messages: Said[] };
+    type Trial = Pick<AgentDraft, 'instructions' | 'settings' | 'model'> & { messages: Said[] };
     routes.post<{ Body: Trial }>(
       '/api/agents/try',
       {
         ...some,
-        ...body(['instructions', 'messages'], {
+        ...body(['instructions', 'model', 'messages'], {
+          model: chosenModel,
           instructions: { type: 'string', maxLength: 200_000 },
           settings: chosenSettings,
           messages: {
@@ -633,19 +646,24 @@ export function api(
       const { learner, memories } = core();
       await memories.adopt(me(), 'Deleted agent');
       await core().team.share(me());
+      await core().profile.gather();
+      const topics = await core().topics.all(owner.workspaceId);
       const items = await remembered();
       const corrected = new Set(items.map(({ corrects }) => corrects));
       return {
         // One that was corrected is no longer used, so it is not shown.
         items: items.filter(({ id }) => !corrected.has(id)),
-        places: await memories.list(me()),
+        places: (await memories.list(me())).map((place) => {
+          const own = topics[place.id];
+          return { ...place, ...(own && { topics: own }) };
+        }),
         waiting: await learner.waiting(me()),
         learning: await learner.learning(owner.workspaceId),
       };
     });
     routes.patch<Params & { Body: { text: string; group?: string; memoryId?: string } }>(
       '/api/memories/:id',
-      body(['text'], { text, group: { type: 'string', maxLength: 40 }, memoryId: text }),
+      body(['text'], { text, group: { type: 'string', maxLength: longestGroup }, memoryId: text }),
       async ({ params, body: { text, group, memoryId } }) => {
         const changed = await (await memory()).update(me(), params.id, text, group?.trim());
         if (memoryId === undefined || memoryId === memoryOf(changed)) return changed;
@@ -653,10 +671,69 @@ export function api(
         return { ...changed, ...(await core().memories.place(me(), memoryId)) };
       },
     );
-    const placeName = body(['name'], { name: { type: 'string', minLength: 1, maxLength: 60 } });
-    routes.post<{ Body: { name: string } }>('/api/memories/places', placeName, async (request) => ({
-      id: await core().team.addMemory(me(), request.body.name),
-    }));
+    type NewItem = { memoryId: string; text: string; group?: string };
+    /** Something the person writes into a memory themselves. */
+    routes.post<{ Body: NewItem }>(
+      '/api/memories',
+      body(['memoryId', 'text'], {
+        memoryId: text,
+        text,
+        group: { type: 'string', maxLength: longestGroup },
+      }),
+      async ({ body: { memoryId, text, group } }) => {
+        if (text.trim() === '') throw new PluginFailure('invalid', 'Write something first.');
+        return (await memory()).save(me(), {
+          ...(await core().memories.place(me(), memoryId)),
+          text: text.trim(),
+          ...(group?.trim() && { group: group.trim() }),
+          source: { type: 'person', id: me().userId! },
+          sensitive: false,
+        });
+      },
+    );
+    const placeName = body(['name'], {
+      name: { type: 'string', minLength: 1, maxLength: 60 },
+      inTopics: { type: 'boolean' },
+    });
+    routes.post<{ Body: { name: string; inTopics?: boolean } }>(
+      '/api/memories/places',
+      placeName,
+      async ({ body: { name, inTopics } }) => {
+        const id = await core().team.addMemory(me(), name);
+        if (inTopics) await core().topics.sort(me(), id, true);
+        return { id };
+      },
+    );
+    routes.put<Params & { Body: { inTopics: boolean } }>(
+      '/api/memories/places/:id/kind',
+      body(['inTopics'], { inTopics: { type: 'boolean' } }),
+      async (request) => {
+        await core().topics.sort(me(), request.params.id, request.body.inTopics);
+        return {};
+      },
+    );
+    const topic = { type: 'string', minLength: 1, maxLength: 200 };
+    routes.post<Params & { Body: { topic: string } }>(
+      '/api/memories/places/:id/topics',
+      body(['topic'], { topic }),
+      async (request) => ({
+        topic: await core().topics.add(me(), request.params.id, request.body.topic),
+      }),
+    );
+    routes.patch<Params & { Body: { from: string; to: string } }>(
+      '/api/memories/places/:id/topics',
+      body(['from', 'to'], { from: topic, to: topic }),
+      async ({ params, body: { from, to } }) => ({
+        topic: await core().topics.rename(me(), params.id, from, to),
+      }),
+    );
+    routes.delete<Params & { Querystring: { topic?: string } }>(
+      '/api/memories/places/:id/topics',
+      async (request) => {
+        await core().topics.delete(me(), request.params.id, request.query.topic ?? '');
+        return {};
+      },
+    );
     routes.patch<Params & { Body: { name: string } }>(
       '/api/memories/places/:id',
       placeName,
@@ -675,6 +752,7 @@ export function api(
     );
     routes.delete<Params>('/api/memories/places/:id', async (request) => {
       await core().memories.delete(me(), request.params.id);
+      await core().topics.forget(me(), request.params.id);
       return {};
     });
     routes.delete<Params>('/api/memories/:id', async (request) => {
@@ -735,7 +813,7 @@ export function api(
                   properties: { type: short, id: short },
                 },
                 corrects: short,
-                group: { type: 'string', maxLength: 40 },
+                group: { type: 'string', maxLength: longestGroup },
                 sensitive: { type: 'boolean' },
                 savedAt: short,
               },
@@ -1036,7 +1114,8 @@ export function api(
       '/api/workflows',
       body(['name', 'steps'], {
         id: text,
-        name: { type: 'string', minLength: 1, maxLength: 60 },
+        // A workflow is kept as it is drawn, so anything in it can still be empty.
+        name: { type: 'string', maxLength: 60 },
         steps: {
           type: 'array',
           items: {
@@ -1044,9 +1123,9 @@ export function api(
             additionalProperties: false,
             properties: {
               type: text,
-              agentId: text,
-              text,
-              tool: text,
+              agentId: open,
+              text: open,
+              tool: open,
               input: { type: 'object' },
               id: { type: 'string', pattern: '^[\\w-]{1,60}$' },
               ...{ next: text, yes: text, no: text },
@@ -1062,8 +1141,8 @@ export function api(
                 required: ['by', 'text'],
                 properties: {
                   by: { enum: ['agent', 'words'] },
-                  agentId: text,
-                  text,
+                  agentId: open,
+                  text: open,
                   is: { enum: ['has', 'same', 'more', 'less', 'empty'] },
                   value: { type: 'string', maxLength: 1000 },
                 },

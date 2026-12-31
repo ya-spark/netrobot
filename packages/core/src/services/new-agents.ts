@@ -40,7 +40,7 @@ Write in the language the person uses.`;
 const noTools = `This is a test before the agent is made. You have no tools, no memory and no files \
 yet. If you would need one, say what you would do with it.`;
 
-type Told = Pick<AgentDraft, 'instructions' | 'settings'>;
+type Told = Pick<AgentDraft, 'instructions' | 'settings' | 'model'>;
 
 /** The instructions, with what the person filled in after them. */
 function whole({ instructions, settings = [] }: Told): string {
@@ -61,20 +61,20 @@ export class NewAgents {
     this.person(scope);
     const { team, documents, scheduler } = this.options;
     if (draft.name.trim() === '') throw new PluginFailure('invalid', 'An agent needs a name.');
-    const model = await this.model(scope);
+    this.known(draft.model);
     const agent = await team.create(scope, {
       name: draft.name.trim(),
       role: draft.role,
       ...(draft.avatar && { avatar: draft.avatar }),
       instructions: whole(draft),
-      ...(model && { model }),
+      model: draft.model,
       gatewayIds: draft.gatewayIds,
       memoryIds: draft.memoryIds,
       skillIds: [],
     });
     try {
       if (draft.libraryIds.length > 0) {
-        await documents.giveAgent(scope, agent.id, draft.libraryIds);
+        await documents.giveAgent(scope, agent.id, draft.libraryIds, draft.libraryFolders);
       }
       if (draft.schedule) {
         const { cron, task, timeZone } = draft.schedule;
@@ -105,7 +105,9 @@ export class NewAgents {
       .map(({ manifest }) => manifest)
       .filter(({ type, id }) => type === 'tools' && id !== 'netrobot');
     const list = tools.map(({ id, description }) => `- ${id}: ${description}`).join('\n');
-    const said = await this.ask(scope, [
+    const model = await this.model(scope);
+    if (!model) throw new PluginFailure('invalid', 'Choose an AI model for Netro first.');
+    const said = await this.ask(scope, model, [
       { role: 'system', text: drafterRules(list) },
       { role: 'user', text: wish },
     ]);
@@ -138,7 +140,7 @@ export class NewAgents {
     messages: { from: 'person' | 'agent'; text: string }[],
   ): Promise<string> {
     this.person(scope);
-    const answer = await this.ask(scope, [
+    const answer = await this.ask(scope, agent.model, [
       { role: 'system', text: `${whole(agent)}\n\n${noTools}` },
       ...messages.map(({ from, text }) => ({
         role: from === 'person' ? ('user' as const) : ('assistant' as const),
@@ -153,10 +155,9 @@ export class NewAgents {
 
   private async ask(
     scope: Scope,
+    model: AgentDraft['model'],
     messages: { role: 'system' | 'user' | 'assistant'; text: string }[],
   ): Promise<string> {
-    const model = await this.model(scope);
-    if (!model) throw new PluginFailure('invalid', 'Choose an AI model for Netro first.');
     const plugin = await this.options.plugins().use('models', model.pluginId);
     const models = this.options.costs().meter(model.pluginId, plugin);
     let answer = '';
@@ -164,6 +165,14 @@ export class NewAgents {
       if (part.type === 'text') answer += part.text;
     }
     return answer;
+  }
+
+  /** So that no agent is made with a platform that is not there. */
+  private known({ pluginId }: AgentDraft['model']): void {
+    const all = this.options.plugins().status();
+    if (!all.some(({ type, id }) => type === 'models' && id === pluginId)) {
+      throw new PluginFailure('not_found', 'That AI platform is not in NetroBot.');
+    }
   }
 
   /** The one Netro uses, or else any other agent. */

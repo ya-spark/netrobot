@@ -125,7 +125,7 @@ test('the first chat fills in the profile, which the main assistant then follows
   expect(second).not.toContain('write to customers');
 });
 
-test('who the user is and what they prefer is known by all on the shared memory', async () => {
+test('what the user wrote is known by all on the shared memory, and the rest only by Netro', async () => {
   await netrobot.finishSetup(person(), 'ollama');
   await netrobot.profile.save(person(), { about: 'Call me Bob.' }, zone);
   const [main] = await (await agents()).list(person());
@@ -153,15 +153,18 @@ test('who the user is and what they prefer is known by all on the shared memory'
     text: 'The user prefers short answers',
     group: 'About you',
   });
-  for (let i = 0; i < 31; i++) {
-    await memory.save(person(), { ...fact, text: `Hello ${i}`, group: 'Work' });
-  }
+  await memory.save(person(), { ...fact, text: 'Hello from the office', group: 'Work' });
 
   const known = await ask(writer.id);
-  expect(known).toContain(
+  expect(known).toContain('About the user. Act on what they prefer:\nCall me Bob.');
+  expect(known).not.toContain('short answers');
+  const netro = await ask(main!.id);
+  expect(netro).toContain(
     'About the user. Act on what they prefer:\nCall me Bob.\n- The user prefers short answers',
   );
-  expect(known.split('prefers short answers')).toHaveLength(2);
+  expect(netro).toContain('"Netro": everything about the user');
+  const { items } = await memory.list(person(), {});
+  expect(items.find(({ group }) => group === 'About you')).toMatchObject({ ownerId: main!.id });
   const other = await ask(outsider.id);
   expect(other).not.toContain('Bob');
   expect(other).not.toContain('short answers');
@@ -262,4 +265,44 @@ test('tips come now and then, once each, and only for what is not used', async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('a memory can be sorted in topics, which are renamed and deleted with what is in them', async () => {
+  const { topics, memories, team } = netrobot;
+  const id = await team.addMemory(person(), 'Clients');
+  await topics.sort(person(), id, true);
+  await topics.add(person(), id, 'Acme/Billing');
+  await topics.add(person(), id, ' acme / billing ');
+  const memory = await netrobot.plugins.use('memory');
+  const place = await memories.place(person(), id);
+  const source = { type: 'person', id: 'owner' };
+  const line = { ...place, source, sensitive: false };
+  await memory.save(person(), { ...line, text: 'Pays late', group: 'Acme / Billing' });
+  await memory.save(person(), { ...line, text: 'In Leeds', group: 'Acme' });
+  await memory.save(person(), { ...line, text: 'In York', group: 'Acmeville' });
+  const left = async () =>
+    (await memory.list(person(), {})).items.map(({ text, group }) => `${group}: ${text}`).sort();
+
+  const scope = netrobot.scopes.make({
+    workspaceId: 'home',
+    agentId: (await (await agents()).list(person()))[0]!.id,
+  });
+  const told = (await memories.forAgent(scope)).find((one) => one.id === id)!;
+  expect(told.about).toContain('Its topics: Acme; Acme / Billing; Acmeville.');
+
+  await expect(topics.rename(person(), id, 'Acme', 'Acme / Old')).rejects.toThrow('inside itself');
+  await expect(topics.rename(person(), id, 'Acme', 'x'.repeat(115))).rejects.toThrow('too long');
+  expect(await left()).toContain('Acme: In Leeds');
+  await topics.rename(person(), id, 'acme', 'Apex');
+  expect(await left()).toEqual([
+    'Acmeville: In York',
+    'Apex / Billing: Pays late',
+    'Apex: In Leeds',
+  ]);
+  expect((await topics.all('home'))[id]).toEqual(['Apex / Billing', 'Apex']);
+  await topics.delete(person(), id, 'Apex');
+  expect(await left()).toEqual(['Acmeville: In York']);
+  await expect(topics.add(scope, id, 'x')).rejects.toThrow('Only you');
+  await topics.sort(person(), id, false);
+  expect(await topics.all('home')).toEqual({});
 });

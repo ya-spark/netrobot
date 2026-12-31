@@ -24,7 +24,8 @@ beforeEach(async () => {
     folder,
     packages: found.filter(
       (item): item is PluginPackage =>
-        'manifest' in item && ['agents', 'automation', 'gateways'].includes(item.manifest.type),
+        'manifest' in item &&
+        ['agents', 'automation', 'gateways', 'models'].includes(item.manifest.type),
     ),
   });
 });
@@ -34,10 +35,19 @@ afterEach(async () => {
 });
 
 const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+const model = { pluginId: 'openai', model: 'auto' };
 /** As the page does it, when the person changes nothing. */
 const add = async ({ name, role, prompt, schedule }: AgentPack) => {
   const { id } = await netrobot.newAgents.make(person(), {
-    ...{ name, role, instructions: prompt, gatewayIds: [], libraryIds: [], memoryIds: ['shared'] },
+    ...{
+      name,
+      role,
+      instructions: prompt,
+      model,
+      gatewayIds: [],
+      libraryIds: [],
+      memoryIds: ['shared'],
+    },
     ...(schedule && { schedule: { ...schedule, timeZone: 'Australia/Sydney' } }),
   });
   return id;
@@ -125,7 +135,7 @@ Look.`;
     { id: 'kind', label: 'Kind', type: 'choice', options: ['House', 'Flat'] },
   ]);
   const agent = await netrobot.newAgents.make(person(), {
-    ...{ name: 'Homes', role: '', instructions: pack.prompt },
+    ...{ name: 'Homes', role: '', instructions: pack.prompt, model },
     ...{ gatewayIds: [], libraryIds: [], memoryIds: ['own'], newMemory: 'House hunt' },
     settings: [
       { label: 'City', value: 'Brisbane' },
@@ -146,6 +156,7 @@ test('an agent whose schedule cannot be saved is not left half made', async () =
       name: 'Broken',
       role: '',
       instructions: 'x',
+      model,
       gatewayIds: [],
       libraryIds: [],
       memoryIds: [],

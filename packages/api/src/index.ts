@@ -107,7 +107,8 @@ export interface SentMessage {
 }
 
 export interface Memories {
-  places: MemoryPlace[];
+  /** Those that are sorted in topics come with the ones the person made. */
+  places: (MemoryPlace & { topics?: string[] })[];
   items: MemoryItem[];
   waiting: MemorySuggestion[];
   /** Whether useful things are saved without being asked. */
@@ -241,6 +242,8 @@ export interface WorkflowRow {
   id: Id;
   name: string;
   steps: number;
+  /** Something in it is still to be filled in. */
+  isDraft?: boolean;
   last?: WorkflowRunHead;
 }
 
@@ -316,8 +319,12 @@ export interface AgentDraft {
   role: string;
   avatar?: string;
   instructions: string;
+  /** The AI platform, and one of its models or "auto". */
+  model: { pluginId: string; model: string };
   gatewayIds: Id[];
   libraryIds: Id[];
+  /** For a library of which it may use only one folder. */
+  libraryFolders?: { [libraryId: Id]: string };
   memoryIds: Id[];
   /** Makes a memory with this name for it too. */
   newMemory?: string;
@@ -383,8 +390,12 @@ export interface UpdateState {
 export interface LibraryView {
   id: Id;
   name: string;
+  /** The one that came with NetroBot. */
+  isDefault?: boolean;
   /** The agents that can use it. */
   agentIds: Id[];
+  /** The one folder in it that an agent may use, for those that may not use all of it. */
+  agentFolders: { [agentId: Id]: string };
   /** Files added to the library itself. */
   files: { name: string; bytes: number; problem?: string }[];
   /** Folders on the computer that belong to it. */

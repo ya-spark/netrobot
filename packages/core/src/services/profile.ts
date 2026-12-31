@@ -1,4 +1,12 @@
-import { type Id, PluginFailure, type Rule, type Scope } from '@netro-runtime/contracts';
+import {
+  aboutYou,
+  type Id,
+  isAboutYou,
+  memoryOf,
+  PluginFailure,
+  type Rule,
+  type Scope,
+} from '@netro-runtime/contracts';
 import {
   type Database,
   getOption,
@@ -9,6 +17,7 @@ import {
 } from '@netro-runtime/core';
 import type { Profile } from '@netrobot/api';
 import type { MainAgent } from './main-agent.js';
+import { everything } from './remembered.js';
 import type { Scheduler } from './scheduler.js';
 
 const option = 'profile';
@@ -16,6 +25,9 @@ const checkInOption = 'profile.checkIn';
 
 type Kept = Pick<Profile, 'about' | 'personality' | 'rules'>;
 export type ProfileChange = Partial<Omit<Profile, 'tips'>>;
+
+/** What Netro is told in every job must stay short. */
+const mostAboutUser = 50;
 
 const longest = { about: 1000, personality: 500, rules: 2000 };
 
@@ -30,6 +42,7 @@ export interface ProfileOptions {
   main: () => MainAgent;
   memories: () => Memories;
   scheduler: () => Scheduler;
+  owner: () => Scope;
   /** Whether others can read what the job of a scope says. */
   isShared: (scope: Scope) => Promise<boolean>;
 }
@@ -64,8 +77,34 @@ export class ProfileService {
   }
 
   /**
-   * What an agent is told at the start of a job. Every agent that uses the shared memory knows
-   * who the person is, as that is a part of it. The personality and the rules are for the main assistant alone.
+   * What was learned about the person goes from the shared memory to Netro's own, which no other
+   * agent can use. Agents put it there as they work, and older versions kept all of it there.
+   */
+  async gather(): Promise<void> {
+    const owner = this.options.owner();
+    const main = await this.options.main().id(owner.workspaceId);
+    if (main === undefined) return;
+    const memory = await this.options.plugins().use('memory');
+    for (const item of await everything(memory, owner)) {
+      if (isAboutYou(item)) await this.options.memories().move(owner, item.id, main);
+    }
+  }
+
+  /** What Netro keeps about the person themselves in its own memory, newest first. */
+  private async learned(scope: Scope, main: Id): Promise<string[]> {
+    const items = await everything(await this.options.plugins().use('memory'), scope);
+    const corrected = new Set(items.map(({ corrects }) => corrects));
+    return items
+      .filter((one) => memoryOf(one) === main && one.group === aboutYou && !corrected.has(one.id))
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+      .slice(0, mostAboutUser)
+      .map(({ text }) => text);
+  }
+
+  /**
+   * What an agent is told at the start of a job. Every agent that uses the shared memory gets what
+   * the person wrote about themselves. The rest that is known of them, the personality and the
+   * rules are for the main assistant alone.
    */
   async tell(scope: Scope): Promise<string> {
     const { workspaceId, agentId } = this.options.scopes.check(scope);
@@ -73,14 +112,15 @@ export class ProfileService {
     const isMain = agentId !== undefined && agentId === (await this.options.main().id(workspaceId));
     const memories = this.options.memories();
     const parts: string[] = [];
+    // Without the memory plugin, there is still what the person wrote.
+    await this.gather().catch(() => undefined);
     const knows = (await memories.forAgent(scope)).some(({ kind }) => kind === 'shared');
     if (await this.options.isShared(scope)) {
       parts.push(
         'Others can read this chat, such as in a channel of a team. Say nothing private about the user here. Each message starts with the name of who wrote it, and they may not be the user.',
       );
-    } else if (knows) {
-      // Without the memory plugin, there is still what the person wrote.
-      const learned = await memories.aboutUser(scope).catch(() => []);
+    } else if (knows || isMain) {
+      const learned = isMain ? await this.learned(scope, agentId).catch(() => []) : [];
       const known = [...(about ? [about] : []), ...learned.map((text) => `- ${text}`)];
       if (known.length > 0) {
         parts.push(`About the user. Act on what they prefer:\n${known.join('\n')}`);

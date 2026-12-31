@@ -123,32 +123,23 @@ function OneRun(props: { id: string; runId: string; page: WorkflowPage; agents: 
   );
 }
 
-/** What starts it, the run by hand, and the runs before. */
+/** What it starts with, what sets it off, and the runs before. */
 function StartPanel(props: {
   id: string | undefined;
   schedules: Schedule[];
   runs: WorkflowRunHead[];
-  dirty: boolean;
-  run(input: string): void;
+  input: string;
+  setInput(input: string): void;
 }) {
-  const { id, schedules, runs, dirty, run } = props;
-  const [input, setInput] = useState('');
+  const { id, schedules, runs, input, setInput } = props;
   return (
     <>
-      <h2>{words.runIt}</h2>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          run(input);
-        }}
-      >
-        <label>
-          {words.startWith}
-          <textarea rows={2} value={input} onChange={(event) => setInput(event.target.value)} />
-          <span className="quiet">{words.startWithNote}</span>
-        </label>
-        <button type="submit">{dirty ? words.saveAndRun : words.runIt}</button>
-      </form>
+      <h2>{words.start}</h2>
+      <label>
+        {words.startWith}
+        <textarea rows={2} value={input} onChange={(event) => setInput(event.target.value)} />
+        <span className="quiet">{words.startWithNote}</span>
+      </label>
       <h2>{words.setsOff}</h2>
       <ul>
         <li>{words.byHand}</li>
@@ -173,6 +164,7 @@ function Editor(props: {
   id: string;
   page?: WorkflowPage;
   agents: Agent[];
+  stepId?: string | undefined;
   reload(): Promise<void>;
 }) {
   const { id, page, agents, reload } = props;
@@ -183,7 +175,10 @@ function Editor(props: {
   });
   const [draft, setDraft] = useState<Draft>(() => unsaved.get(id) ?? saved());
   const [dirty, setDirty] = useState(() => unsaved.has(id));
-  const [chosen, setChosen] = useState<string>();
+  // The link of a step that did not work opens it.
+  const [chosen, setChosen] = useState<string | undefined>(props.stepId);
+  /** What a run by hand starts with. It is no part of the workflow. */
+  const [input, setInput] = useState('');
   // On a phone a chart is too small to draw in.
   const [isSmall] = useState(() => matchMedia('(width < 56rem)').matches);
   const [view, setView] = useState<'chart' | 'list'>(isSmall ? 'list' : 'chart');
@@ -216,13 +211,12 @@ function Editor(props: {
   };
   const numbers = (some: Step[]) => some.map((step) => steps.indexOf(step) + 1).join(', ');
 
+  // It can be saved and run all the same. A run stops at the first of these.
+  const lost = loose(steps);
+  const open = steps.filter((step) => !isReady(step));
+  const isLost = steps.filter((step) => lost.includes(step.id));
+
   const save = async (): Promise<string> => {
-    const empty = steps.filter((step) => !isReady(step));
-    if (empty.length > 0) throw new Error(words.fillIn(numbers(empty)));
-    const lost = loose(steps);
-    if (lost.length > 0) {
-      throw new Error(words.looseSteps(numbers(steps.filter((step) => lost.includes(step.id)))));
-    }
     const kept = await call<{ id: string }>('/api/workflows', 'PUT', {
       ...(page && { id: page.workflow.id }),
       ...{ name, steps },
@@ -232,7 +226,7 @@ function Editor(props: {
     await reload();
     return kept.id;
   };
-  const run = (input: string) =>
+  const run = () =>
     void act(async () => {
       const kept = dirty || isNew ? await save() : id;
       const { runId } = await call<{ runId: string }>(
@@ -267,8 +261,8 @@ function Editor(props: {
       id={page?.workflow.id}
       schedules={mine}
       runs={page?.runs ?? []}
-      dirty={dirty || isNew}
-      run={run}
+      input={input}
+      setInput={setInput}
     />
   );
   return (
@@ -285,7 +279,6 @@ function Editor(props: {
         }}
       >
         <input
-          required
           maxLength={60}
           aria-label={words.workflowName}
           placeholder={words.workflowName}
@@ -313,6 +306,9 @@ function Editor(props: {
         <button type="submit" disabled={!dirty}>
           {words.save}
         </button>
+        <button type="button" className="primary" disabled={steps.length === 0} onClick={run}>
+          <Icon name="play" /> {words.runIt}
+        </button>
         {page && (
           <button
             type="button"
@@ -331,6 +327,13 @@ function Editor(props: {
         )}
       </form>
       <Problem text={problem} />
+      {(open.length > 0 || isLost.length > 0) && (
+        <p className="quiet draft">
+          <span className="badge">{words.isDraft}</span>{' '}
+          {open.length > 0 && words.stillOpen(numbers(open))}{' '}
+          {isLost.length > 0 && words.looseSteps(numbers(isLost))}
+        </p>
+      )}
       {view === 'chart' && isSmall && <Chart agents={agents} steps={steps} />}
       {view === 'chart' && !isSmall && (
         <div className="drawing">
@@ -399,9 +402,11 @@ function Editor(props: {
 export default function Designer(props: {
   id: string;
   runId: string | undefined;
+  /** The step to open, if a link names one. */
+  stepId?: string | undefined;
   agents: Agent[];
 }) {
-  const { id, runId, agents } = props;
+  const { id, runId, stepId, agents } = props;
   const isNew = id === 'new';
   const { value, problem, reload } = useLoaded<WorkflowPage>(
     isNew ? undefined : `/api/workflows/${id}`,
@@ -416,6 +421,6 @@ export default function Designer(props: {
   return runId ? (
     <OneRun key={runId} id={id} runId={runId} page={value} agents={agents} />
   ) : (
-    <Editor id={id} page={value} agents={agents} reload={reload} />
+    <Editor key={stepId} id={id} page={value} agents={agents} stepId={stepId} reload={reload} />
   );
 }
