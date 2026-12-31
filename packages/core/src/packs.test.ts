@@ -9,6 +9,7 @@ import {
   type PluginPackage,
   originals,
 } from '@netrobot/core';
+import type { AgentPack } from '@netrobot/api';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -33,12 +34,20 @@ afterEach(async () => {
 });
 
 const person = () => netrobot.scopes.make({ workspaceId: 'home', userId: 'owner' });
+/** As the page does it, when the person changes nothing. */
+const add = async ({ name, role, prompt, schedule }: AgentPack) => {
+  const { id } = await netrobot.newAgents.make(person(), {
+    ...{ name, role, instructions: prompt, gatewayIds: [], libraryIds: [], memoryIds: ['shared'] },
+    ...(schedule && { schedule: { ...schedule, timeZone: 'Australia/Sydney' } }),
+  });
+  return id;
+};
 
 test('the Study tracker is added with no tools, and its schedule off', async () => {
   const bytes = await readFile(repo('community/agents/study-tracker/AGENT.md'));
   const pack = await netrobot.packs.fromFile(person(), 'AGENT.md', bytes);
   expect(pack).toMatchObject({ name: 'Study tracker', warnings: [], tools: [] });
-  const id = await netrobot.packs.add(person(), pack, [], 'Australia/Sydney');
+  const id = await add(pack);
   const agents = await netrobot.plugins.use('agents');
   expect(await agents.get(person(), id)).toMatchObject({ gatewayIds: [], skillIds: [] });
   const [schedule] = await netrobot.scheduler.list(person());
@@ -55,7 +64,7 @@ permissions: all
 Help.`;
   const pack = await netrobot.packs.fromFile(person(), 'AGENT.md', strToU8(text));
   expect(pack.tools).toEqual([{ id: 'gmail', name: 'gmail', here: false }]);
-  const id = await netrobot.packs.add(person(), pack, [], 'UTC');
+  const id = await add(pack);
   const gateways = await netrobot.plugins.use('gateways');
   expect(await gateways.list(person())).toEqual([]);
   await netrobot.connections.signIn(person(), 'gmail', { TOKEN: 'planted-key' });
@@ -74,11 +83,75 @@ test('skills that come with an agent become part of its instructions', async () 
     'skills/tidy/SKILL.md': strToU8('---\nname: tidy\ndescription: Tidies\n---\nTidy up.'),
   });
   const pack = await netrobot.packs.fromFile(person(), 'helper.zip', zip);
-  const id = await netrobot.packs.add(person(), pack, [], 'UTC');
+  const id = await add(pack);
   const agents = await netrobot.plugins.use('agents');
   expect(await agents.get(person(), id)).toMatchObject({
     instructions: 'Help.\n\n# tidy\n\nTidies\n\nTidy up.',
     skillIds: [],
   });
   expect(await agents.skills(person())).toEqual([]);
+});
+
+test('every agent in the catalogue can be added as it is', async () => {
+  const all = await netrobot.packs.catalogue(person());
+  expect(all.map(({ id }) => id)).toEqual(
+    expect.arrayContaining(['property-research', 'study-tracker']),
+  );
+  expect(all.length).toBeGreaterThanOrEqual(5);
+  for (const { id, pack } of all) {
+    expect(pack, id).toMatchObject({ warnings: [], author: expect.any(String) });
+    expect(pack.about, id).toBeTruthy();
+    await add(pack);
+  }
+  const homes = all.find(({ id }) => id === 'property-research')!.pack;
+  expect(homes.settings.map(({ id }) => id)).toEqual(expect.arrayContaining(['city', 'budget']));
+});
+
+test('what an agent asks for is kept in its instructions, and only what is well written', async () => {
+  const text = `---
+name: Homes
+settings:
+  - { id: city, label: City, help: Where to look }
+  - { id: budget, label: Budget, type: number, value: 800000 }
+  - { id: kind, label: Kind, type: choice, options: [House, Flat] }
+  - { label: No id }
+  - nonsense
+---
+Look.`;
+  const pack = await netrobot.packs.fromFile(person(), 'AGENT.md', strToU8(text));
+  expect(pack.settings).toEqual([
+    { id: 'city', label: 'City', type: 'text', help: 'Where to look' },
+    { id: 'budget', label: 'Budget', type: 'number', value: '800000' },
+    { id: 'kind', label: 'Kind', type: 'choice', options: ['House', 'Flat'] },
+  ]);
+  const agent = await netrobot.newAgents.make(person(), {
+    ...{ name: 'Homes', role: '', instructions: pack.prompt },
+    ...{ gatewayIds: [], libraryIds: [], memoryIds: ['own'], newMemory: 'House hunt' },
+    settings: [
+      { label: 'City', value: 'Brisbane' },
+      { label: 'Budget', value: ' ' },
+    ],
+  });
+  expect(agent.instructions).toBe('Look.\n\n# Settings\n\n- City: Brisbane');
+  const place = (await netrobot.memories.list(person())).find(({ name }) => name === 'House hunt')!;
+  const agents = await netrobot.plugins.use('agents');
+  expect((await agents.get(person(), agent.id))!.memoryIds).toEqual(['own', place.id]);
+});
+
+test('an agent whose schedule cannot be saved is not left half made', async () => {
+  const agents = await netrobot.plugins.use('agents');
+  const before = (await agents.list(person())).length;
+  const made = netrobot.newAgents.make(person(), {
+    ...{
+      name: 'Broken',
+      role: '',
+      instructions: 'x',
+      gatewayIds: [],
+      libraryIds: [],
+      memoryIds: [],
+    },
+    schedule: { cron: 'never', task: 'x', timeZone: 'UTC' },
+  });
+  await expect(made).rejects.toThrow();
+  expect(await agents.list(person())).toHaveLength(before);
 });

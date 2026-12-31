@@ -30,7 +30,9 @@ import { GatewayService } from './services/gateways.js';
 import { Happenings } from './services/happenings.js';
 import { Intro } from './services/intro.js';
 import { MainAgent } from './services/main-agent.js';
+import { NewAgents } from './services/new-agents.js';
 import { Packs } from './services/packs.js';
+import { community } from './originals.js';
 import { PastChats } from './services/past-chats.js';
 import { ProfileService } from './services/profile.js';
 import { Scheduler } from './services/scheduler.js';
@@ -89,6 +91,7 @@ export class NetroBot {
   readonly secrets: NetroRuntime['secrets'];
   readonly log: NetroRuntime['log'];
   readonly packs: Packs;
+  readonly newAgents: NewAgents;
   /** The chats of each agent, and those with an answer that was not looked at. */
   readonly pastChats: PastChats;
   readonly scheduler: Scheduler;
@@ -310,7 +313,17 @@ export class NetroBot {
       packages: options.packages,
       plugins: () => this.plugins,
       scheduler: this.scheduler,
+      community,
+    });
+    this.newAgents = new NewAgents({
+      scopes,
+      packages: options.packages,
+      plugins: () => this.plugins,
+      costs: () => this.costs,
+      main: this.main,
       team: this.team,
+      documents: this.documents,
+      scheduler: this.scheduler,
     });
   }
 

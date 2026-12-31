@@ -226,7 +226,13 @@ export interface AgentPack {
   instructions: string;
   avatar?: string;
   author?: string;
+  /** More about it, for the catalogue. */
+  about?: string;
   schedule?: { cron: string; task: string };
+  /** What the person fills in for it, such as a city. */
+  settings: AgentSetting[];
+  /** Its instructions, with the text of the skills that come with it. */
+  prompt: string;
   /** The tool servers it asks for. It gets none of them unless the person gives them. */
   tools: { id: string; name: string; here: boolean }[];
   skills: {
@@ -238,6 +244,48 @@ export interface AgentPack {
   warnings: string[];
   /** AGENT.md with hidden characters made visible. */
   shown: string;
+}
+
+/** Something an agent needs to know from the person who adds it. */
+export interface AgentSetting {
+  id: string;
+  label: string;
+  type: 'text' | 'number' | 'choice';
+  /** For a choice. */
+  options?: string[];
+  help?: string;
+  value?: string;
+}
+
+/** An agent that comes with NetroBot for anyone to add. */
+export interface CatalogueEntry {
+  id: string;
+  pack: AgentPack;
+}
+
+/** An agent as Netro wrote it from what the person said. */
+export interface AgentIdea {
+  name: string;
+  role: string;
+  avatar: string;
+  instructions: string;
+  tools: { id: string; name: string }[];
+  schedule?: { cron: string; task: string };
+}
+
+/** All that is chosen for a new agent. */
+export interface AgentDraft {
+  name: string;
+  role: string;
+  avatar?: string;
+  instructions: string;
+  gatewayIds: Id[];
+  libraryIds: Id[];
+  memoryIds: Id[];
+  /** Makes a memory with this name for it too. */
+  newMemory?: string;
+  settings?: { label: string; value: string }[];
+  schedule?: { cron: string; task: string; timeZone: string };
 }
 
 /** Someone who has written to NetroBot on a channel. */

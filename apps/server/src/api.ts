@@ -20,7 +20,7 @@ import {
   toFailure,
 } from '@netro-runtime/contracts';
 import type {
-  AgentPack,
+  AgentDraft,
   AppState,
   ChatView,
   Memories,
@@ -266,13 +266,76 @@ export function api(
         ({ templateId }) => templateId !== 'assistant',
       ),
     );
-    routes.post<{ Body: { templateId?: string; name?: string } }>(
-      '/api/agents',
-      body([], { templateId: text, ...fields }),
-      async (request) => {
-        const { templateId, ...own } = request.body;
-        return core().team.create(me(), own, templateId);
+    const chosenSettings = {
+      type: 'array',
+      maxItems: 12,
+      items: {
+        type: 'object',
+        required: ['label', 'value'],
+        additionalProperties: false,
+        properties: {
+          label: { type: 'string', minLength: 1, maxLength: 60 },
+          value: { type: 'string', maxLength: 1000 },
+        },
       },
+    };
+    /** Makes an agent with all that was chosen for it. */
+    routes.post<{ Body: AgentDraft }>(
+      '/api/agents',
+      body(['name'], {
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        role: { type: 'string', maxLength: 200, default: '' },
+        avatar: { type: 'string', maxLength: 16 },
+        instructions: { type: 'string', maxLength: 200_000, default: '' },
+        gatewayIds: { type: 'array', maxItems: 50, items: text, default: [] },
+        libraryIds: { type: 'array', maxItems: 200, items: text, default: [] },
+        memoryIds: { type: 'array', maxItems: 200, items: text, default: ['own', 'shared'] },
+        newMemory: { type: 'string', maxLength: 60 },
+        settings: chosenSettings,
+        schedule: {
+          type: 'object',
+          required: ['cron', 'task', 'timeZone'],
+          additionalProperties: false,
+          properties: { cron: text, task: text, timeZone: text },
+        },
+      }),
+      (request) => core().newAgents.make(me(), request.body),
+    );
+    // Both cost money with most models.
+    const some = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
+    routes.post<{ Body: { wish: string } }>(
+      '/api/agents/draft',
+      { ...some, ...body(['wish'], { wish: { type: 'string', minLength: 1, maxLength: 5000 } }) },
+      (request) => core().newAgents.draft(me(), request.body.wish),
+    );
+    type Said = { from: 'person' | 'agent'; text: string };
+    type Trial = Pick<AgentDraft, 'instructions' | 'settings'> & { messages: Said[] };
+    routes.post<{ Body: Trial }>(
+      '/api/agents/try',
+      {
+        ...some,
+        ...body(['instructions', 'messages'], {
+          instructions: { type: 'string', maxLength: 200_000 },
+          settings: chosenSettings,
+          messages: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 40,
+            items: {
+              type: 'object',
+              required: ['from', 'text'],
+              additionalProperties: false,
+              properties: {
+                from: { enum: ['person', 'agent'] },
+                text: { type: 'string', maxLength: 50_000 },
+              },
+            },
+          },
+        }),
+      },
+      async (request) => ({
+        text: await core().newAgents.try(me(), request.body, request.body.messages),
+      }),
     );
     routes.patch<Params & { Body: Partial<Omit<Agent, 'id'>> }>(
       '/api/agents/:id',
@@ -835,30 +898,8 @@ export function api(
         return core().packs.fromFile(me(), name, Buffer.from(file ?? '', 'base64'));
       },
     );
-    routes.post<{ Body: { pack: AgentPack; gatewayIds: string[]; timeZone: string } }>(
-      '/api/packs',
-      {
-        bodyLimit: 2 * 1024 * 1024,
-        ...body(['pack', 'gatewayIds', 'timeZone'], {
-          pack: {
-            type: 'object',
-            required: ['name', 'role', 'instructions', 'skills'],
-            properties: {
-              name: { type: 'string', minLength: 1, maxLength: 60 },
-              role: { type: 'string', maxLength: 200 },
-              instructions: { type: 'string', maxLength: 50_000 },
-              skills: { type: 'array', maxItems: 20, items: { type: 'object' } },
-            },
-          },
-          gatewayIds: { type: 'array', maxItems: 50, items: text },
-          timeZone: text,
-        }),
-      },
-      async (request) => {
-        const { pack, gatewayIds, timeZone } = request.body;
-        return { id: await core().packs.add(me(), pack, gatewayIds, timeZone) };
-      },
-    );
+    /** Agents that come with NetroBot, for anyone to add. */
+    routes.get('/api/catalogue', () => core().packs.catalogue(me()));
     routes.get<Params>('/api/agents/:id/pack', async (request) => {
       const { name, zip, files } = await core().packs.save(me(), request.params.id);
       return { name, zip: Buffer.from(zip).toString('base64'), files };

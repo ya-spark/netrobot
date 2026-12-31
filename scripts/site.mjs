@@ -68,7 +68,7 @@ async function agents() {
 <h2>${safe(about.name)}</h2>
 <p>${safe(about.role ?? '')}</p>
 <p class="quiet">By ${safe(about.author ?? 'unknown')}. Asks for: ${safe(asks.join(', ') || 'nothing')}.</p>
-<p>Paste this link on the Agents page:</p>
+<p>It is in NetroBot under Plugins, Agents. In an older version, paste this link there:</p>
 <pre>${repo}/tree/main/community/agents/${safe(name)}</pre>
 </article>`;
     }),

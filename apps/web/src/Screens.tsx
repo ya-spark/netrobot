@@ -1,6 +1,6 @@
 import { ChangePassword } from '@netro-auth/core/pages';
-import type { Activity, Agent, Page, PluginForm, Template } from '@netro-runtime/contracts';
-import type { ActivityEntry, GatewayView, LibraryView, Memories } from '@netrobot/api';
+import type { Activity, Agent, Page, PluginForm } from '@netro-runtime/contracts';
+import type { ActivityEntry } from '@netrobot/api';
 import { type FormEvent, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { ToolPacks } from './Connections.js';
@@ -9,7 +9,7 @@ import { Fold } from './Fold.js';
 import { Guide } from './Guide.js';
 import { Icon } from './Icon.js';
 import { Library, RemovePlugin } from './Library.js';
-import { ImportAgent } from './Packs.js';
+import { Catalogue } from './NewAgent.js';
 import { Places, Senders } from './Senders.js';
 import { SharingCard } from './SharingCard.js';
 import { BackupCard, UpdateCard } from './DataCard.js';
@@ -314,28 +314,32 @@ function PluginCard({ plugin, reload }: { plugin: PluginForm; reload(): Promise<
   );
 }
 
-/** Tool packs, a tab for each other type of plugin, and one to add more. */
+/** The inner parts of NetroBot, which few people ever change. */
+const inner = ['agents', 'framework'];
+
+/** Agents to add, tool packs, a tab for each other type of plugin, and one to add more. */
 const tabs: [string, string][] = [
+  ['agents', words.agents],
   ['tools', words.toolPacks],
   ['models', words.types.models],
   ['channels', words.types.channels],
   ['memory', words.types.memory],
   ['automation', words.types.automation],
   ['safety', words.types.safety],
-  ['agents', words.types.agents],
-  ['framework', words.types.framework],
   ['accounts', words.types.accounts],
   ['add', words.addPlugin],
+  ['advanced', words.advanced],
 ];
 
 export function Plugins({ agents, tab }: { agents: Agent[]; tab?: string | undefined }) {
   const { value, problem, reload } = useLoaded<PluginForm[]>('/api/plugins');
-  const now = tabs.some(([id]) => id === tab) ? tab! : 'tools';
+  const now = tabs.some(([id]) => id === tab) ? tab! : 'agents';
   return (
     <section>
       <h1>{words.plugins}</h1>
       <Tabs screen="plugins" tabs={tabs} now={now} />
       <Problem text={problem} />
+      {now === 'agents' && <Catalogue />}
       {now === 'tools' && <ToolPacks reload={reload} />}
       {now === 'channels' && (
         <>
@@ -347,11 +351,14 @@ export function Plugins({ agents, tab }: { agents: Agent[]; tab?: string | undef
       {now === 'tools' && <h2>{words.madeBy}</h2>}
       {value
         // Tool packs are listed above with their tools, not a second time as plugins.
-        ?.filter(({ type }) => type === (now === 'tools' ? 'gateways' : now))
+        ?.filter(({ type }) => {
+          if (now === 'advanced') return inner.includes(type);
+          return now !== 'agents' && type === (now === 'tools' ? 'gateways' : now);
+        })
         .map((plugin) => (
           <PluginCard key={plugin.id} plugin={plugin} reload={reload} />
         ))}
-      {now === 'framework' && (
+      {now === 'advanced' && (
         <div className="card">
           <h2>
             {words.netroflow} <span className="badge">{words.underDevelopment}</span>
@@ -449,187 +456,6 @@ export function Settings({ agents, tab }: { agents: Agent[]; tab?: string | unde
       {now === 'password' && <ChangePassword recovery={words.keepCode} />}
       {now === 'backups' && <BackupCard />}
       {now === 'updates' && <UpdateCard />}
-    </section>
-  );
-}
-
-/** What each starter agent uses, where it is already connected, and when it would work. */
-const starters: Record<string, { tools: string[]; cron?: string; task?: string }> = {
-  inbox: { tools: ['gmail'] },
-  'job-search': { tools: ['web'], cron: '0 9 * * 1', task: words.jobSearchTask },
-  'daily-briefing': { tools: ['gmail'], cron: '0 8 * * *', task: words.briefingTask },
-};
-
-/** A new agent. One that is there already has a page of its own. */
-export function AgentForm(props: { mainId: string | undefined; reload(): Promise<void> }) {
-  const { mainId, reload } = props;
-  const templates = useLoaded<Template[]>('/api/templates');
-  const [templateId, setTemplateId] = useState('');
-  const gateways = useLoaded<GatewayView[]>('/api/gateways');
-  const [linked, setLinked] = useState<string[]>([]);
-  const libraries = useLoaded<LibraryView[]>('/api/libraries');
-  const [usable, setUsable] = useState<string[]>([]);
-  const [fields, setFields] = useState({
-    name: '',
-    role: '',
-    avatar: '',
-    instructions: '',
-  });
-  const memories = useLoaded<Memories>('/api/memories');
-  const [remembers, setRemembers] = useState<string[]>(['own', 'shared']);
-  const { act, problem } = useAct();
-
-  function start(id: string) {
-    setTemplateId(id);
-    const uses = starters[id]?.tools ?? [];
-    // The first gateway with each of them. The default one comes first.
-    const having = uses.map((use) =>
-      gateways.value?.find(({ tools }) => tools.some(({ pluginId }) => pluginId === use)),
-    );
-    setLinked([...new Set(having.flatMap((gateway) => gateway?.id ?? []))]);
-    const found = templates.value?.find((template) => template.templateId === id);
-    setFields({
-      name: found?.name ?? '',
-      role: found?.role ?? '',
-      avatar: '',
-      instructions: found?.instructions ?? '',
-    });
-  }
-
-  function save(event: FormEvent) {
-    event.preventDefault();
-    void act(async () => {
-      const made = await call<Agent>('/api/agents', 'POST', {
-        ...fields,
-        gatewayIds: linked,
-        memoryIds: remembers,
-        ...(templateId && { templateId }),
-      });
-      if (usable.length > 0) {
-        await call(`/api/agents/${made.id}/libraries`, 'PUT', { libraryIds: usable });
-      }
-      const { cron, task } = starters[templateId] ?? {};
-      if (cron && task) {
-        // Saved switched off, for the person to turn on.
-        await call('/api/schedules', 'PUT', {
-          name: made.name,
-          paused: true,
-          on: { type: 'time', cron, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-          start: { type: 'agent', agentId: made.id, text: task },
-        });
-      }
-      await reload();
-      location.hash = `#/chat/${made.id}`;
-    });
-  }
-
-  const field = (name: keyof typeof fields, label: string, long = false) => (
-    <label>
-      {label}
-      {long ? (
-        <textarea
-          rows={8}
-          value={fields[name]}
-          onChange={(e) => setFields({ ...fields, [name]: e.target.value })}
-        />
-      ) : (
-        <input
-          required={name === 'name'}
-          value={fields[name]}
-          onChange={(e) => setFields({ ...fields, [name]: e.target.value })}
-        />
-      )}
-    </label>
-  );
-
-  return (
-    <section>
-      <h1>{words.newAgent}</h1>
-      <form className="card" onSubmit={save}>
-        <label>
-          {words.template}
-          <select value={templateId} onChange={(event) => start(event.target.value)}>
-            <option value="">{words.blank}</option>
-            {templates.value?.map((template) => (
-              <option key={template.templateId} value={template.templateId}>
-                {template.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="fields">
-          {field('name', words.agentName)}
-          {field('role', words.role)}
-          {field('avatar', words.avatar)}
-        </div>
-        {field('instructions', words.instructions, true)}
-        <fieldset>
-          <legend>{words.agentGateways}</legend>
-          <p className="quiet">
-            {words.agentGatewaysNote} <a href="#/gateways">{words.openGateways}</a>
-          </p>
-          {gateways.value?.map(({ id, name }) => (
-            <label key={id} className="check">
-              <input
-                type="checkbox"
-                checked={linked.includes(id)}
-                onChange={(event) =>
-                  setLinked(
-                    event.target.checked ? [...linked, id] : linked.filter((item) => item !== id),
-                  )
-                }
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend>{words.memories}</legend>
-          <p className="quiet">{words.memoriesNote}</p>
-          {[
-            { id: 'own', name: words.ownMemory },
-            ...(memories.value?.places ?? []).filter(
-              ({ id, kind }) => id !== mainId && kind !== 'project',
-            ),
-          ].map(({ id, name }) => (
-            <label key={id} className="check">
-              <input
-                type="checkbox"
-                checked={remembers.includes(id)}
-                onChange={(event) =>
-                  setRemembers(
-                    event.target.checked
-                      ? [...remembers, id]
-                      : remembers.filter((item) => item !== id),
-                  )
-                }
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend>{words.libraries}</legend>
-          {libraries.value?.length === 0 && <p className="quiet">{words.noLibraries}</p>}
-          {libraries.value?.map(({ id, name }) => (
-            <label key={id} className="check">
-              <input
-                type="checkbox"
-                checked={usable.includes(id)}
-                onChange={(event) =>
-                  setUsable(
-                    event.target.checked ? [...usable, id] : usable.filter((item) => item !== id),
-                  )
-                }
-              />
-              {name}
-            </label>
-          ))}
-        </fieldset>
-        <button type="submit">{words.create}</button>
-        <Problem text={problem} />
-      </form>
-      <ImportAgent reload={reload} />
     </section>
   );
 }

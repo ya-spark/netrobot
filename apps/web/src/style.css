@@ -2781,3 +2781,266 @@ main > section > .notice {
   display: flex;
   flex-wrap: wrap;
 }
+
+/* A new agent */
+
+.new-agent {
+  --wide: 60rem;
+}
+
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  margin: 0.9rem 0 1.5rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: stage;
+}
+
+.stages li {
+  counter-increment: stage;
+  color: var(--quiet);
+  font-weight: 550;
+}
+
+.stages li > * {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.stages li > ::before {
+  content: counter(stage);
+  display: grid;
+  place-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  font-size: 0.8rem;
+}
+
+.stages .past > ::before {
+  content: '✓';
+  border-color: var(--good);
+  background: var(--good-back);
+  color: var(--good);
+}
+
+.stages a:hover,
+.stages [aria-current] {
+  color: var(--text);
+}
+
+.stages [aria-current]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.pick > * {
+  margin: 0;
+}
+
+.pick h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card.pick > .button {
+  margin: auto 0 0;
+}
+
+button.pick {
+  justify-content: flex-start;
+  gap: 0.15rem;
+  padding: 0.9rem 1rem;
+  text-align: left;
+}
+
+button.pick .quiet {
+  font-size: 0.92rem;
+}
+
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.card .faces button {
+  width: 2.5rem;
+  margin: 0;
+  padding: 0;
+  font-size: 1.2rem;
+}
+
+.faces [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.faces input {
+  width: 13rem;
+}
+
+.new-agent fieldset {
+  margin: 0 0 1.25rem;
+}
+
+.new-agent .fields {
+  align-items: start;
+}
+
+.needs {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.needs li {
+  margin-bottom: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 8px;
+  background: var(--tint);
+}
+
+.needs li button {
+  margin: 0 0 0 0.35rem;
+}
+
+a.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.new-agent > .foot {
+  position: sticky;
+  /* As far down as the space below every screen. */
+  bottom: -4rem;
+  margin-bottom: -4rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--back);
+}
+
+.new-agent > .foot > :nth-child(2) {
+  margin-left: auto;
+}
+
+.new-agent > .foot .quiet {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.92rem;
+}
+
+.still {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding-block: 0.3rem;
+}
+
+.trial {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.trial .said {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 9rem;
+  max-height: 55vh;
+  margin-bottom: 0.75rem;
+  overflow-y: auto;
+}
+
+.trial .said .person {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--round);
+  background: var(--tint);
+  white-space: pre-wrap;
+}
+
+.trial .say {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.trial .say input {
+  flex: 1;
+  min-width: 0;
+}
+
+.trial .say button {
+  margin: 0;
+}
+
+.trial h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.trial dt {
+  font-weight: 550;
+}
+
+.trial dd {
+  margin: 0 0 0.75rem;
+  color: var(--quiet);
+}
+
+@media (width < 56rem) {
+  .trial {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 40rem) {
+  .new-agent > .foot .quiet {
+    display: none;
+  }
+
+  .stages {
+    gap: 0.35rem 0.5rem;
+  }
+
+  /* Only the open step keeps its name, so that all of them fit in one line. */
+  .stages li > :not([aria-current]) {
+    font-size: 0;
+    gap: 0;
+  }
+}

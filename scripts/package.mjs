@@ -20,7 +20,14 @@ for (const type of await folders('plugins')) workspaces.push(...(await folders(t
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-for (const file of ['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'vendor']) {
+for (const file of [
+  'package.json',
+  'package-lock.json',
+  'LICENSE',
+  'README.md',
+  'vendor',
+  'community',
+]) {
   await cp(join(root, file), join(out, file), { recursive: true });
 }
 for (const workspace of workspaces) {
