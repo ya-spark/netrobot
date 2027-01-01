@@ -20,6 +20,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { api, owner } from './api.js';
 import type { CodeOptions } from './code.js';
+import { printer } from './printer.js';
 import { recoveryPage } from './recovery.js';
 import { writeFile } from 'node:fs/promises';
 import { preparePython } from './python-tools.js';
@@ -89,6 +90,10 @@ async function startCore(options: StartOptions): Promise<NetroBot> {
     packages,
     version,
     ...(versions && { installed: { versions, platform: `${system}-${process.arch}` } }),
+  });
+  core.printer = printer({
+    url: process.env.NETROBOT_PRINTER_URL,
+    program: process.env.NETROBOT_BROWSER,
   });
   // Netro is always there. NetroBot still starts if it cannot be made.
   await core.firstAgent(core.scopes.make(owner)).catch((error: unknown) => {

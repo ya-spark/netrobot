@@ -2,7 +2,14 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Deck, DocNode } from '@netrobot/api';
-import { dataFolder, NetroBot, originals, type PluginPackage } from '@netrobot/core';
+import {
+  addressesIn,
+  dataFolder,
+  NetroBot,
+  originals,
+  type PluginPackage,
+  type PrintOrder,
+} from '@netrobot/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 let base: string;
@@ -285,4 +292,70 @@ test('comments go to an agent in one go, and only accepted changes are made', as
   await comments.delete(person(), id, second.threadId);
   expect((await comments.list(person(), id)).threads).toHaveLength(2);
   await expect(comments.list(as(main), id)).rejects.toMatchObject({ code: 'not_allowed' });
+});
+
+test('files come from the printer, and only slides can be pictures', async () => {
+  const { artefacts } = netrobot;
+  const id = await artefacts.create(person(), {});
+  await expect(artefacts.export(person(), id, { as: 'pdf' })).rejects.toMatchObject({
+    code: 'unavailable',
+  });
+  const orders: PrintOrder[] = [];
+  netrobot.printer = async (order) => {
+    orders.push(order);
+    return new Uint8Array([1]);
+  };
+  await artefacts.save(person(), id, { revision: 1, content: doc('One'), name: 'Plan' });
+  expect(await artefacts.export(person(), id, { as: 'pdf', paper: 'letter' })).toMatchObject({
+    name: 'Plan.pdf',
+    type: 'application/pdf',
+  });
+  expect(orders).toMatchObject([{ kind: 'document', paper: 'letter', content: doc('One') }]);
+  await expect(artefacts.export(person(), id, { as: 'png' })).rejects.toMatchObject({
+    code: 'invalid',
+  });
+  const deck = await artefacts.create(person(), { kind: 'slides' });
+  expect((await artefacts.export(person(), deck, { as: 'png', notes: true })).name).toMatch(
+    /\.zip$/,
+  );
+  // What the speaker says is not in a picture that others get.
+  expect(orders[1]).toMatchObject({ as: 'png', notes: false });
+});
+
+test('an agent sends one only if it has Gmail, and only after the person agreed', async () => {
+  const id = await netro();
+  const made = await use(id, 'create_artefact', { name: 'Offer', text: 'Hello' });
+  expect(await toolsOf(id)).not.toContain('send_artefact');
+  const real = await netrobot.plugins.use('gateways');
+  const withMail = netrobot.artefacts.beside({
+    ...real,
+    toolsFor: async () => [{ name: 'send_message', description: '', input: {} }],
+  } as unknown as typeof real);
+  expect((await withMail.toolsFor(as(id))).map(({ name }) => name)).toContain('send_artefact');
+
+  const connected = vi.spyOn(netrobot.mail, 'isConnected').mockResolvedValue(false);
+  const sent = vi.spyOn(netrobot.mail, 'deliver').mockResolvedValue();
+  const input = { artefact: made.id, to: 'a@b.example', subject: 'S', message: 'M', as: 'own' };
+  await expect(use(id, 'send_artefact', input)).rejects.toMatchObject({ code: 'invalid' });
+  connected.mockResolvedValue(true);
+  await expect(use(id, 'send_artefact', { ...input, to: 'nobody' })).rejects.toMatchObject({
+    code: 'invalid',
+  });
+  await expect(use(id, 'send_artefact', input, 'job/send')).rejects.toMatchObject({
+    code: 'needs_approval',
+  });
+  expect(sent).not.toHaveBeenCalled();
+  const [waiting] = await netrobot.rules.waiting(person());
+  await netrobot.rules.answer(person(), waiting!.approvalId, 'allow');
+  await use(id, 'send_artefact', input, 'job/send');
+  expect(sent).toHaveBeenCalledTimes(1);
+  expect(sent.mock.calls[0]![1]).toMatchObject({
+    ...{ to: ['a@b.example'], subject: 'S', text: 'M' },
+    files: [{ name: 'Offer.docx' }],
+  });
+});
+
+test('addresses are read as people type them', () => {
+  expect(addressesIn('a@b.c, d@e.f;a@b.c\n')).toEqual(['a@b.c', 'd@e.f']);
+  for (const wrong of ['', 'you', 'You <a@b.c>']) expect(() => addressesIn(wrong)).toThrow();
 });

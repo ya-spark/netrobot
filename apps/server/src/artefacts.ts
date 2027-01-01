@@ -1,5 +1,11 @@
 import type { Scope } from '@netro-runtime/contracts';
-import { largestDocument, type NetroBot, type NewComment } from '@netrobot/core';
+import {
+  addressesIn,
+  type FileOptions,
+  largestDocument,
+  type NetroBot,
+  type NewComment,
+} from '@netrobot/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { commentPlace } from './users.js';
 
@@ -180,8 +186,33 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   routes.get<One>('/api/artefacts/:id/original', async (request, reply) =>
     download(reply, await artefacts().file(me(), request.params.id)),
   );
-  routes.get<One>('/api/artefacts/:id/file', async (request, reply) =>
-    download(reply, await artefacts().export(me(), request.params.id)),
+  const wanted = {
+    as: { enum: ['own', 'pdf', 'png'] },
+    paper: { enum: ['a4', 'letter'] },
+    notes: { type: 'boolean' },
+  };
+  routes.get<One & { Querystring: FileOptions }>(
+    '/api/artefacts/:id/file',
+    { schema: { querystring: { type: 'object', properties: wanted } } },
+    async (request, reply) =>
+      download(reply, await artefacts().export(me(), request.params.id, request.query)),
+  );
+  /** From the owner's own mailbox, once they have read it and pressed Send. */
+  routes.post<One & { Body: FileOptions & { to: string; subject: string; text: string } }>(
+    '/api/artefacts/:id/send',
+    body(
+      {
+        to: { type: 'string', minLength: 1, maxLength: 10_000 },
+        subject: { type: 'string', minLength: 1, maxLength: 400 },
+        text: { type: 'string', minLength: 1, maxLength: 20_000 },
+      },
+      wanted,
+    ),
+    async (request) => {
+      const { to, ...letter } = request.body;
+      await artefacts().send(me(), request.params.id, { ...letter, to: addressesIn(to) });
+      return {};
+    },
   );
 
   const comments = () => core().comments;

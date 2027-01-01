@@ -11,6 +11,7 @@ export interface Kind {
   untitled: string;
   /** The files it can be read from and saved as. */
   ending: string;
+  type: string;
   empty(): ArtefactContent;
   /** With only what is known and harmless. */
   clean(given: unknown): ArtefactContent;
@@ -67,6 +68,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
   document: {
     untitled: 'Untitled document',
     ending: '.docx',
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     empty: emptyDocument,
     clean: cleaned,
     words: (content) => wordsIn(doc(content)),
@@ -82,6 +84,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
   slides: {
     untitled: 'Untitled slides',
     ending: '.pptx',
+    type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     empty: emptyDeck,
     clean: cleanDeck,
     words: (content) => deckWords(deck(content)),

@@ -17,6 +17,24 @@ export async function call<T>(path: string, method = 'GET', body?: unknown): Pro
   return reply;
 }
 
+/** A file that the server makes, saved by the browser. Unlike a link, it can say what went wrong. */
+export async function saveFile(path: string): Promise<void> {
+  const response = await fetch(path).catch(() => {
+    throw new Error(words.unreachable);
+  });
+  if (!response.ok) {
+    const reply = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(reply.message ?? words.failed);
+  }
+  const name = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get('content-disposition') ?? '');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = name ? decodeURIComponent(name[1]!) : '';
+  link.click();
+  // Some browsers read it only after a while.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 export async function upload(file: File): Promise<{ id: string; name: string }> {
   const query = new URLSearchParams({ name: file.name, type: file.type });
   const response = await fetch(`/api/files?${query}`, {

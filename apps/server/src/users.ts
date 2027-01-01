@@ -1,6 +1,6 @@
 import type { Scope } from '@netro-runtime/contracts';
 import type { CommentPlace, Letter, LiveEvent, WhoAmI } from '@netrobot/api';
-import type { NetroBot } from '@netrobot/core';
+import { addressesIn, type NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { publicUrls } from './recovery.js';
 import { shared } from './sharing.js';
@@ -139,7 +139,8 @@ export function userRoutes(
     '/api/mail',
     body({ to: name, subject: { type: 'string', minLength: 1, maxLength: 400 }, text }),
     async (request) => {
-      await core().mail.send(me(), request.body);
+      const { to, ...letter } = request.body;
+      await core().mail.send(me(), { ...letter, to: addressesIn(to) });
       return {};
     },
   );

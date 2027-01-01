@@ -24,7 +24,7 @@ import {
 import type { ActivityEntry, WorkflowRun } from '@netrobot/api';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
-import { Artefacts, artefactWords } from './services/artefacts.js';
+import { Artefacts, artefactWords, type Printer } from './services/artefacts.js';
 import { Comments } from './services/comments.js';
 import { Changes } from './services/changes.js';
 import { Channels } from './services/channels.js';
@@ -136,6 +136,8 @@ export class NetroBot {
   readonly users: Users;
   readonly shares: Shares;
   readonly mail: Mail;
+  /** What makes PDFs and pictures of artefacts, if the server has one. */
+  printer: Printer | undefined;
   private readonly starters: Starters;
   private readonly sessions: Sessions;
   private clock: NodeJS.Timeout | undefined;
@@ -286,6 +288,8 @@ export class NetroBot {
       main: this.main,
       documents: this.documents,
       changed: (id) => this.live.tell(id, 'content'),
+      printer: () => this.printer,
+      mail: () => this.mail,
     });
     this.comments = new Comments({
       db,
