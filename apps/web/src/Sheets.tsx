@@ -1,19 +1,32 @@
 import {
   type Artefact,
   around,
+  blockAround,
   cellName,
   type CellLook,
+  chartFrom,
+  columnName,
   type CommentThread,
+  hasHead,
+  isDate,
+  meet,
   mostColumns,
   mostRows,
   rangeName,
   rangeOf,
   type Sheet,
   type SheetChange,
+  type SheetChart,
   type SheetTab,
   shownIn,
   type Spot,
   spotsIn,
+  typedIn,
+  usualChart,
+  usualSize,
+  usualWidth,
+  withMerges,
+  withoutTotals,
 } from '@netrobot/api';
 import {
   type ClipboardEvent,
@@ -21,6 +34,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,14 +45,24 @@ import { Drop } from './Drop.js';
 import { chosenRange, Grid, type Selection, sizeOf } from './Grid.js';
 import { Icon } from './Icon.js';
 import { calculator } from './sheet-engine.js';
+import { fitRows, fitWidth } from './sheet-sizes.js';
 import { words } from './words.js';
 
 const start: Spot = { row: 1, column: 1 };
 const alone = (spot: Spot): Selection => ({ anchor: spot, end: spot });
 
-const sameCells = (a: Sheet, b: Sheet) =>
-  JSON.stringify(a.tabs.map(({ parts: _, ...tab }) => tab)) ===
-  JSON.stringify(b.tabs.map(({ parts: _, ...tab }) => tab));
+const sameCells = (a: Sheet, b: Sheet) => {
+  const all = ({ tabs, ...rest }: Sheet) =>
+    JSON.stringify([rest, tabs.map(({ parts: _, ...tab }) => tab)]);
+  return all(a) === all(b);
+};
+
+/** A sum under the sheet needs no more than two decimals, or four digits if it is very small. */
+const short = (shown: string) => {
+  const value = Number(shown);
+  if (!Number.isFinite(value)) return shown;
+  return String(Number(Math.abs(value) < 1 ? value.toPrecision(4) : value.toFixed(2)));
+};
 
 /** Which cells are not as they were. */
 function newCells(before: Sheet, after: Sheet): Record<string, string[]> {
@@ -80,10 +104,15 @@ function useSheet(first: Sheet) {
     [put],
   );
   /** Makes the changes and calculates. Says whether anything is different. */
-  const change = async (changes: SheetChange[]): Promise<boolean> => {
+  const change = async (
+    changes: SheetChange[],
+    then?: { tabId: string; also: (tab: SheetTab) => SheetChange[] },
+  ): Promise<boolean> => {
     const calculator = await engine;
     const before = now.current;
-    const next = calculator.change(before, changes);
+    let next = calculator.change(before, changes);
+    const more = then?.also(next.tabs.find(({ id }) => id === then.tabId) ?? next.tabs[0]!) ?? [];
+    if (more.length > 0) next = calculator.change(next, more);
     if (sameCells(before, next)) return false;
     step(next);
     return true;
@@ -124,7 +153,7 @@ function formatKind(format: string | undefined): string {
   const sign = currencies.find((one) => format.includes(one));
   if (sign) return sign;
   if (format.includes('%')) return 'percent';
-  if (/[ymd]/i.test(format)) return 'date';
+  if (isDate(format)) return 'date';
   return /^#?,?#*0(\.0+)?$/.test(format) || /^#,##0(\.0+)?$/.test(format) ? 'number' : 'other';
 }
 const formats: Record<string, string | null> = {
@@ -236,23 +265,196 @@ export const notedCells = (
       },
     ]);
 
-/** The names of the tabs below the cells, if there are more than one. */
-export function Tabs(props: { tabs: SheetTab[]; open: string; choose(tabId: string): void }) {
-  const { tabs, open, choose } = props;
-  if (tabs.length < 2) return null;
+const sizes = [9, 10, 11, 12, 14, 18, 24, 32];
+const letterColours = ['#5b5f6a', '#2453d6', '#17693a', '#b3261e', '#b06a00', '#7a3ea8', '#ffffff'];
+const fillColours = [
+  ...['#e3eafd', '#dcf3e4', '#fff1cf', '#fde5e2', '#f1e4fa', '#ececf1'],
+  ...['#2453d6', '#17693a', '#f2c94c', '#b3261e', '#7a3ea8', '#17181c'],
+];
+
+function Colours(props: {
+  icon: 'letterColour' | 'fillColour';
+  label: string;
+  none: string;
+  colours: string[];
+  now: string | undefined;
+  pick(colour: string | null): void;
+}) {
+  const { icon, label, none, colours, now, pick } = props;
   return (
-    <div className="sheet-tabs" role="tablist">
-      {tabs.map(({ id, name }) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-selected={id === open}
-          onClick={() => choose(id)}
-        >
-          {name}
-        </button>
-      ))}
+    <Drop icon={icon} label={label} compact closes>
+      <div className="colours">
+        {colours.map((colour) => (
+          <button
+            key={colour}
+            type="button"
+            aria-label={colour}
+            title={colour}
+            aria-pressed={colour === now}
+            style={{ background: colour }}
+            onClick={() => pick(colour)}
+          />
+        ))}
+      </div>
+      <label className="own-colour">
+        {words.ownColour}
+        <input
+          type="color"
+          defaultValue={now ?? '#2453d6'}
+          key={now}
+          // It says every colour on the way. Only the last one is meant.
+          onBlur={(event) => event.target.value !== (now ?? '#2453d6') && pick(event.target.value)}
+        />
+      </label>
+      <button type="button" className="plain" onClick={() => pick(null)}>
+        {none}
+      </button>
+    </Drop>
+  );
+}
+
+function ChartTools(props: { chart: SheetChart; change(chart: SheetChart): void; remove(): void }) {
+  const { chart, change, remove } = props;
+  const [title, setTitle] = useState(chart.title);
+  const keep = () => title !== chart.title && change({ ...chart, title });
+  return (
+    <>
+      <select
+        aria-label={words.chartType}
+        value={chart.type}
+        onChange={(event) => change({ ...chart, type: event.target.value as SheetChart['type'] })}
+      >
+        {(['bar', 'line', 'pie'] as const).map((one) => (
+          <option key={one} value={one}>
+            {words.chartTypes[one]}
+          </option>
+        ))}
+      </select>
+      <input
+        aria-label={words.chartTitle}
+        placeholder={words.chartTitle}
+        value={title}
+        maxLength={200}
+        onChange={(event) => setTitle(event.target.value)}
+        onBlur={keep}
+        onKeyDown={(event) => event.key === 'Enter' && keep()}
+      />
+      <button
+        type="button"
+        className="plain"
+        aria-label={words.deleteChart}
+        title={words.deleteChart}
+        onClick={remove}
+      >
+        <Icon name="trash" />
+      </button>
+    </>
+  );
+}
+
+/** The names of the tabs below the cells. Without changes, only if there are more than one. */
+export function Tabs(props: {
+  tabs: SheetTab[];
+  open: string;
+  choose(tabId: string): void;
+  change?: (made: SheetChange) => void;
+}) {
+  const { tabs, open, choose, change } = props;
+  const [naming, setNaming] = useState<string>();
+  if (tabs.length < 2 && !change) return null;
+  const at = tabs.findIndex(({ id }) => id === open);
+  const tab = tabs[at];
+  const called = (name: string) => {
+    setNaming(undefined);
+    if (tab && name.trim() && name !== tab.name) {
+      change?.({ do: 'rename-tab', tabId: tab.id, name });
+    }
+  };
+  return (
+    <div className="sheet-tabs">
+      <div role="tablist">
+        {tabs.map(({ id, name }) =>
+          naming === id ? (
+            <input
+              key={id}
+              aria-label={words.tabName}
+              defaultValue={name}
+              maxLength={31}
+              autoFocus
+              onFocus={(event) => event.target.select()}
+              onBlur={(event) => called(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+                if (event.key !== 'Escape') return;
+                event.stopPropagation();
+                setNaming(undefined);
+              }}
+            />
+          ) : (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={id === open}
+              onClick={() => choose(id)}
+              onDoubleClick={() => change && setNaming(id)}
+            >
+              {name}
+            </button>
+          ),
+        )}
+      </div>
+      {change && tab && (
+        <>
+          <button
+            type="button"
+            className="plain"
+            aria-label={words.addTab}
+            title={words.addTab}
+            onClick={() =>
+              change({
+                do: 'add-tab',
+                tabId: crypto.randomUUID(),
+                name: `Sheet${tabs.length + 1}`,
+              })
+            }
+          >
+            +
+          </button>
+          <Drop icon="dots" label={words.tabMenu(tab.name)} compact closes>
+            <button type="button" className="plain" onClick={() => setNaming(tab.id)}>
+              {words.renameTab}
+            </button>
+            {at > 0 && (
+              <button
+                type="button"
+                className="plain"
+                onClick={() => change({ do: 'move-tab', tabId: tab.id, at: at - 1 })}
+              >
+                {words.tabLeft}
+              </button>
+            )}
+            {at < tabs.length - 1 && (
+              <button
+                type="button"
+                className="plain"
+                onClick={() => change({ do: 'move-tab', tabId: tab.id, at: at + 1 })}
+              >
+                {words.tabRight}
+              </button>
+            )}
+            {tabs.length > 1 && (
+              <button
+                type="button"
+                className="plain"
+                onClick={() => change({ do: 'delete-tab', tabId: tab.id })}
+              >
+                {words.deleteTab}
+              </button>
+            )}
+          </Drop>
+        </>
+      )}
     </div>
   );
 }
@@ -272,10 +474,12 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
   /** The cells that were pressed for the formula, and where their name is in it. */
   const pointed = useRef<{ from: number; to: number; anchor: Spot }>(undefined);
   const copied = useRef<{ text: string; tabId: string; cells: string; isCut: boolean }>(undefined);
-  const range = chosenRange(selection);
+  const range = chosenRange(tab, selection);
+  const isMany = range.top !== range.bottom || range.left !== range.right;
   const { anchor } = selection;
   const name = cellName(anchor);
   const cell = tab.cells[name];
+  const look = cell?.look;
   const isFormula = draft?.text.startsWith('=') === true;
 
   // A cell that Netro changed comes in sight.
@@ -290,22 +494,55 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
     }
   }
 
-  const act = (changes: SheetChange[]) =>
+  const works = useRef(false);
+  const focus = () => {
+    works.current = true;
+    field.current?.focus({ preventScroll: true });
+  };
+  // Between cells that stay and cells that scroll, the field is another one.
+  useLayoutEffect(() => {
+    if (works.current && document.activeElement === document.body) {
+      field.current?.focus({ preventScroll: true });
+    }
+  }, [selection]);
+
+  const act = (changes: SheetChange[], then?: (tab: SheetTab) => SheetChange[]) => {
+    // Typing goes on in the cells.
+    if (document.activeElement?.closest('.tools details')) focus();
     void attempt(async () => {
-      if (!held && (await change(changes))) changed();
+      if (!held && (await change(changes, then && { tabId: tab.id, also: then }))) changed();
     });
-  const focus = () => field.current?.focus({ preventScroll: true });
-  const select = (next: Selection) => {
+  };
+  const select = ({ anchor, end }: Selection) => {
     pointed.current = undefined;
-    setSelection(next);
+    // Of merged cells, the first one is the one that counts.
+    const { top: row, left: column } = withMerges(tab, around(anchor, anchor));
+    const isSame = anchor.row === end.row && anchor.column === end.column;
+    setSelection({ anchor: { row, column }, end: isSame ? { row, column } : end });
   };
   const move = (down: number, right: number, extend = false) => {
     const from = extend ? selection.end : anchor;
     const { rows, columns } = sizeOf(tab);
-    const spot = {
-      row: Math.max(1, Math.min(rows, from.row + down)),
-      column: Math.max(1, Math.min(columns, from.column + right)),
+    const whole = withMerges(tab, around(from, from));
+    const isHidden = ({ row, column }: Spot) =>
+      tab.heights?.[row] === 0 || tab.widths?.[columnName(column)] === 0;
+    let spot = {
+      row: (down > 0 && !extend ? whole.bottom : from.row) + down,
+      column: (right > 0 && !extend ? whole.right : from.column) + right,
     };
+    const isIn = () =>
+      spot.row >= 1 && spot.column >= 1 && spot.row <= rows && spot.column <= columns;
+    const [stepDown, stepRight] = [Math.sign(down), Math.sign(right)];
+    while (isIn() && isHidden(spot)) {
+      spot = { row: spot.row + stepDown, column: spot.column + stepRight };
+    }
+    if (!isIn()) {
+      spot = {
+        row: Math.max(1, Math.min(rows, spot.row)),
+        column: Math.max(1, Math.min(columns, spot.column)),
+      };
+      if (isHidden(spot)) return;
+    }
     select(extend ? { anchor, end: spot } : alone(spot));
   };
   /** To the next edge between empty and full cells. */
@@ -329,18 +566,104 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
     if (!draft) return;
     setDraft(undefined);
     pointed.current = undefined;
-    if (draft.text !== (cell?.in ?? '')) {
-      act([{ do: 'enter', tabId: tab.id, cells: { [name]: draft.text } }]);
+    if (draft.text !== typedIn(cell)) {
+      act(
+        [{ do: 'enter', tabId: tab.id, cells: { [name]: draft.text } }],
+        look?.wrap ? fitRows(tab, anchor.row, anchor.row) : undefined,
+      );
     }
   };
-  const edit = () => !held && setDraft({ text: cell?.in ?? '', moves: false });
+  const edit = () => !held && setDraft({ text: typedIn(cell), moves: false });
   const clear = () => {
     const full = [...spotsIn(range)].map(cellName).filter((one) => tab.cells[one]?.in);
     if (full.length === 0) return;
     act([{ do: 'enter', tabId: tab.id, cells: Object.fromEntries(full.map((one) => [one, ''])) }]);
   };
   const dress = (look: { [name in keyof CellLook]: CellLook[name] | null }) =>
-    act([{ do: 'look', tabId: tab.id, cells: rangeName(range), look }]);
+    act(
+      [{ do: 'look', tabId: tab.id, cells: rangeName(range), look }],
+      'wrap' in look || 'size' in look ? fitRows(tab, range.top, range.bottom) : undefined,
+    );
+  const [chartId, setChartId] = useState<string>();
+  const chart = tab.charts?.find(({ id }) => id === chartId);
+  const putChart = (chart: SheetChart) => act([{ do: 'chart', tabId: tab.id, chart }]);
+  /** What to work on: the chosen cells, or all around the one that is chosen. */
+  const block = () => {
+    if (isMany) {
+      const { rows, columns } = sizeOf(tab, false);
+      return {
+        ...range,
+        bottom: Math.min(range.bottom, rows),
+        right: Math.min(range.right, columns),
+      };
+    }
+    return blockAround(tab, anchor);
+  };
+  const addChart = () =>
+    void attempt(async () => {
+      const cells = block();
+      const found = chartFrom(tab, cells);
+      if (!found) throw new Error(words.noNumbersChosen);
+      const id = crypto.randomUUID();
+      const [one] = found.series;
+      const title =
+        found.series.length === 1 && one?.name ? shownIn(tab.cells[one.name.cells]) : '';
+      const at = cellName({
+        row: cells.top,
+        column: Math.min(mostColumns, cells.right + 2),
+      });
+      const made: SheetChart = { ...found, ...usualChart, id, type: 'bar', title, at };
+      if (await change([{ do: 'chart', tabId: tab.id, chart: made }])) changed();
+      setChartId(id);
+    });
+  const sort = (down: boolean) =>
+    void attempt(async () => {
+      const all = block();
+      const head = hasHead(tab, all) ? { ...all, top: all.top + 1 } : all;
+      const cells = isMany ? head : withoutTotals(tab, head);
+      if (tab.merges?.some((name) => meet(rangeOf(name)!, cells))) {
+        throw new Error(words.noSortMerged);
+      }
+      const column = columnName(Math.max(cells.left, Math.min(cells.right, anchor.column)));
+      const made: SheetChange = {
+        do: 'sort',
+        tabId: tab.id,
+        cells: rangeName(cells),
+        column,
+        down,
+      };
+      const also = fitRows(tab, cells.top, cells.bottom);
+      focus();
+      if (await change([made], { tabId: tab.id, also })) changed();
+    });
+  const isMerged = tab.merges?.some((name) => meet(rangeOf(name)!, range)) === true;
+  /** Nothing is as high or wide as what is hidden. */
+  const hide = (what: 'rows' | 'columns') =>
+    act(
+      [
+        ...spotsIn(
+          what === 'rows' ? { ...range, right: range.left } : { ...range, bottom: range.top },
+        ),
+      ].map(({ row, column }): SheetChange =>
+        what === 'rows'
+          ? { do: 'height', tabId: tab.id, row, height: 0 }
+          : { do: 'width', tabId: tab.id, column: columnName(column), width: 0 },
+      ),
+    );
+  const hidden = [
+    ...Object.entries(tab.heights ?? {}).flatMap(([row, height]): SheetChange[] =>
+      height === 0 ? [{ do: 'height', tabId: tab.id, row: Number(row), height: null }] : [],
+    ),
+    ...Object.entries(tab.widths ?? {}).flatMap(([column, width]): SheetChange[] =>
+      width === 0 ? [{ do: 'width', tabId: tab.id, column, width: usualWidth }] : [],
+    ),
+  ];
+  const openTab = (id: string) => {
+    keep();
+    setTabId(id);
+    setChartId(undefined);
+    setSelection(alone(start));
+  };
   const fill = (down: boolean) => {
     const from = down ? { ...range, bottom: range.top } : { ...range, right: range.left };
     const to = down ? { ...range, top: range.top + 1 } : { ...range, left: range.left + 1 };
@@ -418,7 +741,12 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
       );
     }
     if (key === 'F2') return done(edit);
-    if (key === 'Delete' || key === 'Backspace') return done(clear);
+    if (key === 'Delete' || key === 'Backspace') {
+      return done(() => {
+        if (chart) act([{ do: 'delete-chart', tabId: tab.id, chartId: chart.id }]);
+        else clear();
+      });
+    }
     if (key === 'PageDown' || key === 'PageUp') {
       return done(() => move(key === 'PageDown' ? 20 : -20, 0, shiftKey));
     }
@@ -435,8 +763,9 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
         if (!held && go(letter === 'z' && !shiftKey)) changed();
       });
     }
-    if (letter === 'b') return done(() => dress({ bold: cell?.look?.bold ? null : true }));
-    if (letter === 'i') return done(() => dress({ italic: cell?.look?.italic ? null : true }));
+    if (letter === 'b') return done(() => dress({ bold: look?.bold ? null : true }));
+    if (letter === 'i') return done(() => dress({ italic: look?.italic ? null : true }));
+    if (letter === 'u') return done(() => dress({ underline: look?.underline ? null : true }));
     if (letter === 'd') return done(() => fill(true));
     if (letter === 'r' && !shiftKey) return done(() => fill(false));
     if (letter === 'a') {
@@ -529,7 +858,6 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
   // What is chosen is added up, as soon as it is more than one cell.
   const cells = rangeName(range);
   const [sums, setSums] = useState<{ of: string; shown: string[] }>();
-  const isMany = range.top !== range.bottom || range.left !== range.right;
   useEffect(() => {
     if (!isMany) return;
     let isOld = false;
@@ -577,10 +905,12 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
       {shown}
     </button>
   );
-  const look = cell?.look;
   const kind = formatKind(look?.format);
   const align = look?.align;
   const [high, wide] = [range.bottom - range.top + 1, range.right - range.left + 1];
+  const all = sizeOf(tab);
+  const isAllRows = range.top === 1 && range.bottom >= all.rows;
+  const isAllColumns = range.left === 1 && range.right >= all.columns;
   const rowsOrColumns = (
     act_: 'insert' | 'delete',
     what: 'rows' | 'columns',
@@ -590,8 +920,10 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
     act([{ do: act_, tabId: tab.id, what, at, count }]);
     focus();
   };
+  const freeze = (rows: number, columns: number) =>
+    act([{ do: 'freeze', tabId: tab.id, rows, columns }]);
   const error = cell?.is === 'error' && !draft ? shownIn(cell) : undefined;
-  const typed = draft?.text ?? cell?.in ?? '';
+  const typed = draft?.text ?? typedIn(cell);
   return (
     <Frame
       frame={frame}
@@ -608,6 +940,71 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
           {button(words.italic, <i>I</i>, () => dress({ italic: look?.italic ? null : true }), {
             on: look?.italic === true,
           })}
+          {button(
+            words.underline,
+            <u>U</u>,
+            () => dress({ underline: look?.underline ? null : true }),
+            {
+              on: look?.underline === true,
+            },
+          )}
+          {button(words.strike, <s>S</s>, () => dress({ strike: look?.strike ? null : true }), {
+            on: look?.strike === true,
+          })}
+          <select
+            className="size"
+            aria-label={words.letterSize}
+            title={words.letterSize}
+            value={look?.size ?? usualSize}
+            onChange={(event) => {
+              const size = Number(event.target.value);
+              dress({ size: size === usualSize ? null : size });
+              focus();
+            }}
+          >
+            {[...new Set([...sizes, look?.size ?? usualSize])]
+              .sort((a, b) => a - b)
+              .map((size) => (
+                <option key={size}>{size}</option>
+              ))}
+          </select>
+          <Colours
+            icon="letterColour"
+            label={words.letterColour}
+            none={words.usualColour}
+            colours={letterColours}
+            now={look?.color}
+            pick={(color) => dress({ color })}
+          />
+          <Colours
+            icon="fillColour"
+            label={words.fillColour}
+            none={words.noColour}
+            colours={fillColours}
+            now={look?.fill}
+            pick={(fill) => dress({ fill })}
+          />
+          <Drop icon="borders" label={words.borders} compact closes>
+            {(['all', 'outer', 'top', 'bottom', 'none'] as const).map((which) => (
+              <button
+                key={which}
+                type="button"
+                className="plain"
+                onClick={() => act([{ do: 'lines', tabId: tab.id, cells, which }])}
+              >
+                {words.borderKinds[which]}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="plain"
+              onClick={() =>
+                act([{ do: 'lines', tabId: tab.id, cells, which: 'outer', thick: true }])
+              }
+            >
+              {words.thickBorder}
+            </button>
+          </Drop>
           <span className="rule" />
           {(['left', 'center', 'right'] as const).map((side) => (
             <span key={side}>
@@ -619,6 +1016,18 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
               )}
             </span>
           ))}
+          {button(
+            words.wrapText,
+            <Icon name="wrap" />,
+            () => dress({ wrap: look?.wrap ? null : true }),
+            { on: look?.wrap === true },
+          )}
+          {button(
+            words.mergeCells,
+            <Icon name="merge" />,
+            () => act([{ do: isMerged ? 'unmerge' : 'merge', tabId: tab.id, cells }]),
+            { on: isMerged, disabled: !isMany && !isMerged },
+          )}
           <span className="rule" />
           <select
             aria-label={words.numberLook}
@@ -648,6 +1057,14 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
           )}
           <span className="rule" />
           {button(words.addSum, 'Σ', addSum)}
+          {button(words.addChart, <Icon name="chartBars" />, addChart)}
+          <Drop icon="sort" label={words.sortRows} compact closes>
+            {[false, true].map((down) => (
+              <button key={String(down)} type="button" className="plain" onClick={() => sort(down)}>
+                {(down ? words.sortDown : words.sortUp)(columnName(anchor.column))}
+              </button>
+            ))}
+          </Drop>
           <Drop icon="table" label={words.rowsAndColumns} compact closes>
             {(
               [
@@ -658,16 +1075,42 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
                 [words.takeRows(high), 'delete', 'rows', range.top, high],
                 [words.takeColumns(wide), 'delete', 'columns', range.left, wide],
               ] as const
-            ).map(([label, act, what, at, count]) => (
-              <button
-                key={label}
-                type="button"
-                className="plain"
-                onClick={() => rowsOrColumns(act, what, at, count)}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(
+              ([label, act, what, at, count]) =>
+                // Who chose a whole row means the row, and none of its columns.
+                !(what === 'rows' ? isAllRows : isAllColumns) && (
+                  <button
+                    key={label}
+                    type="button"
+                    className="plain"
+                    onClick={() => rowsOrColumns(act, what, at, count)}
+                  >
+                    {label}
+                  </button>
+                ),
+            )}
+            <hr />
+            {(
+              [
+                [words.hideRows(high), () => hide('rows'), !isAllRows],
+                [words.hideColumns(wide), () => hide('columns'), !isAllColumns],
+                [words.showHidden, () => act(hidden), hidden.length > 0],
+                [words.freezeTop, () => freeze(1, 0), tab.frozen?.rows !== 1],
+                [
+                  words.freezeHere(name),
+                  () => freeze(anchor.row - 1, anchor.column - 1),
+                  name !== 'A1',
+                ],
+                [words.unfreeze, () => freeze(0, 0), tab.frozen !== undefined],
+              ] as const
+            ).map(
+              ([label, act, isShown]) =>
+                isShown && (
+                  <button key={label} type="button" className="plain" onClick={act}>
+                    {label}
+                  </button>
+                ),
+            )}
           </Drop>
           <span className="rule" />
           {button(words.undo, <Icon name="undo" />, () => go(true) && changed(), {
@@ -720,7 +1163,38 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
               ? (marks[tab.id] ?? []).map((cells) => ({ cells, className: 'new-cells' }))
               : []),
           ]}
-          resize={(column, width) => act([{ do: 'width', tabId: tab.id, column, width }])}
+          resize={(column, width) =>
+            act([{ do: 'width', tabId: tab.id, column, width }], fitRows(tab, 1, mostRows))
+          }
+          resizeRow={(row, height) => act([{ do: 'height', tabId: tab.id, row, height }])}
+          fit={(column) => fitWidth(tab, column)}
+          {...(!held && {
+            fill: (to: string) => {
+              act([{ do: 'fill', tabId: tab.id, cells, to }]);
+              const all = rangeOf(to)!;
+              select({
+                anchor: { row: all.top, column: all.left },
+                end: { row: all.bottom, column: all.right },
+              });
+            },
+            charts: {
+              chosen: chartId,
+              choose: (id: string | undefined) => {
+                keep();
+                setChartId(id);
+                focus();
+              },
+              change: putChart,
+              tools: chart && (
+                <ChartTools
+                  key={chart.id}
+                  chart={chart}
+                  change={putChart}
+                  remove={() => act([{ do: 'delete-chart', tabId: tab.id, chartId: chart.id }])}
+                />
+              ),
+            },
+          })}
           onOpen={edit}
           editor={
             <input
@@ -748,18 +1222,21 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
           <Tabs
             tabs={sheet.tabs}
             open={tab.id}
-            choose={(id) => {
-              keep();
-              setTabId(id);
-              select(alone(start));
-            }}
+            choose={openTab}
+            {...(!held && {
+              change: (made: SheetChange) => {
+                keep();
+                act([made]);
+                if (made.do === 'add-tab') openTab(made.tabId);
+              },
+            })}
           />
           <p className={error ? 'wrong' : 'quiet'} role="status">
             {error
               ? `${name}: ${words.sheetProblem(error)}`
               : isMany && sums?.of === cells && sums.shown[2] !== '0'
                 ? [words.sumOf, words.averageOf, words.countOf]
-                    .map((label, at) => `${label} ${sums.shown[at]}`)
+                    .map((label, at) => `${label} ${short(sums.shown[at]!)}`)
                     .join('  ·  ')
                 : ''}
           </p>

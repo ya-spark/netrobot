@@ -51,9 +51,12 @@ function seenSlide(slide: Slide): Slide {
 
 /** What the cells show, and not how it was calculated. */
 const seenSheet = ({ tabs }: Sheet): Sheet => ({
-  tabs: tabs.map(({ id, name, widths, cells }) => ({
-    ...{ id, name },
-    ...(widths && { widths }),
+  tabs: tabs.map(({ parts: _, charts, cells, ...tab }) => ({
+    ...tab,
+    ...(charts && {
+      // Where the numbers come from is not said.
+      charts: charts.map((chart) => ({ ...chart, labels: undefined, series: [] })),
+    }),
     cells: Object.fromEntries(
       Object.entries(cells).map(([at, cell]) => {
         const out = shownIn(cell);
@@ -62,6 +65,7 @@ const seenSheet = ({ tabs }: Sheet): Sheet => ({
           {
             ...(out && { out }),
             ...(cell.is && { is: cell.is }),
+            ...(cell.tone && { tone: cell.tone }),
             ...(cell.look && { look: cell.look }),
           },
         ];

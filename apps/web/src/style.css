@@ -1524,6 +1524,10 @@ main > section.chat {
   white-space: nowrap;
 }
 
+.past[open] {
+  z-index: 10;
+}
+
 .past[open] > summary {
   background: var(--press);
 }
@@ -4952,15 +4956,11 @@ a.button.primary {
 
 .grid-top {
   position: sticky;
-  z-index: 4;
+  z-index: 5;
   top: 0;
   height: 28px;
   border-bottom: 1px solid var(--line);
   background: var(--back);
-}
-
-.grid-top > .grid-head {
-  top: 0;
 }
 
 .grid-head {
@@ -4976,15 +4976,39 @@ a.button.primary {
   cursor: default;
 }
 
+.grid-top .grid-head {
+  top: 0;
+  height: 27px;
+}
+
 .grid-head.chosen {
   background: var(--tint);
   color: var(--accent);
   font-weight: 600;
 }
 
-.grid .corner {
+.grid-side-head {
+  display: flex;
+  overflow: visible;
+  align-items: center;
+  justify-content: center;
+  left: 0;
+  width: 46px;
+  border-width: 0 1px 1px 0;
+}
+
+.grid-corner {
   position: sticky;
   z-index: 2;
+  left: 0;
+  height: 27px;
+  background: var(--back);
+}
+
+.grid .corner {
+  position: absolute;
+  z-index: 1;
+  top: 0;
   left: 0;
   width: 46px;
   min-height: 0;
@@ -5000,34 +5024,74 @@ a.button.primary {
 .grid-head .pull {
   position: absolute;
   z-index: 1;
+  touch-action: none;
+}
+
+.pull-column {
   top: 0;
   right: -5px;
   width: 9px;
   height: 100%;
   cursor: col-resize;
-  touch-action: none;
 }
 
-.grid-head .pull:hover {
+.pull-row {
+  bottom: -4px;
+  left: 0;
+  width: 100%;
+  height: 7px;
+  cursor: row-resize;
+}
+
+.pull-column:hover {
   border-right: 3px solid var(--accent);
 }
 
+.pull-row:hover {
+  border-bottom: 3px solid var(--accent);
+}
+
 .grid-body {
+  display: grid;
   position: relative;
   cursor: cell;
 }
 
+/* What scrolls and what stays lie over each other, and sheet and sides begin at the same place. */
+.grid-body > * {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+}
+
+.grid-cells {
+  position: relative;
+}
+
 .grid-side {
   position: sticky;
-  z-index: 3;
+  z-index: 2;
   left: 0;
-  width: 46px;
+}
+
+.grid-side::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: var(--back);
 }
 
-.grid-side .grid-head {
-  width: 46px;
-  border-width: 0 1px 1px 0;
+.grid-side.kept::before {
+  border-right: 2px solid var(--edge);
+  background: linear-gradient(to right, var(--back) 46px, var(--card) 46px);
+}
+
+.grid-kept {
+  position: sticky;
+  z-index: 3;
+  top: 28px;
+  border-bottom: 2px solid var(--edge);
+  background: var(--card);
 }
 
 .grid .line {
@@ -5037,29 +5101,49 @@ a.button.primary {
 }
 
 .grid .line.across {
-  left: 0;
-  width: 100%;
   height: 1px;
 }
 
 .grid .line.down {
-  top: 0;
   width: 1px;
-  height: 100%;
+}
+
+.grid .cell-back {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.grid .cell-back.whole {
+  border: 1px solid var(--line);
+  background: var(--card);
 }
 
 .grid .cell {
   position: absolute;
+  display: flex;
   overflow: hidden;
-  padding: 0 6px;
+  align-items: center;
+  padding: 0 7px 0 6px;
+  line-height: 1.35;
   white-space: pre;
   user-select: none;
 }
 
-.grid .cell > span {
+.grid .cell.to-right {
+  justify-content: flex-end;
+}
+
+.grid .cell.to-center {
+  justify-content: center;
+}
+
+.grid .cell.wraps {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.grid .cell > .long {
   /* The lines between empty cells do not go through words that are longer than theirs. */
-  display: inline-block;
-  height: 27px;
   background: var(--card);
 }
 
@@ -5079,8 +5163,177 @@ a.button.primary {
   font-style: italic;
 }
 
+.cell.underlined {
+  text-decoration: underline;
+}
+
+.cell.struck {
+  text-decoration: line-through;
+}
+
+.cell.underlined.struck {
+  text-decoration: underline line-through;
+}
+
 .wrong {
   color: var(--bad);
+}
+
+.fill-corner {
+  position: absolute;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--card);
+  background: var(--accent);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.fill-cells {
+  position: absolute;
+  z-index: 2;
+  border: 1.5px dashed var(--accent);
+  pointer-events: none;
+}
+
+.sheet-chart {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--lift);
+  line-height: 1.35;
+  cursor: default;
+}
+
+.sheet-chart.on-top {
+  z-index: 4;
+}
+
+.sheet-chart.can-move .chart-body {
+  cursor: move;
+  touch-action: none;
+}
+
+.sheet-chart.chosen {
+  z-index: 3;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.chart-body {
+  height: 100%;
+}
+
+.sheet-chart-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  padding: 12px;
+  color: var(--text);
+  user-select: none;
+}
+
+.sheet-chart-view figcaption {
+  overflow: hidden;
+  height: 26px;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-chart-view .slide-chart {
+  flex: 1;
+  min-height: 0;
+}
+
+.sheet-chart-view .legend {
+  font-size: 12px !important;
+}
+
+.chart-tools {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+
+.sheet-chart[style*='top: 0px'] .chart-tools {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.writing .chart-tools :is(select, input) {
+  width: auto;
+  min-height: 2rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.88rem;
+}
+
+.writing .chart-tools select {
+  min-width: 7rem;
+}
+
+.chart-corner {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.colours {
+  display: grid;
+  grid-template-columns: repeat(6, 1.7rem);
+  gap: 0.35rem;
+  padding: 0.35rem;
+}
+
+.writing .tools .colours button {
+  width: 1.7rem;
+  min-width: 0;
+  min-height: 0;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.writing .tools .colours [aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.own-colour {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.93rem;
+  font-weight: 400;
+}
+
+.own-colour input {
+  width: 2.4rem;
+  min-height: 0;
+  height: 1.7rem;
+  padding: 0;
 }
 
 .chosen-cells,
@@ -5189,12 +5442,22 @@ a.button.primary {
 
 .sheet-tabs {
   display: flex;
+  align-items: center;
   gap: 0.2rem;
+  min-width: 0;
   max-width: 100%;
+}
+
+.sheet-tabs [role='tablist'] {
+  display: flex;
+  gap: 0.2rem;
   overflow-x: auto;
 }
 
-.sheet-tabs button {
+.sheet-tabs > button,
+.sheet-tabs summary,
+.sheet-tabs [role='tab'] {
+  flex: none;
   min-height: 1.9rem;
   padding: 0.15rem 0.7rem;
   border-color: transparent;
@@ -5202,6 +5465,18 @@ a.button.primary {
   box-shadow: none;
   font-size: 0.86rem;
   white-space: nowrap;
+}
+
+.writing .sheet-tabs input {
+  width: 9rem;
+  min-height: 1.9rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.86rem;
+}
+
+.sheet-tabs .list {
+  top: auto;
+  bottom: 100%;
 }
 
 .sheet-tabs [aria-selected='true'] {
@@ -5272,7 +5547,16 @@ a.button.primary {
 }
 
 @media (max-width: 720px) {
+  .sheet-foot p.quiet {
+    display: none;
+  }
+
   .writing .tools:has(.formula-bar) {
     flex-wrap: wrap;
   }
+}
+
+.writing .tools .past,
+.writing > header .past {
+  order: 0;
 }

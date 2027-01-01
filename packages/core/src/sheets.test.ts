@@ -192,3 +192,20 @@ test('cells keep their place when rows come and go', () => {
   expect(after('B2:C4', 'delete', 1, 2)).toBe('B1:C2');
   expect(after('B2:C4', 'delete', 2, 3)).toBeUndefined();
 });
+
+test('a sheet goes out to Excel and as text, and comes in again', async () => {
+  const { id } = await prices();
+  const excel = await netrobot.artefacts.export(person(), id);
+  expect(excel.name).toBe('Prices.xlsx');
+  const back = await netrobot.artefacts.import(person(), 'Prices.xlsx', excel.bytes);
+  expect(back).toMatchObject({ kind: 'sheet', name: 'Prices' });
+  expect(await shows(back.id, 'B4')).toBe(await shows(id, 'B4'));
+  const text = await netrobot.artefacts.export(person(), id, { as: 'csv' });
+  expect(text.name).toBe('Prices.csv');
+  expect(new TextDecoder().decode(text.bytes)).toContain('Bolt,$5');
+  const table = await netrobot.artefacts.import(person(), 'list.csv', text.bytes);
+  expect(await shows(table.id, 'A3')).toBe('Nut');
+  await expect(
+    netrobot.artefacts.import(person(), 'old.xls', new Uint8Array([1])),
+  ).rejects.toMatchObject({ message: expect.stringContaining('.xlsx') as string });
+});

@@ -88,7 +88,7 @@ function List() {
           <Icon name="up" /> {busy ? words.working : words.importFile}
           <input
             type="file"
-            accept=".docx,.pptx"
+            accept=".docx,.pptx,.xlsx,.xlsm,.csv"
             disabled={busy}
             onChange={(event) => {
               const [file] = event.target.files ?? [];

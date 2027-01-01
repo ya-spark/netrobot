@@ -3,14 +3,14 @@ import { cleaned, emptyDocument, picturesIn, wordsIn } from './content.js';
 import { cleanDeck, deckText, deckWords, emptyDeck } from './deck.js';
 import { toMarkdown } from './markdown.js';
 import type { Picture } from './pictures.js';
-import { cleanSheet, emptySheet, sheetText, sheetWords, toCsv } from './sheet.js';
+import { cleanSheet, emptySheet, sheetText, sheetWords } from './sheet.js';
 
 export type ArtefactKind = 'document' | 'slides' | 'sheet';
 
 /** All that is not the same for every kind of artefact. */
 export interface Kind {
   untitled: string;
-  /** The files it can be read from and saved as. */
+  /** The file it is saved as. */
   ending: string;
   type: string;
   empty(): ArtefactContent;
@@ -30,11 +30,15 @@ export interface Kind {
     content: ArtefactContent,
     pictures: Map<string, Picture>,
   ): Promise<Uint8Array>;
-  read?(bytes: Uint8Array): Promise<{
-    content: ArtefactContent;
-    pictures: (Picture & { id: string })[];
-    leftOut: string[];
-  }>;
+  /** By the endings of the files it can read. */
+  read: Record<
+    string,
+    (bytes: Uint8Array) => Promise<{
+      content: ArtefactContent;
+      pictures: (Picture & { id: string })[];
+      leftOut: string[];
+    }>
+  >;
 }
 
 /** Which of these were not there before, from the first one. */
@@ -87,7 +91,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     // These are large, so they are loaded only when they are needed.
     write: async (name, content, pictures) =>
       (await import('./write-word.js')).writeWord(name, doc(content), pictures),
-    read: async (bytes) => (await import('./read-word.js')).readWord(bytes),
+    read: { '.docx': async (bytes) => (await import('./read-word.js')).readWord(bytes) },
   },
   slides: {
     untitled: 'Untitled slides',
@@ -108,12 +112,14 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     differing: (before, after) => news(deck(before).slides, deck(after).slides),
     write: async (name, content, pictures) =>
       (await import('./write-powerpoint.js')).writePowerPoint(name, deck(content), pictures),
-    read: async (bytes) => (await import('./read-powerpoint.js')).readPowerPoint(bytes),
+    read: {
+      '.pptx': async (bytes) => (await import('./read-powerpoint.js')).readPowerPoint(bytes),
+    },
   },
   sheet: {
     untitled: 'Untitled sheet',
-    ending: '.csv',
-    type: 'text/csv',
+    ending: '.xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     empty: emptySheet,
     clean: cleanSheet,
     words: (content) => sheetWords(sheet(content)),
@@ -121,6 +127,11 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     pictures: () => [],
     withOnly: (content) => content,
     differing: (before, after) => news(cellsIn(sheet(before)), cellsIn(sheet(after))),
-    write: async (_, content) => toCsv(sheet(content)),
+    write: async (_, content) => (await import('./write-excel.js')).writeExcel(sheet(content)),
+    read: {
+      '.xlsx': async (bytes) => (await import('./read-excel.js')).readExcel(bytes),
+      '.xlsm': async (bytes) => (await import('./read-excel.js')).readExcel(bytes),
+      '.csv': async (bytes) => (await import('./read-excel.js')).readCsv(bytes),
+    },
   },
 };

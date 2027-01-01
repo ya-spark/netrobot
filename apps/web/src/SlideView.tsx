@@ -56,7 +56,17 @@ function column(x: number, zero: number, end: number, wide: number) {
   return `M${x} ${zero}V${end + back}Q${x} ${end} ${x + round} ${end}H${x + wide - round}Q${x + wide} ${end} ${x + wide} ${end + back}V${zero}Z`;
 }
 
-function Chart({ chart, look, w, h }: { chart: SlideChart; look: Look; w: number; h: number }) {
+export function Chart({
+  chart,
+  look,
+  w,
+  h,
+}: {
+  chart: SlideChart;
+  look: Look;
+  w: number;
+  h: number;
+}) {
   const { type, labels, series } = chart;
   if (labels.length === 0 || series.length === 0) return null;
   const isPie = type === 'pie';
@@ -113,7 +123,12 @@ function Chart({ chart, look, w, h }: { chart: SlideChart; look: Look; w: number
     const [first, last] = [18, high - 24];
     const y = (value: number) => last - ((value - low) / (top - low)) * (last - first);
     const slot = (w - left) / labels.length;
-    const every = Math.ceil((Math.max(...labels.map((one) => one.length)) * 6.5 + 8) / slot);
+    // Names that do not fit are cut. Without room for that, only some of them are shown.
+    const room = Math.floor((slot - 8) / 6.5);
+    const longest = Math.max(...labels.map((one) => one.length));
+    const isCut =
+      longest > room && room >= 7 && labels.some((one) => !Number.isFinite(Number(one)));
+    const every = isCut ? 1 : Math.ceil((longest * 6.5 + 8) / slot);
     const wide = Math.min(36, (slot * 0.7) / shown.length);
     drawn = (
       <>
@@ -135,7 +150,7 @@ function Chart({ chart, look, w, h }: { chart: SlideChart; look: Look; w: number
                 textAnchor="middle"
                 {...letters}
               >
-                {label}
+                {isCut && label.length > room ? `${label.slice(0, room - 1).trimEnd()}…` : label}
               </text>
             ),
         )}

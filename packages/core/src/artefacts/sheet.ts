@@ -3,30 +3,42 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import {
   Calculator,
+  cellName,
   type CellLook,
+  type CellsRef,
+  chartFrom,
   columnName,
   columnNumber,
   type DocNode,
+  meet,
   mostColumns,
   mostRows,
+  rangeName,
   rangeOf,
   type Sheet,
   type SheetCell,
   type SheetChange,
+  type SheetChart,
   type SheetEngine,
+  type SheetName,
   type SheetPart,
   type SheetTab,
   shownIn,
   spotOf,
+  spotsIn,
+  tabNameFor,
   usedRange,
+  usualChart,
 } from '@netrobot/api';
 import { initSync, Model } from '@ironcalc/wasm';
 import { paragraph } from './content.js';
 
 const mostTabs = 50;
-const mostCells = 50_000;
+export const mostCells = 50_000;
 const mostParts = 500;
 const mostTyped = 8000;
+const mostCharts = 50;
+const mostSeries = 30;
 
 type Given = Record<string, unknown>;
 const given = (value: unknown): Given =>
@@ -34,8 +46,8 @@ const given = (value: unknown): Given =>
 const entries = (value: unknown) => Object.entries(given(value));
 
 let isReady = false;
-/** Changes a sheet and calculates it. The engine is loaded when the first sheet needs it. */
-export function calculated(sheet: Sheet, changes: SheetChange[] = []): Sheet {
+/** Works with the engine, which is loaded when the first sheet needs it. */
+export function calculating<T>(work: (calculator: Calculator) => T): T {
   if (!isReady) {
     const file = createRequire(import.meta.url).resolve('@ironcalc/wasm/wasm_bg.wasm');
     initSync({ module: readFileSync(file) });
@@ -43,22 +55,40 @@ export function calculated(sheet: Sheet, changes: SheetChange[] = []): Sheet {
   }
   const calculator = new Calculator(Model as unknown as SheetEngine);
   try {
-    return calculator.change(sheet, changes);
+    return work(calculator);
   } finally {
     calculator.close();
   }
 }
 
+/** Changes a sheet and calculates it. */
+export const calculated = (sheet: Sheet, changes: SheetChange[] = []): Sheet =>
+  calculating((calculator) => calculator.change(sheet, changes));
+
+const whole = (value: unknown, usual: number, most: number) => {
+  const number = Math.floor(Number(value ?? usual));
+  return number >= 1 && number <= most ? number : undefined;
+};
 const id = (value: unknown) =>
   typeof value === 'string' && /^[\w-]{1,60}$/.test(value) ? value : undefined;
 
+const colour = (value: unknown) =>
+  typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value.toLowerCase() : undefined;
+
 export function cleanLook(value: unknown): CellLook | undefined {
-  const { format, bold, italic, align } = given(value);
+  const all = given(value);
+  const { format, size, align, lines } = all;
+  const on = (name: 'bold' | 'italic' | 'underline' | 'strike' | 'wrap') =>
+    all[name] === true && { [name]: true };
+  const [color, fill] = [colour(all['color']), colour(all['fill'])];
   const look: CellLook = {
     ...(typeof format === 'string' && format && { format: format.slice(0, 120) }),
-    ...(bold === true && { bold }),
-    ...(italic === true && { italic }),
+    ...{ ...on('bold'), ...on('italic'), ...on('underline'), ...on('strike'), ...on('wrap') },
+    ...(typeof size === 'number' && size >= 6 && size <= 72 && { size }),
+    ...(color && { color }),
+    ...(fill && { fill }),
     ...((align === 'left' || align === 'center' || align === 'right') && { align }),
+    ...(typeof lines === 'string' && /^[trbl]{1,4}$/i.test(lines) && { lines }),
   };
   return Object.keys(look).length > 0 ? look : undefined;
 }
@@ -72,25 +102,42 @@ const typed = (value: unknown) =>
         value.replace(/\r\n?/g, '\n').slice(0, mostTyped)
       : '';
 
-/** Names that formulas can use, and each only once. */
-function tabName(value: unknown, before: SheetTab[]): string {
-  const name =
-    (typeof value === 'string' ? value : '')
-      .replace(/[\\/?*:[\]]/g, ' ')
-      .replace(/^'+|'+$/g, '')
-      .trim()
-      .slice(0, 31) || `Sheet${before.length + 1}`;
-  const isFree = (one: string) =>
-    !before.some((tab) => tab.name.toLowerCase() === one.toLowerCase());
-  for (let n = 2, free = name; ; n++) {
-    if (isFree(free)) return free;
-    free = `${name.slice(0, 27)} ${n}`;
-  }
-}
-
 export const emptySheet = (): Sheet => ({
   tabs: [{ id: randomUUID(), name: 'Sheet1', cells: {} }],
 });
+
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? (value as unknown[]) : []);
+
+export function cleanChart(value: unknown, tabIds: string[]): SheetChart | undefined {
+  const all = given(value);
+  const ref = (one: unknown): CellsRef | undefined => {
+    const { tabId, cells } = given(one);
+    if (typeof cells !== 'string' || typeof tabId !== 'string') return undefined;
+    const range = rangeOf(cells);
+    return range && tabIds.includes(tabId) ? { tabId, cells: rangeName(range) } : undefined;
+  };
+  const series = list(all['series'])
+    .slice(0, mostSeries)
+    .flatMap((one) => {
+      const [name, values] = [ref(given(one)['name']), ref(given(one)['values'])];
+      return values ? [{ ...(name && { name }), values }] : [];
+    });
+  if (series.length === 0) return undefined;
+  const { type, title, at } = all;
+  const labels = ref(all['labels']);
+  const size = (one: unknown, usual: number) =>
+    typeof one === 'number' && one >= 120 && one <= 2000 ? Math.round(one) : usual;
+  return {
+    id: id(all['id']) ?? randomUUID(),
+    type: type === 'line' || type === 'pie' ? type : 'bar',
+    title: typeof title === 'string' ? title.slice(0, 200) : '',
+    ...(labels && { labels }),
+    series,
+    at: typeof at === 'string' && spotOf(at) ? at : 'A1',
+    width: size(all['width'], usualChart.width),
+    height: size(all['height'], usualChart.height),
+  };
+}
 
 /** With only what is known. What the cells show is calculated again, whoever sent it. */
 export function cleanSheet(value: unknown): Sheet {
@@ -112,17 +159,32 @@ export function cleanSheet(value: unknown): Sheet {
       };
       count++;
     }
-    const widths = Object.fromEntries(
-      entries(tab['widths']).flatMap(([name, width]) =>
-        /^[A-Z]{1,3}$/.test(name) &&
-        columnNumber(name) <= mostColumns &&
-        typeof width === 'number' &&
-        width >= 20 &&
-        width <= 1000
-          ? [[name, Math.round(width)]]
-          : [],
-      ),
+    const sizes = (given: unknown, isKnown: (name: string) => boolean) =>
+      Object.fromEntries(
+        entries(given).flatMap(([name, size]) =>
+          isKnown(name) && typeof size === 'number' && (size === 0 || (size >= 12 && size <= 1000))
+            ? [[name, Math.round(size)]]
+            : [],
+        ),
+      );
+    const widths = sizes(
+      tab['widths'],
+      (name) => /^[A-Z]{1,3}$/.test(name) && columnNumber(name) <= mostColumns,
     );
+    const heights = sizes(
+      tab['heights'],
+      (name) => /^[1-9]\d{0,5}$/.test(name) && Number(name) <= mostRows,
+    );
+    const merges: string[] = [];
+    for (const one of list(tab['merges']).slice(0, mostParts)) {
+      const range = typeof one === 'string' ? rangeOf(one) : undefined;
+      if (!range || (range.top === range.bottom && range.left === range.right)) continue;
+      if (!merges.some((name) => meet(rangeOf(name)!, range))) merges.push(rangeName(range));
+    }
+    const frozen = {
+      rows: whole(given(tab['frozen'])['rows'], 0, 50) ?? 0,
+      columns: whole(given(tab['frozen'])['columns'], 0, 20) ?? 0,
+    };
     const parts = (Array.isArray(tab['parts']) ? tab['parts'] : [])
       .slice(0, mostParts)
       .flatMap((one): SheetPart[] => {
@@ -133,18 +195,42 @@ export function cleanSheet(value: unknown): Sheet {
       });
     tabs.push({
       id: id(tab['id']) ?? randomUUID(),
-      name: tabName(tab['name'], tabs),
+      name: tabNameFor(
+        typeof tab['name'] === 'string' ? tab['name'] : '',
+        tabs.map(({ name }) => name),
+      ),
       cells,
       ...(Object.keys(widths).length > 0 && { widths }),
+      ...(Object.keys(heights).length > 0 && { heights }),
+      ...(merges.length > 0 && { merges }),
+      ...(frozen.rows + frozen.columns > 0 && { frozen }),
       ...(parts.length > 0 && { parts }),
     });
   }
-  return tabs.length === 0 ? emptySheet() : calculated({ tabs });
+  if (tabs.length === 0) return emptySheet();
+  const ids = tabs.map(({ id }) => id);
+  for (const [at, tab] of tabs.entries()) {
+    const charts = list(given(list(all)[at])['charts'])
+      .slice(0, mostCharts)
+      .flatMap((one) => cleanChart(one, ids) ?? []);
+    if (charts.length > 0) tab.charts = charts;
+  }
+  const names = list(given(value)['names'])
+    .slice(0, mostParts)
+    .flatMap((one): SheetName[] => {
+      const { name, formula, tabId } = given(one);
+      if (typeof name !== 'string' || !/^[\p{L}_][\p{L}\d_.]{0,80}$/u.test(name)) return [];
+      if (typeof formula !== 'string' || formula.length > 1000) return [];
+      if (tabId !== undefined && !ids.includes(String(tabId))) return [];
+      return [{ name, formula, ...(tabId !== undefined && { tabId: String(tabId) }) }];
+    });
+  return calculated({ tabs, ...(names.length > 0 && { names }) });
 }
 
 /** With the parts that were made while the one who saves it did not see them. */
 export function withPartsOf(before: Sheet, next: Sheet): Sheet {
   return {
+    ...next,
     tabs: next.tabs.map((tab) => {
       const known = tab.parts ?? [];
       const missing = (before.tabs.find(({ id }) => id === tab.id)?.parts ?? []).filter(
@@ -170,6 +256,7 @@ export function withPart(
   return {
     partId: part.id,
     sheet: {
+      ...sheet,
       tabs: sheet.tabs.map((one) =>
         one === tab ? { ...one, parts: [...(one.parts ?? []), part] } : one,
       ),
@@ -230,16 +317,13 @@ export function tableOf(rows: SheetCell[][]): DocNode {
 
 /** The numbers in these cells as they are, without the look they have. */
 export function valuesOf(sheet: Sheet, tab: SheetTab, cells: string): (number | undefined)[][] {
-  const bare = calculated(sheet, [
-    { do: 'look', tabId: tab.id, cells, look: { format: '0.##########' } },
-  ]);
-  const same = bare.tabs.find(({ id }) => id === tab.id)!;
-  return rowsOf(same, cells).map((row) =>
-    row.map((cell) => {
-      if (cell.is !== 'number') return undefined;
-      const value = Number(shownIn(cell));
-      return Number.isFinite(value) ? value : undefined;
-    }),
+  const range = rangeOf(cells);
+  if (!range) return [];
+  const names = [...spotsIn(range)].map(cellName);
+  const values = calculating((calculator) => calculator.values(sheet, tab.id, names));
+  const wide = range.right - range.left + 1;
+  return Array.from({ length: names.length / wide }, (_, at) =>
+    values.slice(at * wide, (at + 1) * wide),
   );
 }
 
@@ -292,10 +376,10 @@ export function toCsv({ tabs: [tab] }: Sheet): Uint8Array {
   return new TextEncoder().encode(`\ufeff${text}\r\n`);
 }
 
-const whole = (value: unknown, usual: number, most: number) => {
-  const number = Math.floor(Number(value ?? usual));
-  return number >= 1 && number <= most ? number : undefined;
-};
+const lookNames = [
+  ...['bold', 'italic', 'underline', 'strike', 'wrap', 'align', 'format'],
+  ...['size', 'color', 'fill'],
+];
 
 /** One change, as an agent writes it. Nothing if it makes no sense. */
 export function changeFrom(sheet: Sheet, value: unknown): SheetChange | undefined {
@@ -315,13 +399,39 @@ export function changeFrom(sheet: Sheet, value: unknown): SheetChange | undefine
       ? { do: 'enter', tabId, cells: Object.fromEntries(cells) as Record<string, string> }
       : undefined;
   }
+  const range = typeof all['cells'] === 'string' ? rangeOf(all['cells']) : undefined;
+  if (range && (all['do'] === 'merge' || all['do'] === 'unmerge')) {
+    return { do: all['do'], tabId, cells: rangeName(range) };
+  }
+  if (range && all['do'] === 'lines') {
+    const which = (['all', 'outer', 'top', 'bottom', 'left', 'right', 'none'] as const).find(
+      (one) => one === all['which'],
+    );
+    const thick = all['thick'] === true;
+    return { do: 'lines', tabId, cells: rangeName(range), which: which ?? 'all', thick };
+  }
+  if (range && all['do'] === 'sort') {
+    const by = typeof all['by'] === 'string' ? all['by'].toUpperCase() : '';
+    const column = /^[A-Z]{1,3}$/.test(by) ? by : columnName(range.left);
+    const down = all['down'] === true;
+    return { do: 'sort', tabId, cells: rangeName(range), column, down };
+  }
+  if (range && all['do'] === 'chart') {
+    const found = chartFrom(tab, range);
+    const beside = { row: range.top, column: Math.min(mostColumns, range.right + 2) };
+    const at = typeof all['at'] === 'string' && spotOf(all['at']) ? all['at'] : cellName(beside);
+    const { type, title } = all;
+    const chart = found && cleanChart({ ...found, type, title, at }, [tabId]);
+    return chart && { do: 'chart', tabId, chart };
+  }
+  const name = typeof all['name'] === 'string' ? all['name'].trim() : '';
+  if (all['do'] === 'add-tab' && name) return { do: 'add-tab', tabId: randomUUID(), name };
+  if (all['do'] === 'rename-tab' && name) return { do: 'rename-tab', tabId, name };
   if (all['do'] === 'look') {
     const { cells } = all;
     const look = cleanLook(all['look']);
     const off = entries(all['look']).flatMap(([name, value]) =>
-      ['bold', 'italic', 'align', 'format'].includes(name) && (value === false || value === null)
-        ? [[name, null]]
-        : [],
+      lookNames.includes(name) && (value === false || value === null) ? [[name, null]] : [],
     );
     if (typeof cells !== 'string' || !rangeOf(cells) || (!look && off.length === 0)) {
       return undefined;
@@ -341,27 +451,39 @@ export function changeFrom(sheet: Sheet, value: unknown): SheetChange | undefine
   return undefined;
 }
 
+/** Changes one after the other, where one can need what those before it made. */
+export function changesFrom(sheet: Sheet, values: unknown[]): (SheetChange | undefined)[] {
+  let now = sheet;
+  let waiting: SheetChange[] = [];
+  return values.map((value) => {
+    if (waiting.length > 0 && ['chart', 'rename-tab'].includes(String(given(value)['do']))) {
+      now = calculated(now, waiting);
+      waiting = [];
+    }
+    const change = changeFrom(now, value);
+    if (change) waiting.push(change);
+    if (change?.do === 'add-tab' || change?.do === 'rename-tab') {
+      now = calculated(now, waiting);
+      waiting = [];
+    }
+    return change;
+  });
+}
+
 /** The changes in an answer of a model, each as JSON in a tag. */
 export function changesIn(
   sheet: Sheet,
   answer: string,
 ): { changes: SheetChange[]; missed: number } {
-  const changes: SheetChange[] = [];
-  let missed = 0;
-  for (const [, inside = ''] of answer.matchAll(/<change>([\s\S]*?)(?:<\/change>|$)/g)) {
-    let change: SheetChange | undefined;
+  const all = [...answer.matchAll(/<change>([\s\S]*?)(?:<\/change>|$)/g)].map(([, inside = '']) => {
     try {
-      change = changeFrom(
-        sheet,
-        JSON.parse(inside.slice(inside.indexOf('{'), inside.lastIndexOf('}') + 1)),
-      );
+      return JSON.parse(inside.slice(inside.indexOf('{'), inside.lastIndexOf('}') + 1)) as unknown;
     } catch {
-      // It is counted.
+      return undefined;
     }
-    if (change) changes.push(change);
-    else missed++;
-  }
-  return { changes, missed };
+  });
+  const changes = changesFrom(sheet, all).filter((one) => one !== undefined);
+  return { changes, missed: all.length - changes.length };
 }
 
 /** A new sheet, as an agent gives it: tabs with rows of cells, and how some of them look. */
@@ -389,12 +511,14 @@ export function sheetFrom(value: unknown): Sheet | undefined {
   return calculated(sheet, dressed);
 }
 
+const looksOnly = ['look', 'lines'];
+
 /** What was typed in the cells that these changes touch. All of it, if they move cells. */
 export function touched(sheet: Sheet, changes: SheetChange[]): Record<string, string> {
   const was: Record<string, string> = {};
   for (const change of changes) {
     const tab = sheet.tabs.find(({ id }) => id === change.tabId);
-    if (!tab || change.do === 'look') continue;
+    if (!tab || !('cells' in change || 'what' in change) || looksOnly.includes(change.do)) continue;
     const names = Object.keys(change.do === 'enter' ? change.cells : tab.cells);
     for (const name of names) was[`${tab.id}/${name}`] = tab.cells[name]?.in ?? '';
   }

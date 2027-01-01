@@ -187,7 +187,7 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
     download(reply, await artefacts().file(me(), request.params.id)),
   );
   const wanted = {
-    as: { enum: ['own', 'pdf', 'png'] },
+    as: { enum: ['own', 'pdf', 'png', 'csv'] },
     paper: { enum: ['a4', 'letter'] },
     notes: { type: 'boolean' },
   };

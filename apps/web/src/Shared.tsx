@@ -356,7 +356,7 @@ function SharedSheet(props: Shown) {
   const [selection, setSelection] = useState(first);
   const tab = tabs.find(({ id }) => id === tabId) ?? tabs[0]!;
   const places = cellPlaces({
-    ...{ tabs, tab, range: rangeName(chosenRange(selection)) },
+    ...{ tabs, tab, range: rangeName(chosenRange(tab, selection)) },
     show: (tabId, cells) => {
       const range = rangeOf(cells);
       if (!range) return;

@@ -40,7 +40,16 @@ export function Drop({ icon, label, compact = false, closes = false, onOpen, chi
       className="past"
       ref={box}
       onToggle={(event) => {
-        if (event.currentTarget.open) onOpen?.();
+        const details = event.currentTarget;
+        if (!details.open) return;
+        onOpen?.();
+        // At the left edge of the page it goes to the right instead.
+        const list = details.querySelector<HTMLElement>(':scope > .list')!;
+        list.style.translate = '';
+        const { left, right } = list.getBoundingClientRect();
+        const room = (details.closest('main') ?? document.body).getBoundingClientRect();
+        const over = Math.max(0, room.left + 8 - left) || Math.min(0, room.right - 8 - right);
+        if (over !== 0) list.style.translate = `${over}px`;
       }}
     >
       <summary

@@ -1,11 +1,24 @@
-/** What the sheets of NetroBot are, and how they are calculated in the browser and on the server. */
+/** What the sheets of NetroBot are. calculator.ts works them out. */
+import type { SlideChart } from './slides.js';
 
 export interface CellLook {
   /** How a number is shown, as Excel writes it: "0.00%". */
   format?: string;
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** Of the letters, in points. */
+  size?: number;
+  /** Of the letters, such as "#1a2b3c". */
+  color?: string;
+  /** Behind them. */
+  fill?: string;
   align?: 'left' | 'center' | 'right';
+  /** Long words go on below. */
+  wrap?: boolean;
+  /** At the top, right, bottom and left: "tb". A capital is a thick one. */
+  lines?: string;
 }
 
 export interface SheetCell {
@@ -15,6 +28,8 @@ export interface SheetCell {
   out?: string;
   /** What it shows is not words. */
   is?: 'number' | 'yesno' | 'error';
+  /** The colour that its format gives it, such as red for less than nothing. */
+  tone?: string;
   look?: CellLook;
 }
 
@@ -25,6 +40,27 @@ export interface SheetPart {
   cells: string;
 }
 
+/** Cells in any tab. */
+export interface CellsRef {
+  tabId: string;
+  cells: string;
+}
+
+/** A chart that lies over the cells. */
+export interface SheetChart {
+  id: string;
+  type: SlideChart['type'];
+  title: string;
+  labels?: CellsRef;
+  series: { name?: CellsRef; values: CellsRef }[];
+  /** The cell at its top left corner. */
+  at: string;
+  width: number;
+  height: number;
+  /** What it shows now. Always from the cells. */
+  data?: Pick<SlideChart, 'labels' | 'series'>;
+}
+
 export interface SheetTab {
   id: string;
   name: string;
@@ -32,11 +68,27 @@ export interface SheetTab {
   cells: Record<string, SheetCell>;
   /** Of columns, such as "B", in pixels. */
   widths?: Record<string, number>;
+  /** Of rows, such as "12". Nothing at all hides one, as with the widths. */
+  heights?: Record<string, number>;
+  /** Cells that are one, such as "A1:C1". */
+  merges?: string[];
+  /** So many rows and columns stay in sight. */
+  frozen?: { rows: number; columns: number };
+  charts?: SheetChart[];
   parts?: SheetPart[];
+}
+
+/** A name for cells that formulas can use. They come from Excel. */
+export interface SheetName {
+  name: string;
+  formula: string;
+  /** Only formulas in this tab know it. */
+  tabId?: string;
 }
 
 export interface Sheet {
   tabs: SheetTab[];
+  names?: SheetName[];
 }
 
 export interface Spot {
@@ -64,11 +116,37 @@ export type SheetChange =
   | { do: 'insert' | 'delete'; tabId: string; what: 'rows' | 'columns'; at: number; count: number }
   /** With formulas that fit the new place. The target is as large as what is copied, or larger. */
   | { do: 'copy'; tabId: string; cells: string; to: string; toTabId?: string }
-  | { do: 'width'; tabId: string; column: string; width: number };
+  /** As a row of cells goes on: 1, 2, 3, or a formula. */
+  | { do: 'fill'; tabId: string; cells: string; to: string }
+  | { do: 'width'; tabId: string; column: string; width: number }
+  /** Without a height it is as high as usual. */
+  | { do: 'height'; tabId: string; row: number; height: number | null }
+  | {
+      do: 'lines';
+      tabId: string;
+      cells: string;
+      which: 'all' | 'outer' | 'top' | 'bottom' | 'left' | 'right' | 'none';
+      thick?: boolean;
+    }
+  /** What the other cells had in them goes. */
+  | { do: 'merge' | 'unmerge'; tabId: string; cells: string }
+  | { do: 'freeze'; tabId: string; rows: number; columns: number }
+  /** Whole rows of these cells change places. */
+  | { do: 'sort'; tabId: string; cells: string; column: string; down: boolean }
+  | { do: 'chart'; tabId: string; chart: SheetChart }
+  | { do: 'delete-chart'; tabId: string; chartId: string }
+  | { do: 'add-tab'; tabId: string; name: string }
+  | { do: 'rename-tab'; tabId: string; name: string }
+  | { do: 'delete-tab'; tabId: string }
+  | { do: 'move-tab'; tabId: string; at: number };
 
 export const mostRows = 20_000;
 export const mostColumns = 500;
 export const usualWidth = 104;
+export const usualHeight = 28;
+export const usualChart = { width: 480, height: 280 };
+/** Of letters, in points. */
+export const usualSize = 11;
 
 export function columnName(column: number): string {
   let name = '';
@@ -150,331 +228,206 @@ export function moved(
   return { ...range, [from]: start, [to]: end };
 }
 
-/** What is used here of IronCalc, which calculates. */
-export interface SheetModel {
-  setUserInput(sheet: number, row: number, column: number, input: string): void;
-  getCellContent(sheet: number, row: number, column: number): string;
-  updateRangeStyle(
-    range: { sheet: number; row: number; column: number; width: number; height: number },
-    path: string,
-    value: string,
-  ): void;
-  rangeClearContents(sheet: number, top: number, left: number, bottom: number, right: number): void;
-  rangeClearAll(sheet: number, top: number, left: number, bottom: number, right: number): void;
-  insertRows(sheet: number, row: number, count: number): void;
-  insertColumns(sheet: number, column: number, count: number): void;
-  deleteRows(sheet: number, row: number, count: number): void;
-  deleteColumns(sheet: number, column: number, count: number): void;
-  newSheet(): void;
-  renameSheet(sheet: number, name: string): void;
-  setSelectedSheet(sheet: number): void;
-  setSelectedCell(row: number, column: number): void;
-  setSelectedRange(top: number, left: number, bottom: number, right: number): void;
-  copyToClipboard(): { data: unknown; range: [number, number, number, number] };
-  pasteFromClipboard(
-    sheet: number,
-    range: [number, number, number, number],
-    data: never,
-    isCut: boolean,
-  ): void;
-  pauseEvaluation(): void;
-  resumeEvaluation(): void;
-  evaluate(): void;
-  getCellsBlock(
-    sheet: number,
-    row: number,
-    column: number,
-    width: number,
-    height: number,
-  ): {
-    styles: {
-      style: {
-        num_fmt: string;
-        font: { b?: boolean; i?: boolean };
-        alignment?: { horizontal: string };
-      };
-    }[];
-    style_indices: number[];
-    texts: { row: number; column: number; text: string; cell_type: number }[];
-  };
-  getCellArrayStructure(
-    sheet: number,
-    row: number,
-    column: number,
-  ): string | { DynamicAnchor: [number, number] } | object;
-  free(): void;
-}
-export type SheetEngine = new (
-  name: string,
-  locale: string,
-  timezone: string,
-  language: string,
-) => SheetModel;
+export const isIn = ({ row, column }: Spot, { top, left, bottom, right }: CellRange) =>
+  row >= top && row <= bottom && column >= left && column <= right;
+export const meet = (a: CellRange, b: CellRange) =>
+  a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
 
-const kinds: Record<number, NonNullable<SheetCell['is']>> = {
-  1: 'number',
-  4: 'yesno',
-  16: 'error',
-};
-const aligns = ['left', 'center', 'right'];
-/** What the results of one formula can fill beyond the cells that are known. */
-const room = { rows: 200, columns: 20 };
-
-const areaOf = (sheet: number, { top, left, bottom, right }: CellRange) => ({
-  ...{ sheet, row: top, column: left },
-  ...{ width: right - left + 1, height: bottom - top + 1 },
-});
-
-function dress(model: SheetModel, sheet: number, range: CellRange, look: object) {
-  const area = areaOf(sheet, range);
-  const set = (path: string, value: string) => model.updateRangeStyle(area, path, value);
-  for (const [name, value] of Object.entries(look) as [keyof CellLook, unknown][]) {
-    if (value === undefined) continue;
-    if (name === 'format') set('num_fmt', value === null ? 'general' : String(value));
-    if (name === 'bold') set('font.b', String(value === true));
-    if (name === 'italic') set('font.i', String(value === true));
-    if (name === 'align') set('alignment.horizontal', value === null ? 'general' : String(value));
+/** With all of the merged cells that it touches. */
+export function withMerges({ merges }: SheetTab, range: CellRange): CellRange {
+  const all = (merges ?? []).map((name) => rangeOf(name)!);
+  let now = range;
+  for (;;) {
+    const more = all.find(
+      (one) =>
+        meet(one, now) &&
+        (one.top < now.top ||
+          one.left < now.left ||
+          one.bottom > now.bottom ||
+          one.right > now.right),
+    );
+    if (!more) return now;
+    now = {
+      top: Math.min(now.top, more.top),
+      left: Math.min(now.left, more.left),
+      bottom: Math.max(now.bottom, more.bottom),
+      right: Math.max(now.right, more.right),
+    };
   }
 }
 
-/** Something typed, and as words if it can not be read as anything else. */
-function enter(model: SheetModel, sheet: number, { row, column }: Spot, text: string) {
-  try {
-    model.setUserInput(sheet, row, column, text);
-  } catch {
-    model.setUserInput(sheet, row, column, `'${text}`);
+/** Names that formulas can use, and each only once. */
+export function tabNameFor(wanted: string, others: string[]): string {
+  const name =
+    wanted
+      .replace(/[\\/?*:[\]]/g, ' ')
+      .replace(/^'+|'+$/g, '')
+      .trim()
+      .slice(0, 31) || `Sheet${others.length + 1}`;
+  const isFree = (one: string) => !others.some((two) => two.toLowerCase() === one.toLowerCase());
+  for (let n = 2, free = name; ; n++) {
+    if (isFree(free)) return free;
+    free = /^Sheet\d+$/.test(name) ? `Sheet${others.length + n}` : `${name.slice(0, 27)} ${n}`;
   }
 }
 
-/** Calculates sheets. It remembers the last one, so that one change after another is quick. */
-export class Calculator {
-  private now?: { sheet: Sheet; model: SheetModel };
-
-  constructor(
-    private readonly Model: SheetEngine,
-    private readonly zone = 'UTC',
-  ) {}
-
-  /** Gives back the memory it used. It can go on after that. */
-  close() {
-    this.now?.model.free();
-    delete this.now;
+/** The cells around this one that are not empty, as far as they hang together. */
+export function blockAround(tab: SheetTab, spot: Spot): CellRange {
+  const used = usedRange(tab);
+  const isFull = (row: number, column: number) =>
+    shownIn(tab.cells[cellName({ row, column })]) !== '';
+  let now = around(spot, spot);
+  if (!used) return now;
+  for (let grew = true; grew;) {
+    grew = false;
+    const { top, left, bottom, right } = now;
+    const rowIsFull = (row: number) =>
+      [...spotsIn({ top: row, bottom: row, left: Math.max(1, left - 1), right: right + 1 })].some(
+        ({ column }) => isFull(row, column),
+      );
+    const columnIsFull = (column: number) =>
+      [
+        ...spotsIn({ left: column, right: column, top: Math.max(1, top - 1), bottom: bottom + 1 }),
+      ].some(({ row }) => isFull(row, column));
+    if (bottom < used.bottom && rowIsFull(bottom + 1)) now = { ...now, bottom: bottom + 1 };
+    else if (top > 1 && rowIsFull(top - 1)) now = { ...now, top: top - 1 };
+    else if (right < used.right && columnIsFull(right + 1)) now = { ...now, right: right + 1 };
+    else if (left > 1 && columnIsFull(left - 1)) now = { ...now, left: left - 1 };
+    else continue;
+    grew = true;
   }
+  return now;
+}
 
-  calculate(sheet: Sheet): Sheet {
-    return this.change(sheet, []);
-  }
+/** Whether the first row says what the columns are. */
+export function hasHead(tab: SheetTab, range: CellRange): boolean {
+  if (range.top === range.bottom) return false;
+  const cells = [...spotsIn({ ...range, bottom: range.top })];
+  const head = cells.map((spot) => tab.cells[cellName(spot)]);
+  if (head.some((cell) => cell?.is) || !head.some((cell) => shownIn(cell))) return false;
+  const isBold = head.every((cell) => cell?.look?.bold || !shownIn(cell));
+  return (
+    isBold ||
+    cells.some(({ row, column }) => tab.cells[cellName({ row: row + 1, column })]?.is === 'number')
+  );
+}
 
-  /** What formulas such as "=SUM(B2:B9)" show in a tab. Nothing in the sheet changes. */
-  ask(sheet: Sheet, tabId: string, formulas: string[]): string[] {
-    const at = sheet.tabs.findIndex(({ id }) => id === tabId);
-    if (at === -1) return [];
-    if (this.now?.sheet !== sheet) this.now = { sheet, model: this.build(sheet) };
-    const { model } = this.now;
-    // Below all that a sheet can have.
-    const row = mostRows + 10;
-    const shown = formulas.map((formula) => {
-      model.setUserInput(at, row, 1, formula);
-      const { texts } = model.getCellsBlock(at, row, 1, 1, 1);
-      model.rangeClearAll(at, row, 1, row, 1);
-      return texts[0]?.text ?? '';
-    });
-    return shown;
-  }
-
-  change(sheet: Sheet, changes: SheetChange[]): Sheet {
-    const model = this.now?.sheet === sheet ? this.now.model : this.build(sheet);
-    delete this.now;
-    try {
-      const tabs = sheet.tabs.map((tab) => ({ ...tab }));
-      const ends = tabs.map((tab) => {
-        const all = Object.keys(tab.cells).map((name) => spotOf(name)!);
-        return {
-          bottom: all.reduce((most, { row }) => Math.max(most, row), 1),
-          right: all.reduce((most, { column }) => Math.max(most, column), 1),
-        };
+/** Without the rows at the end that add up those above them. */
+export function withoutTotals(tab: SheetTab, range: CellRange): CellRange {
+  let { bottom } = range;
+  const adds = (row: number) =>
+    [...spotsIn({ ...range, top: row, bottom: row })].some((spot) => {
+      const typed = tab.cells[cellName(spot)]?.in ?? '';
+      const refs = typed.startsWith('=')
+        ? typed.match(/(?<![\w!])\$?[A-Z]+\$?\d+:\$?[A-Z]+\$?\d+/g)
+        : [];
+      return refs?.some((ref) => {
+        const one = rangeOf(ref.replaceAll('$', ''));
+        return one && one.top < one.bottom && one.top >= range.top - 1 && one.bottom === row - 1;
       });
-      const reach = (at: number, { bottom, right }: Pick<CellRange, 'bottom' | 'right'>) => {
-        ends[at] = {
-          bottom: Math.max(ends[at]!.bottom, bottom),
-          right: Math.max(ends[at]!.right, right),
-        };
-      };
-      const grow = (at: number, by: Pick<CellRange, 'bottom' | 'right'>) =>
-        reach(at, { bottom: ends[at]!.bottom + by.bottom, right: ends[at]!.right + by.right });
-      model.pauseEvaluation();
-      for (const change of changes) this.make(model, tabs, change, reach, grow);
-      model.resumeEvaluation();
-      model.evaluate();
-      const made = {
-        tabs: tabs.map((tab, at) => ({ ...tab, cells: cellsOf(model, at, ends[at]!) })),
-      };
-      this.now = { sheet: made, model };
-      return made;
-    } catch (error) {
-      model.free();
-      throw error;
-    }
-  }
-
-  private build({ tabs }: Sheet): SheetModel {
-    this.now?.model.free();
-    const model = new this.Model('sheet', 'en', this.zone, 'en');
-    model.pauseEvaluation();
-    // All names are there before a formula that uses one.
-    for (const [at, { name }] of tabs.entries()) {
-      if (at > 0) model.newSheet();
-      model.renameSheet(at, name);
-    }
-    for (const [at, { cells }] of tabs.entries()) {
-      for (const [name, { in: typed, look }] of Object.entries(cells)) {
-        const spot = spotOf(name);
-        if (!spot) continue;
-        if (typed !== undefined) enter(model, at, spot, typed);
-        if (look) dress(model, at, around(spot, spot), look);
-      }
-    }
-    model.resumeEvaluation();
-    return model;
-  }
-
-  private make(
-    model: SheetModel,
-    tabs: SheetTab[],
-    change: SheetChange,
-    reach: (at: number, to: Pick<CellRange, 'bottom' | 'right'>) => void,
-    grow: (at: number, by: Pick<CellRange, 'bottom' | 'right'>) => void,
-  ) {
-    const at = tabs.findIndex(({ id }) => id === change.tabId);
-    const tab = tabs[at];
-    if (!tab) return;
-    switch (change.do) {
-      case 'enter':
-        for (const [name, text] of Object.entries(change.cells)) {
-          const spot = spotOf(name);
-          if (!spot) continue;
-          if (text === '')
-            model.rangeClearContents(at, spot.row, spot.column, spot.row, spot.column);
-          else enter(model, at, spot, text);
-          reach(at, { bottom: spot.row, right: spot.column });
-        }
-        return;
-      case 'look': {
-        const range = rangeOf(change.cells);
-        if (!range) return;
-        dress(model, at, range, change.look);
-        reach(at, range);
-        return;
-      }
-      case 'copy': {
-        const [from, to] = [rangeOf(change.cells), rangeOf(change.to)];
-        const target = tabs.findIndex(({ id }) => id === (change.toTabId ?? change.tabId));
-        if (!from || !to || target === -1) return;
-        const [high, wide] = [from.bottom - from.top + 1, from.right - from.left + 1];
-        model.setSelectedSheet(at);
-        model.setSelectedCell(from.top, from.left);
-        model.setSelectedRange(from.top, from.left, from.bottom, from.right);
-        const { data, range } = model.copyToClipboard();
-        // As often as it fits in the target, and at least once.
-        for (let row = to.top; row === to.top || row + high - 1 <= to.bottom; row += high) {
-          for (let left = to.left; left === to.left || left + wide - 1 <= to.right; left += wide) {
-            if (row + high - 1 > mostRows || left + wide - 1 > mostColumns) break;
-            model.setSelectedSheet(target);
-            model.setSelectedCell(row, left);
-            model.setSelectedRange(row, left, row, left);
-            model.pasteFromClipboard(at, range, data as never, false);
-            reach(target, { bottom: row + high - 1, right: left + wide - 1 });
-          }
-        }
-        return;
-      }
-      case 'width':
-        tab.widths = { ...tab.widths, [change.column]: change.width };
-        return;
-      default: {
-        const { do: act, what, count } = change;
-        if (act === 'insert') {
-          if (what === 'rows') model.insertRows(at, change.at, count);
-          else model.insertColumns(at, change.at, count);
-          grow(at, what === 'rows' ? { bottom: count, right: 0 } : { bottom: 0, right: count });
-        } else if (what === 'rows') model.deleteRows(at, change.at, count);
-        else model.deleteColumns(at, change.at, count);
-        if (tab.parts) {
-          tab.parts = tab.parts.map((part) => {
-            const range = rangeOf(part.cells);
-            const next = range && moved(range, change);
-            return { ...part, cells: next ? rangeName(next) : '' };
-          });
-        }
-        if (tab.widths && what === 'columns') {
-          tab.widths = Object.fromEntries(
-            Object.entries(tab.widths).flatMap(([name, width]) => {
-              const column = columnNumber(name);
-              const next = moved({ top: 1, bottom: 1, left: column, right: column }, change);
-              return next ? [[columnName(next.left), width]] : [];
-            }),
-          );
-        }
-      }
-    }
-  }
+    });
+  while (bottom > range.top + 1 && adds(bottom)) bottom--;
+  return { ...range, bottom };
 }
 
-function lookIn({
-  num_fmt: format,
-  font,
-  alignment,
-}: ReturnType<SheetModel['getCellsBlock']>['styles'][number]['style']): CellLook | undefined {
-  const align = alignment?.horizontal ?? '';
-  const look: CellLook = {
-    ...(format.toLowerCase() !== 'general' && { format }),
-    ...(font.b && { bold: true }),
-    ...(font.i && { italic: true }),
-    ...(aligns.includes(align) && { align: align as NonNullable<CellLook['align']> }),
+/** Which cells a chart of this range shows: names above and to the left, unless they are numbers. */
+export function chartFrom(
+  tab: SheetTab,
+  range: CellRange,
+): Pick<SheetChart, 'labels' | 'series'> | undefined {
+  const { top, left, bottom, right } = range;
+  const numberAt = (row: number, column: number) =>
+    Number(tab.cells[cellName({ row, column })]?.in ?? NaN);
+  const is = (row: number, column: number) => tab.cells[cellName({ row, column })]?.is;
+  // The names can also be right above what was chosen.
+  const above = [...spotsIn({ ...range, top: top - 1, bottom: top - 1 })];
+  const hasAbove =
+    top > 1 &&
+    above.every((spot) => !is(spot.row, spot.column) && shownIn(tab.cells[cellName(spot)]));
+  const hasOwn = hasHead(tab, range);
+  const firstRow = hasOwn ? top + 1 : top;
+  const headRow = firstRow - 1;
+  const isNames = [...spotsIn({ ...range, top: firstRow, right: left })].every(
+    ({ row }) =>
+      is(row, left) !== 'number' ||
+      isDate(tab.cells[cellName({ row, column: left })]?.look?.format),
+  );
+  // 1, 2, 3 or 2027, 2028 count something, and are not what is counted.
+  const isCount =
+    bottom > firstRow &&
+    [...spotsIn({ ...range, top: firstRow + 1, right: left })].every(
+      ({ row }) => numberAt(row, left) === numberAt(row - 1, left) + 1,
+    );
+  const firstColumn = (isNames || isCount) && right > left ? left + 1 : left;
+  const ref = (one: CellRange): CellsRef => ({ tabId: tab.id, cells: rangeName(one) });
+  const series = [];
+  for (let column = firstColumn; column <= right; column++) {
+    const values = { top: firstRow, bottom, left: column, right: column };
+    if (![...spotsIn(values)].some(({ row }) => is(row, column) === 'number')) continue;
+    series.push({
+      ...((hasOwn || hasAbove) && {
+        name: ref({ top: headRow, bottom: headRow, left: column, right: column }),
+      }),
+      values: ref(values),
+    });
+  }
+  if (series.length === 0) return undefined;
+  return {
+    ...(firstColumn > left && { labels: ref({ top: firstRow, bottom, left, right: left }) }),
+    series,
   };
-  return Object.keys(look).length > 0 ? look : undefined;
 }
 
-function cellsOf(
-  model: SheetModel,
-  sheet: number,
-  end: Pick<CellRange, 'bottom' | 'right'>,
-): Record<string, SheetCell> {
-  const height = Math.min(mostRows, end.bottom + room.rows);
-  const width = Math.min(mostColumns, end.right + room.columns);
-  const { styles, style_indices: which, texts } = model.getCellsBlock(sheet, 1, 1, width, height);
-  const looks = styles.map(({ style }) => lookIn(style));
-  const cells: Record<string, SheetCell> = {};
-  const shown = new Map(texts.map((one) => [(one.row - 1) * width + one.column - 1, one]));
-  /** What another formula fills in is not typed there. */
-  const filled = new Set<number>();
-  for (const [at, index] of which.entries()) {
-    const look = looks[index];
-    const there = shown.get(at);
-    if (!look && !there) continue;
-    const spot = { row: Math.floor(at / width) + 1, column: (at % width) + 1 };
-    const cell: SheetCell = {};
-    if (there) {
-      const typed = model.getCellContent(sheet, spot.row, spot.column);
-      const is = kinds[there.cell_type];
-      if (typed !== '') cell.in = typed;
-      if (there.text !== typed) cell.out = there.text;
-      if (is) cell.is = is;
-      if (typed.startsWith('=')) {
-        const fills = model.getCellArrayStructure(sheet, spot.row, spot.column);
-        if (typeof fills === 'object' && 'DynamicAnchor' in fills) {
-          const [wide, high] = fills.DynamicAnchor;
-          for (let n = 1; n < wide * high; n++) {
-            filled.add(at + Math.floor(n / wide) * width + (n % wide));
-          }
-        }
-      } else if (filled.has(at)) {
-        delete cell.in;
-        cell.out = there.text;
+const dayLength = 86_400_000;
+/** Whether a format shows a number as a day or a time. */
+export const isDate = (format: string | undefined) =>
+  format !== undefined &&
+  /[ymdhs]/i.test(format.replace(/"[^"]*"|\\.|\[(?:\$|[a-z]{3,})[^\]]*\]|general/gi, ''));
+/** The day and time of a number, as they can be typed: "2027-01-31 12:30". */
+export function dayOf(value: number): string {
+  const when = new Date(Date.UTC(1899, 11, 30) + Math.round(value * 86_400) * 1000);
+  if (Number.isNaN(when.getTime())) return String(value);
+  const [day = '', time = ''] = when.toISOString().slice(0, 19).split('T');
+  const clock = time.replace(/:00$/, '');
+  if (value < 1 && value >= 0) return clock;
+  return when.getTime() % dayLength === 0 ? day : `${day} ${clock}`;
+}
+
+/** What to show for someone who changes it. */
+export const typedIn = (cell: SheetCell | undefined): string =>
+  cell?.in && cell.is === 'number' && isDate(cell.look?.format) && /^[\d.]+$/.test(cell.in)
+    ? dayOf(Number(cell.in))
+    : (cell?.in ?? '');
+
+/** A formula as it is after a copy this far away. What has a "$" stays. */
+export function shifted(formula: string, down: number, right: number): string {
+  if (!formula.startsWith('=') || (down === 0 && right === 0)) return formula;
+  const column = (fixed: string, letters: string) => {
+    if (fixed) return fixed + letters;
+    const next = columnNumber(letters) + right;
+    return next >= 1 ? columnName(next) : undefined;
+  };
+  const row = (fixed: string, digits: string) => {
+    const next = Number(digits) + (fixed ? 0 : down);
+    return next >= 1 ? fixed + String(next) : undefined;
+  };
+  return formula.replace(
+    // Words and names of tabs stay as they are, and so do functions such as LOG10( and other names.
+    /"(?:[^"]|"")*"|'(?:[^']|'')*'!?|\[[^\]]*\]|(?<![\w.$])(?:(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})|(\$?)(\d{1,7}):(\$?)(\d{1,7}))(?![\w.(!])/g,
+    (all, c1, c2, r1, r2, a1, a2, b1, b2, m1, m2, n1, n2) => {
+      if (c2 !== undefined) {
+        const [x, y] = [column(c1, c2), row(r1, r2)];
+        return x && y ? x + y : '#REF!';
       }
-    }
-    if (look) cell.look = look;
-    if (Object.keys(cell).length > 0) cells[cellName(spot)] = cell;
-  }
-  return cells;
+      if (a2 !== undefined) {
+        const [x, y] = [column(a1, a2), column(b1, b2)];
+        return x && y ? `${x}:${y}` : '#REF!';
+      }
+      if (m2 !== undefined) {
+        const [x, y] = [row(m1, m2), row(n1, n2)];
+        return x && y ? `${x}:${y}` : '#REF!';
+      }
+      return all as string;
+    },
+  );
 }

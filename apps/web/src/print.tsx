@@ -1,8 +1,11 @@
 import {
   type ArtefactContent,
+  cellName,
   columnName,
   type Deck,
   type DocNode,
+  isIn,
+  rangeOf,
   type Sheet,
   type SheetTab,
   shownIn,
@@ -11,7 +14,7 @@ import {
 } from '@netrobot/api';
 import { Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { lookOf } from './Grid.js';
+import { backOf, ChartView, lookOf, styleOf } from './Grid.js';
 import { PicturesFrom, SlideView } from './SlideView.js';
 import css from './style.css?inline';
 
@@ -126,35 +129,65 @@ const forSheet = (paper: PrintJob['paper']) => `
 html { font-size: 9.5pt; }
 h2 { margin: 0 0 3mm; font-size: 12pt; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-table + h2 { break-before: page; }
+:is(table, .charts) + h2 { break-before: page; }
 tr { break-inside: avoid; }
 td { padding: 1mm 1.6mm; border: 1px solid #dfe0e6; overflow-wrap: anywhere; }
 .to-right { text-align: right; } .to-center { text-align: center; }
-.bold { font-weight: 650; } .italic { font-style: italic; } .wrong { color: #b3261e; }`;
+.bold { font-weight: 650; } .italic { font-style: italic; } .wrong { color: #b3261e; }
+.underlined { text-decoration: underline; } .struck { text-decoration: line-through; }
+.underlined.struck { text-decoration: underline line-through; }
+.charts { display: flex; flex-wrap: wrap; gap: 6mm; margin-top: 8mm; }
+.charts > div { break-inside: avoid; }`;
 
-/** One tab, as wide as the page. */
+/** One tab, as wide as the page, with its charts below. */
 function PrintedTab({ tab, isOnly }: { tab: SheetTab; isOnly: boolean }) {
   const used = usedRange(tab);
-  if (!used) return null;
-  const columns = Array.from({ length: used.right }, (_, at) => columnName(at + 1));
-  const widths = columns.map((name) => tab.widths?.[name] ?? usualWidth);
+  const charts = tab.charts ?? [];
+  if (!used && charts.length === 0) return null;
+  const merges = (tab.merges ?? []).map((name) => rangeOf(name)!);
+  const right = Math.max(used?.right ?? 0, ...(used ? merges.map(({ right }) => right) : []));
+  const columns = Array.from({ length: right }, (_, at) => at + 1).filter(
+    (column) => tab.widths?.[columnName(column)] !== 0,
+  );
+  const rows = Array.from({ length: used?.bottom ?? 0 }, (_, at) => at + 1).filter(
+    (row) => tab.heights?.[row] !== 0,
+  );
+  const widths = columns.map((column) => tab.widths?.[columnName(column)] ?? usualWidth);
   const all = widths.reduce((sum, width) => sum + width, 0);
   return (
     <>
       {!isOnly && <h2>{tab.name}</h2>}
       <table>
         <colgroup>
-          {columns.map((name, at) => (
-            <col key={name} style={{ width: `${(widths[at]! / all) * 100}%` }} />
+          {columns.map((column, at) => (
+            <col key={column} style={{ width: `${(widths[at]! / all) * 100}%` }} />
           ))}
         </colgroup>
         <tbody>
-          {Array.from({ length: used.bottom }, (_, row) => (
+          {rows.map((row) => (
             <tr key={row}>
-              {columns.map((name) => {
-                const cell = tab.cells[`${name}${row + 1}`];
+              {columns.map((column) => {
+                const spot = { row, column };
+                const merge = merges.find((range) => isIn(spot, range));
+                const first = merge && {
+                  row: rows.find((one) => one >= merge.top),
+                  column: columns.find((one) => one >= merge.left),
+                };
+                if (first && (first.row !== row || first.column !== column)) return null;
+                const cell =
+                  tab.cells[cellName(merge ? { row: merge.top, column: merge.left } : spot)];
+                const within = (all: number[], from: number, to: number) =>
+                  all.filter((one) => one >= from && one <= to).length;
                 return (
-                  <td key={name} className={cell && lookOf(cell)}>
+                  <td
+                    key={column}
+                    {...(merge && {
+                      rowSpan: within(rows, merge.top, merge.bottom),
+                      colSpan: within(columns, merge.left, merge.right),
+                    })}
+                    className={cell && lookOf(cell)}
+                    style={{ ...(cell && styleOf(cell)), ...(cell?.look && backOf(cell.look)) }}
+                  >
                     {shownIn(cell) || '\u00a0'}
                   </td>
                 );
@@ -163,6 +196,15 @@ function PrintedTab({ tab, isOnly }: { tab: SheetTab; isOnly: boolean }) {
           ))}
         </tbody>
       </table>
+      {charts.length > 0 && (
+        <div className="charts">
+          {charts.map((chart) => (
+            <div key={chart.id} style={{ width: chart.width }}>
+              <ChartView chart={chart} />
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
