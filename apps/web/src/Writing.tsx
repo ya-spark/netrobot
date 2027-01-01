@@ -7,8 +7,8 @@ import { Frame, type Page, useFrame } from './ArtefactFrame.js';
 import { sendFile } from './Artefacts.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
-import { openIn, type Places } from './Comments.js';
-import { forWord, headingsIn, markNew, notes, placeOf, writingParts } from './writing-parts.js';
+import { useWordPlaces } from './places.js';
+import { forWord, headingsIn, markNew, writingParts } from './writing-parts.js';
 
 const Slides = lazy(() => import('./Slides.js'));
 
@@ -81,48 +81,7 @@ function Sheet({ first }: { first: Artefact }) {
     },
   });
 
-  const { thread } = frame;
-  const all = frame.comments.value;
-  useEffect(() => {
-    const threads = openIn(all).map(({ id, place }) => ({ id, place }));
-    editor.view.dispatch(editor.state.tr.setMeta(notes, { threads, chosen: thread }));
-  }, [editor, all, thread]);
-  const found = useEditorState({
-    editor,
-    selector: ({ editor }) =>
-      notes
-        .getState(editor.state)
-        ?.shown.find()
-        .map(({ spec }) => String(spec['id']))
-        .join(' ') ?? '',
-  }).split(' ');
-  const place = useEditorState({
-    editor,
-    selector: ({ editor }) => {
-      const { from, to, empty } = editor.state.selection;
-      return empty ? undefined : placeOf(editor.state.doc, from, to);
-    },
-  });
-  const short = (text: string) => `“${text.trim().replace(/\s+/g, ' ').slice(0, 80)}”`;
-  const places: Places = {
-    next: place?.quote
-      ? { place, shown: short(place.quote) }
-      : { place: {}, shown: words.wholeArtefact.document },
-    nameOf: ({ quote }, threadId) =>
-      quote === undefined
-        ? words.wholeArtefact.document
-        : all?.threads.some(({ id, resolved }) => id === threadId && resolved) ||
-            found.includes(threadId)
-          ? short(quote)
-          : undefined,
-    show: ({ id }) =>
-      requestAnimationFrame(() =>
-        document
-          .querySelector(`.paper [data-thread="${CSS.escape(id)}"]`)
-          ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-      ),
-    done: () => editor.commands.setTextSelection(editor.state.selection.to),
-  };
+  const places = useWordPlaces(editor, frame.comments.value?.threads, frame.thread);
 
   const addPictures = (files: File[]) => {
     const pictures = files.filter(({ type }) => type.startsWith('image/'));

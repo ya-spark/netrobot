@@ -4720,3 +4720,183 @@ a.button.primary {
 .slide-pins .pin:is(.chosen, .new) {
   background: #2453d6;
 }
+
+/* Sharing, and what users see */
+
+.who-sees.plain {
+  min-height: 0;
+  margin-left: 0.3rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 450;
+}
+
+.writing .here {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 10rem;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.share :is(p, h3, ul) {
+  margin: 0;
+}
+
+.share-link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.share-link code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.share .about {
+  display: block;
+}
+
+.shared-with {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-with li {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.share-row .until {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+}
+
+.writing .share form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.7rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.share form label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 550;
+}
+
+.share form :is(input, select) {
+  width: 100%;
+  border: 1px solid var(--edge);
+  font-weight: 400;
+}
+
+.letter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--round);
+}
+
+.letter p {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.letter .choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.visitor {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.visitor > header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+
+.visitor > header > a {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.visitor > header .brand {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+}
+
+.visitor .papers {
+  margin-top: 1.25rem;
+}
+
+.visitor > main {
+  flex: 1;
+}
+
+.shared-page h1.document-name {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}

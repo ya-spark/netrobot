@@ -43,6 +43,7 @@ import { libraryFolders, libraryRoutes } from './libraries.js';
 import { pythonRoutes } from './python-tools.js';
 import { isLocal, isShared, publicAddress } from './recovery.js';
 import { shared, type Sharing } from './sharing.js';
+import { isForUsers, userRoutes } from './users.js';
 
 /** The one user, whose things these are. */
 export const owner = { workspaceId: 'home', userId: 'owner' };
@@ -131,6 +132,10 @@ export function api(
       if (!session || session.mustChange) {
         return reply.code(401).send({ message: 'Sign in first.' });
       }
+      // Whatever the other routes do, they do as the owner.
+      if (session.userId !== owner.userId && !isForUsers(request.routeOptions.url)) {
+        return reply.code(403).send({ message: 'Only the owner can open this.' });
+      }
     });
     routes.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
       // Fastify's own, such as a body that does not fit the description.
@@ -162,12 +167,53 @@ export function api(
     };
     routes.post<{ Body: { username?: string; password: string } }>(
       '/api/auth/sign-in',
-      body(['password'], { username: secret, password: secret }),
+      {
+        ...body(['password'], { username: secret, password: secret }),
+        config: {
+          // Trying many names costs time, whether they exist or not. The owner is never slowed.
+          rateLimit: {
+            hook: 'preHandler',
+            max: 30,
+            timeWindow: '1 minute',
+            allowList: ({ body }) =>
+              !(body as { username?: string } | undefined)?.username?.includes('@'),
+            // The proxy on this computer adds the one it talks to at the end.
+            keyGenerator: ({ ip, headers }) =>
+              String(headers['x-forwarded-for'] ?? ip)
+                .split(',')
+                .at(-1)!
+                .trim(),
+          },
+        },
+      },
       async (request, reply) => {
+        const { username = '', password } = request.body;
+        // The owner's own name has no "@", so neither can ever be taken for the other.
+        if (username.includes('@')) {
+          const result = await core().users.signIn({ username, password });
+          if ('refused' in result) return refuse(reply, result);
+          const token = await core().newSession(result.userId);
+          reply.header('set-cookie', keep(request, token));
+          return {};
+        }
         const result = await core().signIn(request.body);
         if ('refused' in result) return refuse(reply, result);
         reply.header('set-cookie', keep(request, result.token));
         return {};
+      },
+    );
+    /** Who an invitation is for, and with a password, accepts it. */
+    routes.post<{ Body: { token: string; password?: string } }>(
+      '/api/auth/invitation',
+      body(['token'], { token: secret, password: secret }),
+      async (request, reply) => {
+        const { token, password } = request.body;
+        const { name, email } = await core().users.invited(token);
+        if (password !== undefined) {
+          const userId = await core().users.accept(token, password);
+          reply.header('set-cookie', keep(request, await core().newSession(userId)));
+        }
+        return { name, email, from: await core().users.ownerName() };
       },
     );
     routes.post('/api/auth/sign-out', async (request, reply) => {
@@ -182,6 +228,14 @@ export function api(
       async (request, reply) => {
         const session = await core().session(cookie(request));
         if (!session) return reply.code(401).send({ message: 'Sign in first.' });
+        if (session.userId !== owner.userId) {
+          const { current = '', password } = request.body;
+          const result = await core().users.changePassword(session.userId, current, password);
+          if ('refused' in result) return refuse(reply, result);
+          const token = await core().newSession(session.userId);
+          reply.header('set-cookie', keep(request, token));
+          return {};
+        }
         // Otherwise it was typed a moment ago.
         if (!session.mustChange) {
           const result = await core().signIn({ password: request.body.current ?? '' });
@@ -897,6 +951,13 @@ export function api(
 
     libraryRoutes(routes, core, me);
     artefactRoutes(routes, core, me);
+    userRoutes(routes, core, me, async (request) => {
+      const token = cookie(request);
+      // The hook has looked already, but it may have ended since.
+      const session = await core().session(token);
+      if (!session) throw Object.assign(new Error('Sign in first.'), { statusCode: 401 });
+      return { userId: session.userId, token };
+    });
     folderRoutes(routes, core, me);
     codeRoutes(routes, code, core, me);
     if (pluginData !== undefined) prepareTools = pythonRoutes(routes, core, me, () => pluginData);

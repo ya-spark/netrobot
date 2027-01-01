@@ -5,6 +5,8 @@ import { call, useLoaded } from './api.js';
 import { App } from './App.js';
 import { Guide } from './Guide.js';
 import { Logo } from './Logo.js';
+import { useRoute } from './route.js';
+import { ForWhom, Join } from './Visitor.js';
 import { words } from './words.js';
 
 const brand = (
@@ -146,9 +148,13 @@ export function Setup({ done }: { done(): Promise<void> }) {
   );
 }
 
-/** Nothing of the app is shown until the owner has signed in with their own password. */
-export const Gate = () => (
-  <SignInGate brand={brand} forgot={words.forgot} recovery={words.keepCode}>
-    <App />
-  </SignInGate>
-);
+/** Nothing of the app is shown until someone has signed in with their own password. */
+export function Gate() {
+  const [screen, token] = useRoute();
+  if (screen === 'join' && token) return <Join key={token} token={token} brand={brand} />;
+  return (
+    <SignInGate brand={brand} forgot={words.forgot} recovery={words.keepCode}>
+      <ForWhom owner={<App />} />
+    </SignInGate>
+  );
+}

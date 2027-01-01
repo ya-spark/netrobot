@@ -1,6 +1,6 @@
 import type { Chat as ChatEntry, Page, Asked, Waiting } from '@netro-runtime/contracts';
 import type { AppState, PendingChange } from '@netrobot/api';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { AgentPage } from './AgentPage.js';
 import { Artefacts } from './Artefacts.js';
@@ -19,21 +19,10 @@ import { Menu } from './Menu.js';
 import { ProfileScreen } from './Profile.js';
 import { NewAgent, Unfinished } from './NewAgent.js';
 import { ActivityScreen, notifying, Plugins, Settings } from './Screens.js';
+import { useRoute } from './route.js';
 import { Setup } from './SignIn.js';
 import { words } from './words.js';
 import { Workflows } from './Workflows.js';
-
-/** The part of the address after "#", which says which screen to show. */
-function useRoute(): string[] {
-  const hash = useSyncExternalStore(
-    (changed) => {
-      addEventListener('hashchange', changed);
-      return () => removeEventListener('hashchange', changed);
-    },
-    () => location.hash,
-  );
-  return hash.replace(/^#\/?/, '').split('/');
-}
 
 export function App() {
   const route = useRoute();

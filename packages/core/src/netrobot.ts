@@ -31,6 +31,10 @@ import { Channels } from './services/channels.js';
 import { Documents, libraryWords } from './services/documents.js';
 import { GatewayService } from './services/gateways.js';
 import { Happenings } from './services/happenings.js';
+import { Live } from './services/live.js';
+import { Mail } from './services/mail.js';
+import { Shares } from './services/shares.js';
+import { Users } from './services/users.js';
 import { Intro } from './services/intro.js';
 import { MainAgent } from './services/main-agent.js';
 import { NewAgents } from './services/new-agents.js';
@@ -126,6 +130,12 @@ export class NetroBot {
   readonly artefacts: Artefacts;
   /** What is said about them, and what agents would change for it. */
   readonly comments: Comments;
+  /** Tells everyone who has an artefact open what changed. */
+  readonly live = new Live();
+  /** The people the owner added, and what is shared with them. */
+  readonly users: Users;
+  readonly shares: Shares;
+  readonly mail: Mail;
   private readonly starters: Starters;
   private readonly sessions: Sessions;
   private clock: NodeJS.Timeout | undefined;
@@ -275,6 +285,7 @@ export class NetroBot {
       costs: () => this.costs,
       main: this.main,
       documents: this.documents,
+      changed: (id) => this.live.tell(id, 'content'),
     });
     this.comments = new Comments({
       db,
@@ -285,6 +296,18 @@ export class NetroBot {
           { role: 'system', text: system },
           { role: 'user', text },
         ]),
+      changed: (id) => this.live.tell(id, 'comments'),
+    });
+    this.users = new Users({ db, scopes, activity, sessions: this.sessions, live: this.live });
+    this.shares = new Shares({
+      ...{ db, scopes, activity, live: this.live },
+      ...{ artefacts: this.artefacts, comments: this.comments, users: this.users },
+    });
+    this.mail = new Mail({
+      scopes,
+      activity,
+      plugins: () => this.plugins,
+      connections: () => this.connections,
     });
     this.events.on('core', 'agent.changed', async (scope, { agentId }) => {
       const { workspaceId } = scope;
@@ -712,9 +735,19 @@ export class NetroBot {
       .where('workspaceId', '=', workspaceId)
       .where('id', 'in', wanted)
       .execute();
+    const users = new Map<Id, string>();
+    for (const { by } of page.items) {
+      if (by.type !== 'user' || by.id === 'owner' || users.has(by.id)) continue;
+      users.set(by.id, (await this.users.find(by.id))?.name ?? 'A user who was removed');
+    }
     const items = page.items.map((entry) => {
       const chat = chats.find(({ id }) => id === place(entry));
-      return chat ? { ...entry, chat: { agentId: chat.agentId, chatId: chat.id } } : entry;
+      const person = users.get(entry.by.id);
+      return {
+        ...entry,
+        ...(chat && { chat: { agentId: chat.agentId, chatId: chat.id } }),
+        ...(person !== undefined && { person }),
+      };
     });
     return { ...page, items };
   }

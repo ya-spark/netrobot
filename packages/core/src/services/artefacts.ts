@@ -43,6 +43,8 @@ export interface ArtefactsOptions {
   costs: () => Costs;
   main: MainAgent;
   documents: Documents;
+  /** Tells those who have it open. */
+  changed: (artefactId: Id) => void;
 }
 
 /** What the actions here are called in rules and in the history. */
@@ -339,6 +341,7 @@ export class Artefacts {
         'artefactFiles',
         'artefactThreads',
         'artefactComments',
+        'artefactShares',
       ] as const) {
         await db
           .deleteFrom(table)
@@ -350,6 +353,7 @@ export class Artefacts {
         .where((is) => is.and({ workspaceId, id }))
         .execute();
     });
+    this.options.changed(id);
     await this.record(scope, `Deleted the ${plainKind(kind)} "${name}"`);
   }
 
@@ -972,6 +976,7 @@ export class Artefacts {
         .where('version', '<=', version - mostVersions)
         .execute();
     });
+    this.options.changed(id);
     return row;
   }
 

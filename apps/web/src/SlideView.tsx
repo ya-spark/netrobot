@@ -8,7 +8,7 @@ import {
   type SlideChart,
   slideSize,
 } from '@netrobot/api';
-import type { CSSProperties, ReactNode } from 'react';
+import { createContext, type CSSProperties, type ReactNode, useContext } from 'react';
 import { served } from './base.js';
 
 /** The width of a slide in points, which is what sizes on it are counted in. */
@@ -211,6 +211,10 @@ function Chart({ chart, look, w, h }: { chart: SlideChart; look: Look; w: number
   );
 }
 
+/** Which addresses give pictures to the one who is signed in. */
+const Source = createContext<'artefacts' | 'shared'>('artefacts');
+export const PicturesFrom = Source.Provider;
+
 /** A slide, as large as the place it is in. What is written on it can be replaced to edit it. */
 export function SlideView(props: {
   artefactId: string;
@@ -221,6 +225,7 @@ export function SlideView(props: {
 }) {
   const { artefactId, deck, slide, edit } = props;
   const look = lookOf(deck);
+  const source = useContext(Source);
   const inside = (box: SlideBox): ReactNode => {
     const { part, w, h } = box;
     const other = edit?.(box);
@@ -228,7 +233,7 @@ export function SlideView(props: {
     if (part === 'picture') {
       const { picture } = slide;
       if (!picture) return null;
-      const src = served(`/api/artefacts/${artefactId}/pictures/${picture.id}`);
+      const src = served(`/api/${source}/${artefactId}/pictures/${picture.id}`);
       return <img src={src} alt={picture.alt} draggable={false} />;
     }
     if (part === 'table') {

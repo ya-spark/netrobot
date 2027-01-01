@@ -198,4 +198,32 @@ export interface NetroBotTables extends Tables {
     edits: string | null;
     state: 'open' | 'accepted' | 'rejected' | null;
   };
+
+  /** People the owner added, who see only what is shared with them. */
+  users: {
+    workspaceId: Id;
+    id: Id;
+    name: string;
+    /** In small letters. */
+    email: string;
+    at: Time;
+    /** What is saved of it, as JSON. Without one, they have not accepted the invitation. */
+    password: string | null;
+    /** The hash of what is in the link of their invitation, and until when it works. */
+    invitation: string | null;
+    invitationEnds: Time | null;
+    lastSeen: Time | null;
+  };
+
+  /** Who may open an artefact. */
+  artefactShares: {
+    workspaceId: Id;
+    artefactId: Id;
+    userId: Id;
+    access: 'view' | 'comment';
+    ends: Time | null;
+    /** 1 while the owner lets nobody in. It is the same for everyone with the same artefact. */
+    paused: number;
+    at: Time;
+  };
 }

@@ -92,8 +92,12 @@ export function Comments(props: {
   /** Saves what was written, makes the change on the server and shows it. */
   change(work: () => Promise<unknown>): Promise<void>;
   held: boolean;
+  /** Whether anyone else can open it, and so see comments. */
+  isShared: boolean;
 }) {
   const { artefactId, comments, reload, places, deck, chosen, choose, change, held } = props;
+  const { isShared } = props;
+  const [onlyMe, setOnlyMe] = useState(false);
   const path = `/api/artefacts/${artefactId}/comments`;
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string>();
@@ -126,6 +130,7 @@ export function Comments(props: {
       const { threadId } = await call<{ threadId: string }>(path, 'POST', {
         text,
         place: places.next.place,
+        ...(isShared && { onlyMe }),
       });
       choose(threadId);
     });
@@ -169,7 +174,13 @@ export function Comments(props: {
         choose(one.id);
         places.show(one);
       }}
-      answer={(text) => run(() => call(path, 'POST', { text, threadId: one.id }))}
+      answer={(text, onlyMe) =>
+        run(() => call(path, 'POST', { text, threadId: one.id, ...(isShared && { onlyMe }) }))
+      }
+      {...(isShared && {
+        setOnlyMe: (id: string, onlyMe: boolean) =>
+          void run(() => call(`${path}/${id}/seen`, 'PUT', { onlyMe })),
+      })}
       decide={(ids, accept) => void decide(ids, accept)}
       resolve={(resolved) => void run(() => call(`${path}/${one.id}`, 'PATCH', { resolved }))}
       remove={() => {
@@ -198,6 +209,7 @@ export function Comments(props: {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) void add(event);
           }}
         />
+        {isShared && <OnlyMe value={onlyMe} set={setOnlyMe} />}
         <button type="submit" className="primary" disabled={busy || text.trim() === ''}>
           {words.addComment}
         </button>
@@ -252,68 +264,77 @@ export function Comments(props: {
   );
 }
 
-function Thread(props: {
+/** What was said at one place. Without a way to do something, there is no button for it. */
+export function Thread(props: {
   artefactId: string;
   thread: CommentThread;
   name: string | undefined;
   deck?: Deck;
   isChosen: boolean;
-  works: boolean;
+  works?: boolean;
   busy: boolean;
-  held: boolean;
-  isSent: boolean;
-  setSent(on: boolean): void;
+  held?: boolean;
+  isSent?: boolean;
+  setSent?(on: boolean): void;
   show(): void;
-  answer(text: string): Promise<boolean>;
-  decide(ids: string[], accept: boolean): void;
-  resolve(on: boolean): void;
-  remove(): void;
+  answer?(text: string, onlyMe: boolean): Promise<boolean>;
+  decide?(ids: string[], accept: boolean): void;
+  resolve?(on: boolean): void;
+  remove?(): void;
+  /** Lets others see one comment, or no longer. Only if the artefact is shared. */
+  setOnlyMe?(commentId: string, onlyMe: boolean): void;
 }) {
-  const { artefactId, thread, name, deck, isChosen, works, busy, held, isSent } = props;
+  const { artefactId, thread, name, deck, isChosen, works, busy, held = false, isSent } = props;
+  const { setSent, resolve, decide, setOnlyMe } = props;
   const [text, setText] = useState<string>();
+  const [onlyMe, setOnly] = useState(thread.comments.every((one) => one.onlyMe));
   const answer = async (event: FormEvent) => {
     event.preventDefault();
-    if (text?.trim() && (await props.answer(text))) setText(undefined);
+    if (text?.trim() && (await props.answer!(text, onlyMe))) setText(undefined);
   };
-  const shown = name ?? thread.place.quote ?? words.goneSlide;
+  const shown = name ?? (thread.place.quote || undefined) ?? words.goneSlide;
   return (
     <li
       className={thread.resolved ? 'thread is-done' : 'thread'}
       {...(isChosen && { 'data-chosen': '' })}
     >
       <header>
-        {!thread.resolved && (
+        {!thread.resolved && setSent && (
           <input
             type="checkbox"
             aria-label={words.sendThisComment}
             title={words.sendThisComment}
             checked={isSent}
-            onChange={(event) => props.setSent(event.target.checked)}
+            onChange={(event) => setSent(event.target.checked)}
           />
         )}
         <button type="button" className="plain place" disabled={!name} onClick={props.show}>
           {shown}
         </button>
-        <button
-          type="button"
-          className="plain"
-          aria-label={thread.resolved ? words.reopenComment : words.resolveComment}
-          title={thread.resolved ? words.reopenComment : words.resolveComment}
-          disabled={busy}
-          onClick={() => props.resolve(!thread.resolved)}
-        >
-          <Icon name={thread.resolved ? 'again' : 'tick'} />
-        </button>
-        <button
-          type="button"
-          className="plain"
-          aria-label={words.deleteComment}
-          title={words.deleteComment}
-          disabled={busy}
-          onClick={props.remove}
-        >
-          <Icon name="trash" />
-        </button>
+        {resolve && (
+          <button
+            type="button"
+            className="plain"
+            aria-label={thread.resolved ? words.reopenComment : words.resolveComment}
+            title={thread.resolved ? words.reopenComment : words.resolveComment}
+            disabled={busy}
+            onClick={() => resolve(!thread.resolved)}
+          >
+            <Icon name={thread.resolved ? 'again' : 'tick'} />
+          </button>
+        )}
+        {props.remove && (
+          <button
+            type="button"
+            className="plain"
+            aria-label={words.deleteComment}
+            title={words.deleteComment}
+            disabled={busy}
+            onClick={props.remove}
+          >
+            <Icon name="trash" />
+          </button>
+        )}
       </header>
       {!name && <p className="about">{words.placeChanged}</p>}
       {thread.comments.map((one) => (
@@ -323,11 +344,15 @@ function Thread(props: {
           comment={one}
           {...(deck && { deck })}
           disabled={busy || held}
-          decide={(accept) => props.decide([one.id], accept)}
+          {...(decide && { decide: (accept: boolean) => decide([one.id], accept) })}
+          {...(setOnlyMe &&
+            one.from !== 'person' && {
+              setOnlyMe: (onlyMe: boolean) => setOnlyMe(one.id, onlyMe),
+            })}
         />
       ))}
       {works && <p className="quiet working">{words.agentReads}</p>}
-      {text === undefined ? (
+      {!props.answer ? null : text === undefined ? (
         <button type="button" className="plain answer" onClick={() => setText('')}>
           {words.answerComment}
         </button>
@@ -347,6 +372,7 @@ function Thread(props: {
               setText(undefined);
             }}
           />
+          {setOnlyMe && <OnlyMe value={onlyMe} set={setOnly} />}
           <button type="submit" disabled={busy || text.trim() === ''}>
             {words.answerComment}
           </button>
@@ -361,21 +387,33 @@ function Said(props: {
   comment: ArtefactComment;
   deck?: Deck;
   disabled: boolean;
-  decide(accept: boolean): void;
+  decide?(accept: boolean): void;
+  setOnlyMe?(onlyMe: boolean): void;
 }) {
-  const { artefactId, comment, deck, disabled, decide } = props;
-  const { by, at, text, edits, state } = comment;
+  const { artefactId, comment, deck, disabled, decide, setOnlyMe } = props;
+  const { by, at, text, edits, state, onlyMe } = comment;
   return (
     <div className={`said-there from-${comment.from}`}>
       <p className="about">
-        <b>{by}</b> {since(at)}
+        <b>{comment.from === 'you' ? words.you : by}</b> {since(at)}
+        {setOnlyMe && (
+          <button
+            type="button"
+            className="plain who-sees"
+            title={onlyMe ? words.showToEveryone : words.showOnlyMe}
+            disabled={disabled}
+            onClick={() => setOnlyMe(!onlyMe)}
+          >
+            {onlyMe ? words.onlyMe : words.everyone}
+          </button>
+        )}
       </p>
       <p className="as-is">{text}</p>
       {state === 'open' &&
         edits?.map((edit, n) => (
           <Edit key={n} artefactId={artefactId} edit={edit} {...(deck && { deck })} />
         ))}
-      {state === 'open' && (
+      {state === 'open' && decide && (
         <p className="choice">
           <button
             type="button"
@@ -396,6 +434,13 @@ function Said(props: {
     </div>
   );
 }
+
+const OnlyMe = ({ value, set }: { value: boolean; set(on: boolean): void }) => (
+  <label className="check">
+    <input type="checkbox" checked={value} onChange={(event) => set(event.target.checked)} />
+    {words.onlyMeSees}
+  </label>
+);
 
 /** Gives the chosen comments to Netro, or to another agent that may change artefacts. */
 function Send(props: {
