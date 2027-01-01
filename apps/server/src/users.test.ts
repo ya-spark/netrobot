@@ -156,7 +156,7 @@ test('every address but their own is closed to a user', async () => {
       .replace('/api/artefacts/:id', `/api/artefacts/${artefactId}`)
       .replace(':userId', userId)
       .replace(/:\w+/g, 'x')
-      .replace('*', 'x');
+      .replaceAll('*', 'x');
     const body = ['GET', 'DELETE'].includes(method) ? undefined : {};
     const { statusCode } = await ask(browser, method, real, body);
     if (statusCode !== 403) open.push(`${method} ${url} ${statusCode}`);
