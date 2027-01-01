@@ -65,7 +65,22 @@ function CellEdits({ changes, was }: Extract<ArtefactEdit, { changes: unknown }>
                 </li>
               );
             });
+          case 'chart':
+            return [<li key={at}>{words.cellEdits.chart}</li>];
+          case 'sort':
+          case 'merge':
+          case 'unmerge':
+            return [
+              <li key={at}>
+                <b>{change.cells}</b> {words.cellEdits[change.do]}
+              </li>,
+            ];
+          case 'add-tab':
+            return [<li key={at}>{words.cellEdits.addTab(change.name)}</li>];
+          case 'rename-tab':
+            return [<li key={at}>{words.cellEdits.renameTab(change.name)}</li>];
           case 'look':
+          case 'lines':
             return [
               <li key={at}>
                 <b>{change.cells}</b> {words.cellLook}

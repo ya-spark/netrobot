@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { posix } from 'node:path';
 import { brightness, type Deck, type Slide, type SlideChart, type SlideLook } from '@netrobot/api';
 import { cleanDeck } from './deck.js';
 import { type Picture, pictureType } from './pictures.js';
-import { bad, unpacked } from './unpack.js';
-import { at, every, readXml, type XmlNode } from './xml.js';
+import { bad, type Files, links, read, unpacked } from './unpack.js';
+import { at, every, type XmlNode } from './xml.js';
 
 export interface FromPowerPoint {
   content: Deck;
@@ -13,27 +12,7 @@ export interface FromPowerPoint {
   leftOut: string[];
 }
 
-type Files = Record<string, Uint8Array>;
 const start = 'ppt/presentation.xml';
-
-const read = (files: Files, path: string): XmlNode | undefined =>
-  files[path] && readXml(new TextDecoder().decode(files[path]));
-
-/** What a part of the file points to, by the id it uses for it. */
-function links(files: Files, path: string) {
-  const { dir, base } = posix.parse(path);
-  const found = read(files, `${dir}/_rels/${base}.rels`);
-  return every(found, 'Relationship')
-    .filter(({ attrs }) => attrs['TargetMode'] !== 'External')
-    .map(({ attrs }) => {
-      const target = attrs['Target'] ?? '';
-      return {
-        id: attrs['Id'] ?? '',
-        type: (attrs['Type'] ?? '').replace(/^.*\//, ''),
-        path: target.startsWith('/') ? target.slice(1) : posix.join(dir, target),
-      };
-    });
-}
 
 interface Words {
   kind: string;

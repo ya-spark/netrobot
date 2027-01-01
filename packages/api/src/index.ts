@@ -20,6 +20,7 @@ import type {
 import type { Sheet } from './sheets.js';
 import type { Deck } from './slides.js';
 
+export * from './calculator.js';
 export * from './sheets.js';
 export * from './slides.js';
 export * from './comments.js';

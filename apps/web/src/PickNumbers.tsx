@@ -27,7 +27,7 @@ export function PickNumbers({ pick }: { pick(numbers: PickedNumbers): void }) {
   if (sheets.length === 0) return <p className="quiet">{words.noSheets}</p>;
   const tabs = opened.value ? (opened.value.content as Sheet).tabs : [];
   const tab = tabs.find((one) => one.id === tabId) ?? tabs[0];
-  const cells = rangeName(chosenRange(selection));
+  const cells = tab ? rangeName(chosenRange(tab, selection)) : '';
   return (
     <div className="pick-numbers">
       <p className="quiet">{words.sheetNumbersNote}</p>

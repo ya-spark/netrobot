@@ -39,11 +39,12 @@ import {
 import { type Picture, pictureType } from '../artefacts/pictures.js';
 import {
   calculated,
-  changeFrom,
+  changesFrom,
   changesIn,
   partIn,
   rowsOf,
   sheetFrom,
+  toCsv,
   valuesOf,
   withPart,
   withPartsOf,
@@ -87,7 +88,7 @@ interface PrintOptions {
 }
 export type FileOptions = Partial<PrintOptions> & {
   /** "own" is the kind of file that Word or PowerPoint opens. */
-  as?: 'own' | 'pdf' | 'png';
+  as?: 'own' | 'pdf' | 'png' | 'csv';
 };
 
 /** What the actions here are called in rules and in the history. */
@@ -163,6 +164,10 @@ const look = {
     italic: { type: 'boolean' },
     align: { type: 'string', enum: ['left', 'center', 'right'] },
     format: { type: 'string', description: 'How numbers are shown.' },
+    color: { type: 'string', description: 'Of the letters, such as "#1a2b3c".' },
+    fill: { type: 'string', description: 'Behind them, such as "#eef3ff".' },
+    size: { type: 'number', description: 'Of the letters. 11 is usual.' },
+    wrap: { type: 'boolean', description: 'Long words go on below.' },
   },
 };
 /** One change of a sheet, as JSON. */
@@ -171,7 +176,15 @@ types in cells, and an empty text clears one.
 {"do":"look","tab":"Sheet1","cells":"B2:B5","look":{"bold":true,"format":"€#,##0.00"}} changes how \
 they look.
 {"do":"insert","tab":"Sheet1","what":"rows","at":5,"count":1} makes room before row 5, and \
-formulas follow. "delete" takes rows away, and "what" can be "columns", with "at" such as "C".`;
+formulas follow. "delete" takes rows away, and "what" can be "columns", with "at" such as "C".
+{"do":"lines","tab":"Sheet1","cells":"A5:C5","which":"top"} draws borders. "which" can be all, outer, \
+top, bottom, left, right or none.
+{"do":"merge","tab":"Sheet1","cells":"A1:C1"} makes them one cell. "unmerge" takes that back.
+{"do":"sort","tab":"Sheet1","cells":"A2:C9","by":"C","down":true} sorts rows, without their head.
+{"do":"chart","tab":"Sheet1","cells":"A1:B4","type":"bar","title":"Costs","at":"E2"} makes a chart of \
+cells with their names above and at the left. "type" can be bar, line or pie.
+{"do":"add-tab","name":"Costs"} and {"do":"rename-tab","tab":"Sheet1","name":"Costs"}. Changes after \
+that use the new name.`;
 
 const slide = {
   type: 'object',
@@ -319,11 +332,11 @@ const writeTools = [
 ];
 const exportTool = tool(
   'export_artefact',
-  'Saves an artefact as a file in one of your libraries: a document for Word, slides for PowerPoint, a sheet as a table (.csv), or any of them as a PDF. The user is asked first. The user can also download it without this, from its link.',
+  'Saves an artefact as a file in one of your libraries: a document for Word, slides for PowerPoint, a sheet for Excel, or any of them as a PDF. The user is asked first. The user can also download it without this, from its link.',
   {
     artefact: which,
     file: text(
-      'The library or one of its folders, then a name ending in .docx for a document, .pptx for slides, .csv for a sheet or .pdf. Such as "Default library/report.docx".',
+      'The library or one of its folders, then a name ending in .docx for a document, .pptx for slides, .xlsx for a sheet or .pdf. Such as "Default library/report.docx".',
     ),
   },
   ['artefact', 'file'],
@@ -605,9 +618,13 @@ export class Artefacts {
       throw invalid('Open it in PowerPoint, save it as a .pptx file, and choose that one.');
     }
     const kinds = Object.keys(artefactKinds) as ArtefactKind[];
-    const kind = kinds.find((one) => name.toLowerCase().endsWith(artefactKinds[one].ending));
-    const read = kind && artefactKinds[kind].read;
-    if (!read) throw invalid('Choose a Word file (.docx) or a PowerPoint file (.pptx).');
+    if (/\.(xls|xlsb|ods|numbers)$/i.test(name)) {
+      throw invalid('Open it in Excel, save it as an .xlsx file, and choose that one.');
+    }
+    const ending = /\.[^.]*$/.exec(name.toLowerCase())?.[0] ?? '';
+    const kind = kinds.find((one) => ending in artefactKinds[one].read);
+    const read = kind && artefactKinds[kind].read[ending];
+    if (!read) throw invalid('Choose a file of Word (.docx), PowerPoint (.pptx) or Excel (.xlsx).');
     const { content, pictures, leftOut } = await read(bytes);
     const original = {
       id: randomUUID(),
@@ -1322,6 +1339,10 @@ export class Artefacts {
     const content = JSON.parse(row.content) as ArtefactContent;
     const pictures = await this.picturesOf(row, content);
     const named = (ending: string) => `${fileName(name)}${ending}`;
+    if (as === 'csv') {
+      if (kind !== 'sheet') throw invalid('Only sheets can be saved as a table.');
+      return { name: named('.csv'), type: 'text/csv', bytes: toCsv(content as Sheet) };
+    }
     if (as === 'own') {
       const { ending, type, write } = artefactKinds[kind];
       return { name: named(ending), type, bytes: await write(name, content, pictures) };
@@ -1533,7 +1554,7 @@ function slidesWith(deck: Deck, word: Word, given: Json): Deck | undefined {
 
 function sheetWith(sheet: Sheet, given: Json | undefined): Sheet | undefined {
   if (given === undefined) return undefined;
-  const all = (Array.isArray(given) ? given : [given]).map((one) => changeFrom(sheet, one));
+  const all = changesFrom(sheet, Array.isArray(given) ? given : [given]);
   const wrong = all.indexOf(undefined);
   if (wrong !== -1) {
     throw invalid(`Change ${wrong + 1} can not be read. Look at its tab, its cells and "do".`);

@@ -522,9 +522,10 @@ function Download(props: {
   const files: [string, string][] =
     kind === 'sheet'
       ? [
+          [words.ownFile.sheet, ''],
           [words.pdfOn.a4, '?as=pdf'],
           [words.pdfOn.letter, '?as=pdf&paper=letter'],
-          [words.ownFile.sheet, ''],
+          [words.csvFile, '?as=csv'],
         ]
       : kind === 'slides'
         ? [
