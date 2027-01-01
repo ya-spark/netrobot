@@ -258,10 +258,12 @@ export function withMerges({ merges }: SheetTab, range: CellRange): CellRange {
 
 /** Names that formulas can use, and each only once. */
 export function tabNameFor(wanted: string, others: string[]): string {
+  const letters = [...wanted.replace(/[\\/?*:[\]]/g, ' ')];
+  const isInside = (one: string) => one !== "'";
   const name =
-    wanted
-      .replace(/[\\/?*:[\]]/g, ' ')
-      .replace(/^'+|'+$/g, '')
+    letters
+      .slice(letters.findIndex(isInside), letters.findLastIndex(isInside) + 1)
+      .join('')
       .trim()
       .slice(0, 31) || `Sheet${others.length + 1}`;
   const isFree = (one: string) => !others.some((two) => two.toLowerCase() === one.toLowerCase());
@@ -382,7 +384,7 @@ const dayLength = 86_400_000;
 /** Whether a format shows a number as a day or a time. */
 export const isDate = (format: string | undefined) =>
   format !== undefined &&
-  /[ymdhs]/i.test(format.replace(/"[^"]*"|\\.|\[(?:\$|[a-z]{3,})[^\]]*\]|general/gi, ''));
+  /[ymdhs]/i.test(format.replace(/"[^"]*"|\\.|\[(?:\$|[a-z]{3,})[^\][]*\]|general/gi, ''));
 /** The day and time of a number, as they can be typed: "2027-01-31 12:30". */
 export function dayOf(value: number): string {
   const when = new Date(Date.UTC(1899, 11, 30) + Math.round(value * 86_400) * 1000);
@@ -413,7 +415,7 @@ export function shifted(formula: string, down: number, right: number): string {
   };
   return formula.replace(
     // Words and names of tabs stay as they are, and so do functions such as LOG10( and other names.
-    /"(?:[^"]|"")*"|'(?:[^']|'')*'!?|\[[^\]]*\]|(?<![\w.$])(?:(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})|(\$?)(\d{1,7}):(\$?)(\d{1,7}))(?![\w.(!])/g,
+    /"(?:[^"]|"")*"|'(?:[^']|'')*'!?|\[[^\][]*\]|(?<![\w.$])(?:(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})|(\$?)(\d{1,7}):(\$?)(\d{1,7}))(?![\w.(!])/g,
     (all, c1, c2, r1, r2, a1, a2, b1, b2, m1, m2, n1, n2) => {
       if (c2 !== undefined) {
         const [x, y] = [column(c1, c2), row(r1, r2)];
