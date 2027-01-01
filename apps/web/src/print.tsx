@@ -1,12 +1,23 @@
-import type { ArtefactContent, Deck, DocNode } from '@netrobot/api';
+import {
+  type ArtefactContent,
+  columnName,
+  type Deck,
+  type DocNode,
+  type Sheet,
+  type SheetTab,
+  shownIn,
+  usedRange,
+  usualWidth,
+} from '@netrobot/api';
 import { Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { lookOf } from './Grid.js';
 import { PicturesFrom, SlideView } from './SlideView.js';
 import css from './style.css?inline';
 
 /** What the server gives to have an artefact printed. */
 export interface PrintJob {
-  kind: 'document' | 'slides';
+  kind: 'document' | 'slides' | 'sheet';
   name: string;
   content: ArtefactContent;
   /** The address of each picture, with the picture itself in it. */
@@ -71,9 +82,9 @@ function Part({ node, pictures }: { node: DocNode; pictures: Map<string, string>
     case 'tableRow':
       return <tr>{inside}</tr>;
     case 'tableHeader':
-      return <th>{inside}</th>;
+      return <th data-align={attrs['align']}>{inside}</th>;
     case 'tableCell':
-      return <td>{inside}</td>;
+      return <td data-align={attrs['align']}>{inside}</td>;
     default:
       return <Fragment>{inside}</Fragment>;
   }
@@ -108,6 +119,54 @@ html { font-size: 11pt; }
 .print-slide .slide { border: 1px solid #dfe0e6; }
 .print-slide p { margin: 1.2rem 0 0; white-space: pre-wrap; }`;
 
+/** Lying, as most sheets are wider than they are high. */
+const forSheet = (paper: PrintJob['paper']) => `
+@page { size: ${sheets[paper].split(' ').reverse().join(' ')}; margin: 14mm;
+  @bottom-center { content: counter(page) ' / ' counter(pages); font: 8pt Inter, sans-serif; color: #5b5f6a; } }
+html { font-size: 9.5pt; }
+h2 { margin: 0 0 3mm; font-size: 12pt; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table + h2 { break-before: page; }
+tr { break-inside: avoid; }
+td { padding: 1mm 1.6mm; border: 1px solid #dfe0e6; overflow-wrap: anywhere; }
+.to-right { text-align: right; } .to-center { text-align: center; }
+.bold { font-weight: 650; } .italic { font-style: italic; } .wrong { color: #b3261e; }`;
+
+/** One tab, as wide as the page. */
+function PrintedTab({ tab, isOnly }: { tab: SheetTab; isOnly: boolean }) {
+  const used = usedRange(tab);
+  if (!used) return null;
+  const columns = Array.from({ length: used.right }, (_, at) => columnName(at + 1));
+  const widths = columns.map((name) => tab.widths?.[name] ?? usualWidth);
+  const all = widths.reduce((sum, width) => sum + width, 0);
+  return (
+    <>
+      {!isOnly && <h2>{tab.name}</h2>}
+      <table>
+        <colgroup>
+          {columns.map((name, at) => (
+            <col key={name} style={{ width: `${(widths[at]! / all) * 100}%` }} />
+          ))}
+        </colgroup>
+        <tbody>
+          {Array.from({ length: used.bottom }, (_, row) => (
+            <tr key={row}>
+              {columns.map((name) => {
+                const cell = tab.cells[`${name}${row + 1}`];
+                return (
+                  <td key={name} className={cell && lookOf(cell)}>
+                    {shownIn(cell) || '\u00a0'}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 /** A page that needs nothing from anywhere, for a browser that makes a PDF or pictures of it. */
 export function printPage({ kind, name, content, pictures, paper, notes }: PrintJob): string {
   const isDeck = kind === 'slides';
@@ -126,13 +185,23 @@ export function printPage({ kind, name, content, pictures, paper, notes }: Print
         <style
           dangerouslySetInnerHTML={{
             __html: `:root { color-scheme: light; } body { background: #fff; print-color-adjust: exact; }${
-              isDeck ? (notes ? forNotes(paper) : forSlides) : forDocument(paper)
+              kind === 'sheet'
+                ? forSheet(paper)
+                : isDeck
+                  ? notes
+                    ? forNotes(paper)
+                    : forSlides
+                  : forDocument(paper)
             }`,
           }}
         />
       </head>
       <body>
-        {isDeck ? (
+        {kind === 'sheet' ? (
+          (content as Sheet).tabs.map((tab, _, { length }) => (
+            <PrintedTab key={tab.id} tab={tab} isOnly={length === 1} />
+          ))
+        ) : isDeck ? (
           <PicturesFrom value={(_, id) => pictures.get(id) ?? ''}>
             {deck.slides.map((slide) => (
               <div className="print-slide" key={slide.id}>

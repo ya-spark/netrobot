@@ -1,3 +1,4 @@
+import { columnName } from '@netrobot/api';
 import type {
   AppState,
   ArtefactAccess,
@@ -48,6 +49,43 @@ export const openIn = (comments: ArtefactComments | undefined) =>
 
 const offersOf = ({ comments }: CommentThread) => comments.filter(({ state }) => state === 'open');
 
+/** What would change in a sheet, cell by cell. */
+function CellEdits({ changes, was }: Extract<ArtefactEdit, { changes: unknown }>) {
+  return (
+    <ul className="edit cell-edits">
+      {changes.flatMap((change, at) => {
+        switch (change.do) {
+          case 'enter':
+            return Object.entries(change.cells).map(([name, next]) => {
+              const before = was[`${change.tabId}/${name}`];
+              if ((before ?? '') === next) return null;
+              return (
+                <li key={`${at}/${name}`}>
+                  <b>{name}</b> {before && <del>{before}</del>} {next && <ins>{next}</ins>}
+                </li>
+              );
+            });
+          case 'look':
+            return [
+              <li key={at}>
+                <b>{change.cells}</b> {words.cellLook}
+              </li>,
+            ];
+          case 'insert':
+          case 'delete': {
+            const { what, count } = change;
+            const place = what === 'rows' ? String(change.at) : columnName(change.at);
+            const say = change.do === 'insert' ? words.rowsCome : words.rowsGo;
+            return [<li key={at}>{say(what, count, place)}</li>];
+          }
+          default:
+            return [];
+        }
+      })}
+    </ul>
+  );
+}
+
 /** What an agent would change: how it is now, and how it would be. */
 function Edit({ artefactId, edit, deck }: { artefactId: string; edit: ArtefactEdit; deck?: Deck }) {
   if ('old' in edit) {
@@ -58,6 +96,7 @@ function Edit({ artefactId, edit, deck }: { artefactId: string; edit: ArtefactEd
       </div>
     );
   }
+  if ('changes' in edit) return <CellEdits {...edit} />;
   const slide = (label: string, one: Slide) => (
     <figure>
       <figcaption className="about">{label}</figcaption>
@@ -200,7 +239,9 @@ export function Comments(props: {
         {places.choose}
         <textarea
           aria-label={words.newComment}
-          placeholder={places.choose ? words.newComment : words.newCommentOnWords}
+          placeholder={
+            places.choose || places.next.place.cells ? words.newComment : words.newCommentOnWords
+          }
           rows={2}
           maxLength={8000}
           value={text}

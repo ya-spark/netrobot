@@ -1,6 +1,7 @@
-import type { Artefact, ArtefactContent, Deck } from '@netrobot/api';
+import type { Artefact, ArtefactContent, Deck, Sheet } from '@netrobot/api';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 import { type FormEvent, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from './api.js';
 import { Frame, type Page, useFrame } from './ArtefactFrame.js';
@@ -11,6 +12,7 @@ import { useWordPlaces } from './places.js';
 import { forWord, headingsIn, markNew, writingParts } from './writing-parts.js';
 
 const Slides = lazy(() => import('./Slides.js'));
+const Sheets = lazy(() => import('./Sheets.js'));
 
 export default function Writing({ id }: { id: string }) {
   const [first, setFirst] = useState<Artefact>();
@@ -21,10 +23,11 @@ export default function Writing({ id }: { id: string }) {
     );
   }, [id]);
   if (!first) return <p className="center">{problem ?? words.loading}</p>;
+  if (first.kind === 'sheet') return <Sheets first={first} sheet={first.content as Sheet} />;
   return first.kind === 'slides' ? (
     <Slides first={first} deck={first.content as Deck} />
   ) : (
-    <Sheet first={first} />
+    <Paper first={first} />
   );
 }
 
@@ -32,10 +35,14 @@ export default function Writing({ id }: { id: string }) {
 const pageOf = (editor: Editor): Page => ({
   read: () => editor.getJSON() as ArtefactContent,
   show: (content, marks = []) => {
+    const { from, to } = editor.state.selection;
     editor
       .chain()
       .setContent(content as JSONContent, { emitUpdate: false })
       .command(({ tr }) => {
+        // The cursor stays about where it was.
+        const at = (place: number) => tr.doc.resolve(Math.min(place, tr.doc.content.size));
+        tr.setSelection(TextSelection.between(at(from), at(to)));
         tr.setMeta(markNew, marks);
         return true;
       })
@@ -48,7 +55,7 @@ const pageOf = (editor: Editor): Page => ({
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
 });
 
-function Sheet({ first }: { first: Artefact }) {
+function Paper({ first }: { first: Artefact }) {
   const { id } = first;
   const onChange = useRef<() => void>(undefined);
   const onFiles = useRef<(files: File[]) => boolean>(undefined);
@@ -111,7 +118,21 @@ function Sheet({ first }: { first: Artefact }) {
     <Frame
       frame={frame}
       places={places}
-      tools={<Tools editor={editor} disabled={held} addPictures={addPictures} />}
+      putNumbers={(numbers) =>
+        editor
+          .chain()
+          .focus()
+          .insertContent({ type: 'numbers', attrs: { ...numbers } })
+          .run()
+      }
+      tools={
+        <Tools
+          editor={editor}
+          disabled={held}
+          addPictures={addPictures}
+          addNumbers={() => frame.openPane('numbers')}
+        />
+      }
       selection={
         selected.trim() === ''
           ? undefined
@@ -155,8 +176,13 @@ function Sheet({ first }: { first: Artefact }) {
 const styles = ['paragraph', 'h1', 'h2', 'h3', 'h4', 'quote', 'code'] as const;
 
 /** The buttons above the page. */
-function Tools(props: { editor: Editor; disabled: boolean; addPictures(files: File[]): boolean }) {
-  const { editor, disabled, addPictures } = props;
+function Tools(props: {
+  editor: Editor;
+  disabled: boolean;
+  addPictures(files: File[]): boolean;
+  addNumbers(): void;
+}) {
+  const { editor, disabled, addPictures, addNumbers } = props;
   const [link, setLink] = useState<string>();
   const on = useEditorState({
     editor,
@@ -167,7 +193,10 @@ function Tools(props: { editor: Editor; disabled: boolean; addPictures(files: Fi
       bullets: editor.isActive('bulletList'),
       numbers: editor.isActive('orderedList'),
       link: editor.getAttributes('link')['href'] as string | undefined,
-      table: editor.isActive('table'),
+      table: editor.isActive('table') && !editor.isActive('numbers'),
+      numbersOf: editor.isActive('numbers')
+        ? (editor.getAttributes('numbers') as { sheet: string; name: string })
+        : undefined,
       style: editor.isActive('heading')
         ? `h${editor.getAttributes('heading')['level']}`
         : editor.isActive('blockquote')
@@ -273,12 +302,48 @@ function Tools(props: { editor: Editor; disabled: boolean; addPictures(files: Fi
       {button(words.addTable, <Icon name="table" />, () =>
         run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       )}
+      {button(words.sheetNumbers, <Icon name="sheet" />, addNumbers)}
       {button(words.pageBreak, <Icon name="pageBreak" />, () =>
         run().insertContent({ type: 'pageBreak' }).run(),
       )}
       <span className="rule" />
       {on.undo && button(words.undo, <Icon name="undo" />, () => run().undo().run())}
       {on.redo && button(words.redo, <Icon name="redo" />, () => run().redo().run())}
+      {on.numbersOf && (
+        <span className="table-tools">
+          <span className="quiet">{on.numbersOf.name}</span>
+          <a className="button" href={`#/artefacts/${on.numbersOf.sheet}`}>
+            {words.openSheet}
+          </a>
+          <button
+            type="button"
+            title={words.stopFollowingNote}
+            onClick={() => {
+              const { from, to, $from } = editor.state.selection;
+              const node = editor.state.doc.nodeAt(from);
+              const place =
+                node?.type.name === 'numbers'
+                  ? { node, from, to }
+                  : Array.from({ length: $from.depth }, (_, n) => $from.depth - n)
+                      .filter((depth) => $from.node(depth).type.name === 'numbers')
+                      .map((depth) => ({
+                        node: $from.node(depth),
+                        from: $from.before(depth),
+                        to: $from.after(depth),
+                      }))[0];
+              if (!place) return;
+              const table = (place.node.toJSON() as JSONContent).content ?? [];
+              editor
+                .chain()
+                .focus()
+                .insertContentAt({ from: place.from, to: place.to }, table)
+                .run();
+            }}
+          >
+            {words.stopFollowing}
+          </button>
+        </span>
+      )}
       {on.table && (
         <span className="table-tools">
           <button type="button" onClick={() => run().addRowAfter().run()}>

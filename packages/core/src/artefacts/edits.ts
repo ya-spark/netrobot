@@ -1,7 +1,8 @@
-import type { ArtefactContent, ArtefactEdit, Deck, DocNode, Slide } from '@netrobot/api';
+import type { ArtefactContent, ArtefactEdit, Deck, DocNode, Sheet, Slide } from '@netrobot/api';
 import { cleanDeck, cleanSlide } from './deck.js';
 import type { ArtefactKind } from './kinds.js';
 import { replaced } from './markdown.js';
+import { changesIn, touched, withChanges } from './sheet.js';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -36,6 +37,12 @@ export function editsIn(
       else if (edit.old !== edit.new) edits.push(edit);
     }
     return { edits, missed };
+  }
+  if (kind === 'sheet') {
+    const sheet = content as Sheet;
+    const { changes, missed } = changesIn(sheet, answer);
+    const all = { changes, was: touched(sheet, changes) };
+    return { edits: changes.length > 0 ? [all] : [], missed };
   }
   const { slides } = content as Deck;
   for (const [, tag, number, inside = ''] of answer.matchAll(
@@ -81,6 +88,12 @@ export function withEdits(
       const result = replaced(now as DocNode, edit.old, edit.new);
       if (typeof result === 'string') return undefined;
       now = result;
+      continue;
+    }
+    if ('changes' in edit) {
+      const next = kind === 'sheet' && withChanges(now as Sheet, edit.changes, edit.was);
+      if (!next) return undefined;
+      now = next;
       continue;
     }
     if (kind !== 'slides') return undefined;

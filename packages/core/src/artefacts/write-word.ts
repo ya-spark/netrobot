@@ -20,7 +20,9 @@ const borders = { top: border, bottom: border, left: border, right: border };
 // eslint-disable-next-line no-control-regex
 const clean = (text: string) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '');
 
-type Around = Partial<Pick<docx.IParagraphOptions, 'indent' | 'border' | 'numbering'>>;
+type Around = Partial<
+  Pick<docx.IParagraphOptions, 'indent' | 'border' | 'numbering' | 'alignment'>
+>;
 
 /** Makes a Word file, with the name above and the number below each page. */
 export async function writeWord(
@@ -118,6 +120,8 @@ export async function writeWord(
                   children: [new docx.TextRun({ text: clean(line), font: 'Consolas', size: 19 })],
                 }),
             );
+        case 'numbers':
+          return blocks(content, around);
         case 'table': {
           const columns = content[0]?.content?.length ?? 1;
           const width = Math.floor(pageWidth.twips / columns);
@@ -198,7 +202,8 @@ export async function writeWord(
           }
         : node,
     );
-    const made = blocks(inside);
+    const isRight = cell.attrs?.['align'] === 'right';
+    const made = blocks(inside, isRight ? { alignment: docx.AlignmentType.RIGHT } : {});
     return made.at(-1) instanceof docx.Paragraph ? made : [...made, new docx.Paragraph({})];
   };
 

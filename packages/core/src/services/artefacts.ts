@@ -22,13 +22,32 @@ import type {
   Deck,
   DocNode,
   Letter,
+  Sheet,
 } from '@netrobot/api';
 import type { Selectable } from 'kysely';
 import { mostContent } from '../artefacts/content.js';
 import { changedDeck, cleanDeck, cleanSlide, type SlideChange } from '../artefacts/deck.js';
 import { type ArtefactKind, artefactKinds } from '../artefacts/kinds.js';
 import { fromMarkdown, replaced } from '../artefacts/markdown.js';
+import {
+  type Numbers,
+  numbersIn,
+  type NumbersRef,
+  refKey,
+  withNumbers,
+} from '../artefacts/numbers.js';
 import { type Picture, pictureType } from '../artefacts/pictures.js';
+import {
+  calculated,
+  changeFrom,
+  changesIn,
+  partIn,
+  rowsOf,
+  sheetFrom,
+  valuesOf,
+  withPart,
+  withPartsOf,
+} from '../artefacts/sheet.js';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
 import type { Documents } from './documents.js';
@@ -109,6 +128,9 @@ export const artefactWords = (id: string, tool: string) =>
 const mostVersions = 60;
 /** Changes by the same one within this time are one version. */
 const oneSitting = 10 * 60_000;
+const oneDay = 24 * 60 * 60_000;
+/** Cells of a sheet in one table of a document. */
+const mostShown = 2000;
 const pageLength = 30_000;
 const mostName = 200;
 const largestPicture = 10 * 1024 * 1024;
@@ -126,7 +148,30 @@ const text = (description: string) => ({ type: 'string', description });
 const which = text('The id of the artefact, or its exact name.');
 const format = `Text is Markdown: headings, **bold**, *italic*, lists, tables, quotes and links. \
 "\\newpage" on its own line starts a new page. A line such as "![what it shows](picture:ID)" is a \
-picture that is in the document. Leave it as it is.`;
+picture that is in the document. Leave it as it is. Such a line with "numbers:" shows cells of a \
+sheet, and they change with the sheet. Leave it too, or write a new one: \
+"![](numbers:NAME OR ID OF THE SHEET/TAB!B2:C5)".`;
+
+const sheetFormat = `A cell is a number, words, or a formula as in Excel that starts with "=", with \
+English names and commas: =SUM(B2:B4)*1.2, =B2/B$7, =Costs!C3. Write a formula for everything that \
+can be calculated, and never a result that you worked out. A "format" is as in Excel too: \
+"#,##0.00", "€#,##0.00", "0.0%".`;
+const look = {
+  type: 'object',
+  properties: {
+    bold: { type: 'boolean' },
+    italic: { type: 'boolean' },
+    align: { type: 'string', enum: ['left', 'center', 'right'] },
+    format: { type: 'string', description: 'How numbers are shown.' },
+  },
+};
+/** One change of a sheet, as JSON. */
+const sheetChanges = `{"do":"enter","tab":"Sheet1","cells":{"B2":"120","B5":"=SUM(B2:B4)","C1":""}} \
+types in cells, and an empty text clears one.
+{"do":"look","tab":"Sheet1","cells":"B2:B5","look":{"bold":true,"format":"€#,##0.00"}} changes how \
+they look.
+{"do":"insert","tab":"Sheet1","what":"rows","at":5,"count":1} makes room before row 5, and \
+formulas follow. "delete" takes rows away, and "what" can be "columns", with "at" such as "C".`;
 
 const slide = {
   type: 'object',
@@ -173,6 +218,15 @@ const slide = {
       properties: { id: { type: 'string' }, alt: { type: 'string' } },
       description: 'Only one that is in these slides already.',
     },
+    numbers: {
+      type: 'object',
+      properties: {
+        sheet: { type: 'string', description: 'The name or id of a sheet.' },
+        cells: { type: 'string', description: 'Such as "B2:C5" or "Costs!B2:C5".' },
+      },
+      description:
+        'Instead of "table" or the values of "chart": cells of a sheet, which the slide then follows.',
+    },
     notes: text('What the speaker says with it.'),
   },
   required: ['layout', 'title'],
@@ -193,12 +247,12 @@ const tool = (
 const readTools = [
   tool(
     'list_artefacts',
-    'Lists the artefacts: the documents and slides that the user and their agents write together in NetroBot.',
+    'Lists the artefacts: the documents, slides and sheets that the user and their agents write together in NetroBot.',
     { words: text('Only those with these words in the name or the text. Leave out for all.') },
   ),
   tool(
     'read_artefact',
-    'Reads an artefact: a document as Markdown, or slides with their numbers. A long one comes in parts.',
+    'Reads an artefact: a document as Markdown, slides with their numbers, or a sheet with what was typed in its cells and what they show. A long one comes in parts.',
     { artefact: which, from: { type: 'integer', description: 'Where to start, from "next".' } },
     ['artefact'],
   ),
@@ -206,11 +260,35 @@ const readTools = [
 const writeTools = [
   tool(
     'create_artefact',
-    `Writes a new document, or slides for a presentation, which the user can edit and download as a Word or PowerPoint file. Use it when the user wants a document, letter, report, presentation or anything else to keep, and not for a short answer. Give "text" for a document, or "slides" for a presentation. ${format} Give the user the link you get back.`,
+    `Writes a new document, slides for a presentation, or a sheet that calculates, which the user can edit and download. Use it when the user wants a document, letter, report, presentation, calculation or anything else to keep, and not for a short answer. Give "text" for a document, "slides" for a presentation, or "tabs" for a sheet. ${format} In a sheet: ${sheetFormat} Give the user the link you get back.`,
     {
       name: text('What it is called.'),
       text: text('Everything in the document.'),
       slides: { type: 'array', items: slide, description: 'The slides, in their order.' },
+      tabs: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            rows: {
+              type: 'array',
+              items: { type: 'array', items: { type: 'string' } },
+              description: 'Every row from row 1, each with its cells from column A.',
+            },
+            looks: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { cells: { type: 'string', description: 'Such as "B2:B9".' }, look },
+                required: ['cells', 'look'],
+              },
+            },
+          },
+          required: ['name', 'rows'],
+        },
+        description: 'The tabs of a sheet. One is usual.',
+      },
       theme,
       folder: text('The folder to sort it in. Leave out for none.'),
     },
@@ -218,7 +296,7 @@ const writeTools = [
   ),
   tool(
     'change_artefact',
-    `Changes an artefact. Read it first. In a document, give one passage ("old" and "new") or everything ("text"). For slides, give "slide" with "do" and "content", or all of them in "slides". ${format}`,
+    `Changes an artefact. Read it first. In a document, give one passage ("old" and "new") or everything ("text"). For slides, give "slide" with "do" and "content", or all of them in "slides". For a sheet, give "changes". ${format}`,
     {
       artefact: which,
       old: text('The passage to replace, just as it was read. It must be there only once.'),
@@ -228,6 +306,11 @@ const writeTools = [
       do: { type: 'string', enum: ['replace', 'add_after', 'remove'] },
       content: slide,
       slides: { type: 'array', items: slide, description: 'All the new slides.' },
+      changes: {
+        type: 'array',
+        items: { type: 'object' },
+        description: `For a sheet, one after the other. Each is one of:\n${sheetChanges}\n${sheetFormat}`,
+      },
       theme,
       name: text('A new name. Leave out to keep it.'),
     },
@@ -236,11 +319,11 @@ const writeTools = [
 ];
 const exportTool = tool(
   'export_artefact',
-  'Saves an artefact as a file in one of your libraries: a document for Word, slides for PowerPoint, or either as a PDF. The user is asked first. The user can also download it without this, from its link.',
+  'Saves an artefact as a file in one of your libraries: a document for Word, slides for PowerPoint, a sheet as a table (.csv), or any of them as a PDF. The user is asked first. The user can also download it without this, from its link.',
   {
     artefact: which,
     file: text(
-      'The library or one of its folders, then a name ending in .docx for a document, .pptx for slides or .pdf. Such as "Default library/report.docx".',
+      'The library or one of its folders, then a name ending in .docx for a document, .pptx for slides, .csv for a sheet or .pdf. Such as "Default library/report.docx".',
     ),
   },
   ['artefact', 'file'],
@@ -257,7 +340,8 @@ const sendTool = tool(
     as: {
       type: 'string',
       enum: ['pdf', 'own'],
-      description: '"own" is a file for Word or PowerPoint, which can be changed. Usually pdf.',
+      description:
+        '"own" is a file for Word, PowerPoint or a table program, which can be changed. Usually pdf.',
     },
   },
   ['artefact', 'to', 'subject', 'message'],
@@ -277,6 +361,10 @@ To add something, take the passage before it as the old one, and repeat it in th
 The numbers are those of the slides as you were given them. A slide is JSON with these fields:
 ${JSON.stringify(slide.properties)}
 Keep the fields of a slide that should stay as they are. Never make up numbers or facts.`,
+  sheet: `<change>{one change as JSON}</change>
+It is one of these, and they are done one after the other:
+${sheetChanges}
+${sheetFormat} Never make up numbers or facts.`,
 };
 
 const helperRules: Record<ArtefactKind, string> = {
@@ -294,10 +382,22 @@ nothing else:
 Then, only if the slides should change, one or more of:
 ${howToChange.slides}
 ${obey}`,
+  sheet: `You help a person with a sheet that calculates. Answer in exactly these tags and nothing \
+else:
+<say>One or two sentences on what you changed, or the answer if they only asked something.</say>
+Then, only if the sheet should change, one or more of:
+${howToChange.sheet}
+${obey}`,
 };
 
-/** Documents and slides that the person and their agents write together, each with its versions. */
+/** Documents, slides and sheets that the person and their agents write together, with versions. */
 export class Artefacts {
+  /**
+   * From which revision on only numbers from sheets, or places in a sheet, were new. Someone who
+   * saves what they wrote on it changes nothing that they did not see.
+   */
+  private readonly quiet = new Map<Id, number>();
+
   constructor(private readonly options: ArtefactsOptions) {}
 
   // For the person.
@@ -357,15 +457,21 @@ export class Artefacts {
     scope: Scope,
     id: Id,
     change: { revision: number; content?: unknown; name?: string },
-  ): Promise<ArtefactRow> {
+  ): Promise<ArtefactRow & { refreshed: boolean }> {
     const workspaceId = this.person(scope);
     const before = await this.one(workspaceId, id);
-    if (before.revision !== change.revision) {
+    const from = this.quiet.get(id) ?? before.revision;
+    if (change.revision < from || change.revision > before.revision) {
       throw invalid(`${before.byName} changed this in the meantime.`);
     }
     const content =
       change.content === undefined ? undefined : artefactKinds[before.kind].clean(change.content);
-    return shown(await this.change(before, person, { content, name: change.name }));
+    const row = await this.change(before, person, { content, name: change.name });
+    // What is kept can be newer than what they have on their screen.
+    const refreshed = content
+      ? row.content !== JSON.stringify(content)
+      : change.revision !== before.revision;
+    return { ...shown(row), refreshed };
   }
 
   async sort(scope: Scope, id: Id, folder: string): Promise<void> {
@@ -397,6 +503,7 @@ export class Artefacts {
         .where((is) => is.and({ workspaceId, id }))
         .execute();
     });
+    this.quiet.delete(id);
     this.options.changed(id);
     await this.record(scope, `Deleted the ${plainKind(kind)} "${name}"`);
   }
@@ -499,8 +606,9 @@ export class Artefacts {
     }
     const kinds = Object.keys(artefactKinds) as ArtefactKind[];
     const kind = kinds.find((one) => name.toLowerCase().endsWith(artefactKinds[one].ending));
-    if (!kind) throw invalid('Choose a Word file (.docx) or a PowerPoint file (.pptx).');
-    const { content, pictures, leftOut } = await artefactKinds[kind].read(bytes);
+    const read = kind && artefactKinds[kind].read;
+    if (!read) throw invalid('Choose a Word file (.docx) or a PowerPoint file (.pptx).');
+    const { content, pictures, leftOut } = await read(bytes);
     const original = {
       id: randomUUID(),
       name,
@@ -691,7 +799,7 @@ export class Artefacts {
         const value = word(name);
         return value === undefined ? [] : [[name, value] as [string, Json]];
       }),
-      ...['slides', 'slide', 'content'].flatMap((name) => {
+      ...['slides', 'slide', 'content', 'tabs', 'changes'].flatMap((name) => {
         const value = field(input, name);
         return value === undefined ? [] : [[name, value] as [string, Json]];
       }),
@@ -721,14 +829,18 @@ export class Artefacts {
     }
     if (kind === 'create') {
       const name = need('name');
-      const kind = field(input, 'slides') === undefined ? 'document' : 'slides';
+      const has = (name: string) => field(input, name) !== undefined;
+      const kind = has('tabs') ? 'sheet' : has('slides') ? 'slides' : 'document';
       if (kind === 'document') need('text');
       const summary = `Write the ${plainKind(kind)} "${name.slice(0, 100)}"`;
       return act(summary, [], given, async (word, final) => {
         const content =
           kind === 'document'
             ? fromMarkdown(need('text', word))
-            : slidesFrom(field(final, 'slides'), word('theme'));
+            : kind === 'slides'
+              ? slidesFrom(field(final, 'slides'), word('theme'))
+              : sheetFrom(field(final, 'tabs'));
+        if (!content) throw invalid('"tabs" must be a list with at least one.');
         const made = await this.make(workspaceId, await this.agent(scope), {
           kind,
           name: need('name', word),
@@ -761,11 +873,12 @@ export class Artefacts {
       const changes =
         row.kind === 'document'
           ? word('text') !== undefined
-          : [field(input, 'slides'), field(input, 'slide'), word('theme')].some(
-              (one) => one !== undefined,
+          : ['slides', 'slide', 'theme', 'changes'].some(
+              (name) => field(input, name) !== undefined,
             );
       if (!changes && word('name') === undefined) {
         if (row.kind === 'slides') throw invalid('Give "slide", or all the "slides".');
+        if (row.kind === 'sheet') throw invalid('Give "changes".');
         need('old');
       }
       return act(`Change "${row.name}"`, [row.id], about, async (word, final) => {
@@ -774,7 +887,9 @@ export class Artefacts {
         const next =
           now.kind === 'document'
             ? documentWith(before as DocNode, word)
-            : slidesWith(before as Deck, word, final);
+            : now.kind === 'slides'
+              ? slidesWith(before as Deck, word, final)
+              : sheetWith(before as Sheet, field(final, 'changes'));
         const content = next && (await this.withPictures(now.kind, next, row.id));
         await this.change(now, await this.agent(scope), { content, name: word('name') });
         return { changed: word('name')?.trim() || now.name, link: link(row.id) };
@@ -908,11 +1023,14 @@ export class Artefacts {
   ): Promise<Omit<ArtefactIdea, 'revision'>> {
     const inside = (tag: string) =>
       new RegExp(`<${tag}>([\\s\\S]*?)(?:</${tag}>|$)`).exec(answer)?.[1]?.trim();
-    const say = inside('say') ?? answer.replace(/<(old|new|all|slide|add)\b[\s\S]*/, '').trim();
+    const say =
+      inside('say') ?? answer.replace(/<(old|new|all|slide|add|change)\b[\s\S]*/, '').trim();
     const { missed, ...made } =
       kind === 'document'
         ? passagesIn(answer, before as DocNode, inside('all'))
-        : slidesIn(answer, before as Deck);
+        : kind === 'slides'
+          ? slidesIn(answer, before as Deck)
+          : cellsIn(answer, before as Sheet);
     const content = await this.withPictures(kind, made.content, id);
     const isSame = JSON.stringify(content) === JSON.stringify(before);
     if (isSame && missed > 0) {
@@ -977,7 +1095,11 @@ export class Artefacts {
     },
   ): Promise<Row> {
     const { kind, files = [], leftOut = [] } = given;
-    const content = given.content ?? artefactKinds[kind].empty();
+    const content = await this.withNumbers(
+      workspaceId,
+      kind,
+      given.content ?? artefactKinds[kind].empty(),
+    );
     const at = new Date().toISOString();
     const row: Row = {
       workspaceId,
@@ -1014,17 +1136,17 @@ export class Artefacts {
     by: By,
     change: { content?: ArtefactContent | undefined; name?: string | undefined },
     apart = false,
+    /** Nothing is new in it but the numbers of sheets. */
+    isQuiet = false,
   ): Promise<Row> {
     const { workspaceId, id } = before;
+    const content = change.content && (await this.complete(before, change.content));
     const now = new Date();
     const at = now.toISOString();
     const row: Row = {
       ...before,
       ...(change.name !== undefined && { name: artefactName(change.name) }),
-      ...(change.content && {
-        content: packed(change.content),
-        preview: previewOf(before.kind, change.content),
-      }),
+      ...(content && { content: packed(content), preview: previewOf(before.kind, content) }),
       revision: before.revision + 1,
       at,
       byName: by.name,
@@ -1044,7 +1166,7 @@ export class Artefacts {
         .selectFrom('artefactVersions')
         .where((is) => is.and({ workspaceId, artefactId: id }));
       const last = await versions
-        .select(['version', 'began', 'agentId'])
+        .select(['version', 'began', 'agentId', 'byName'])
         .orderBy('version', 'desc')
         .limit(1)
         .executeTakeFirst();
@@ -1052,9 +1174,10 @@ export class Artefacts {
         !apart &&
         last !== undefined &&
         last.agentId === by.agentId &&
+        last.byName === by.name &&
         // Each change by an agent can be taken back by itself.
         by.agentId === null &&
-        now.getTime() - Date.parse(last.began) < oneSitting;
+        now.getTime() - Date.parse(last.began) < (isQuiet ? oneDay : oneSitting);
       if (goesOn) {
         await db
           .updateTable('artefactVersions')
@@ -1074,8 +1197,121 @@ export class Artefacts {
         .where('version', '<=', version - mostVersions)
         .execute();
     });
+    if (!isQuiet) this.quiet.delete(id);
+    else if (!this.quiet.has(id)) this.quiet.set(id, before.revision);
     this.options.changed(id);
+    if (before.kind === 'sheet' && row.content !== before.content) await this.tellOthers(row);
     return row;
+  }
+
+  /** With what sheets show now, and for a sheet with all the places that others point to. */
+  private async complete(before: Row, content: ArtefactContent): Promise<ArtefactContent> {
+    return before.kind === 'sheet'
+      ? withPartsOf(JSON.parse(before.content) as Sheet, content as Sheet)
+      : this.withNumbers(before.workspaceId, before.kind, content);
+  }
+
+  /** Puts the new numbers of a sheet in every document and presentation that shows them. */
+  private async tellOthers(sheet: Row): Promise<void> {
+    const { workspaceId, id } = sheet;
+    const rows = await this.options.db
+      .selectFrom('artefacts')
+      .selectAll()
+      .where((is) => is.and({ workspaceId }))
+      .where('kind', '!=', 'sheet')
+      .where('content', 'like', `%${id}%`)
+      .execute();
+    const by = { agentId: null, name: `The sheet "${sheet.name}"` };
+    for (const { id } of rows) {
+      // Someone can be saving it right now. Then it is done again with what they wrote.
+      for (let tries = 0; tries < 3; tries++) {
+        try {
+          const now = await this.one(workspaceId, id);
+          const content = JSON.parse(now.content) as ArtefactContent;
+          await this.change(now, by, { content }, false, true);
+          break;
+        } catch {
+          // The next save of it takes the new numbers too.
+        }
+      }
+    }
+  }
+
+  private async withNumbers(
+    workspaceId: Id,
+    kind: ArtefactKind,
+    content: ArtefactContent,
+  ): Promise<ArtefactContent> {
+    const refs = numbersIn(kind, content);
+    if (refs.length === 0) return content;
+    const found = new Map<string, Numbers>();
+    for (const ref of refs) {
+      const key = refKey(ref);
+      if (found.has(key)) continue;
+      const now = await this.numbersOf(workspaceId, ref);
+      if (now) found.set(key, now);
+    }
+    return withNumbers(kind, content, found);
+  }
+
+  /** What these cells show now. Nothing if they are gone, or never were. */
+  private async numbersOf(
+    workspaceId: Id,
+    { sheet, part }: NumbersRef,
+  ): Promise<Numbers | undefined> {
+    const row = await this.named(workspaceId, sheet).catch(() => undefined);
+    if (row?.kind !== 'sheet') return undefined;
+    let content = JSON.parse(row.content) as Sheet;
+    let place = partIn(content, part);
+    let partId = part;
+    if (!place) {
+      // An agent says which cells, such as "Costs!B2:C5".
+      const [, tab, cells = ''] = /^(?:'?(.*?)'?!)?([^!]*)$/.exec(part.trim()) ?? [];
+      const wanted = content.tabs.find(({ name }) => tab === undefined || same(name, tab));
+      if (!wanted || !/^[a-z]{1,3}\d+(:[a-z]{1,3}\d+)?$/i.test(cells)) return undefined;
+      partId = await this.placeIn(row, wanted.id, cells.toUpperCase());
+      content = JSON.parse((await this.one(workspaceId, row.id)).content) as Sheet;
+      place = partIn(content, partId);
+    }
+    const rows = place ? rowsOf(place.tab, place.cells) : [];
+    if (!place || rows.length === 0) return undefined;
+    if (rows.length * rows[0]!.length > mostShown) {
+      throw invalid(`At most ${mostShown} cells of a sheet can be shown at one place.`);
+    }
+    const isOnly = content.tabs.length === 1;
+    return {
+      ...{ sheet: row.id, part: partId, rows },
+      name: `${row.name}, ${isOnly ? '' : `${place.tab.name}!`}${place.cells}`,
+      values: () => valuesOf(content, place.tab, place.cells),
+    };
+  }
+
+  /**
+   * Remembers these cells in the sheet, and gives the id under which they are found when rows come
+   * or go above them. It is not a change that anyone has to see.
+   */
+  async placeIn(
+    { workspaceId, id }: Pick<Row, 'workspaceId' | 'id'>,
+    tabId: string | undefined,
+    cells: string,
+  ): Promise<Id> {
+    const now = await this.one(workspaceId, id);
+    const made =
+      now.kind === 'sheet' ? withPart(JSON.parse(now.content) as Sheet, tabId, cells) : undefined;
+    if (!made) throw invalid('Choose cells of a sheet first.');
+    const content = packed(made.sheet);
+    if (content === now.content) return made.partId;
+    const { numUpdatedRows } = await this.options.db
+      .updateTable('artefacts')
+      .set({ content, revision: now.revision + 1 })
+      .where((is) => is.and({ workspaceId, id, revision: now.revision }))
+      .executeTakeFirst();
+    if (numUpdatedRows !== 1n) {
+      throw new PluginFailure('failed', 'Someone else changed it just now. Try again.');
+    }
+    if (!this.quiet.has(id)) this.quiet.set(id, now.revision);
+    this.options.changed(id);
+    return made.partId;
   }
 
   private async fileOf(
@@ -1209,7 +1445,7 @@ function previewFrom(kept: string): Pick<ArtefactRow, 'preview' | 'cover'> {
   return { preview: kept };
 }
 
-const plainKind = (kind: ArtefactKind) => (kind === 'slides' ? 'slides' : 'document');
+const plainKind = (kind: ArtefactKind) => kind;
 
 function artefactName(given: string): string {
   const name = given.replace(/\s+/g, ' ').trim();
@@ -1293,6 +1529,25 @@ function slidesWith(deck: Deck, word: Word, given: Json): Deck | undefined {
     throw invalid(`There are ${deck.slides.length} slides. Give the number of one of them.`);
   }
   return result;
+}
+
+function sheetWith(sheet: Sheet, given: Json | undefined): Sheet | undefined {
+  if (given === undefined) return undefined;
+  const all = (Array.isArray(given) ? given : [given]).map((one) => changeFrom(sheet, one));
+  const wrong = all.indexOf(undefined);
+  if (wrong !== -1) {
+    throw invalid(`Change ${wrong + 1} can not be read. Look at its tab, its cells and "do".`);
+  }
+  return calculated(
+    sheet,
+    all.filter((one) => one !== undefined),
+  );
+}
+
+/** The changes in an answer, made in the sheet. */
+function cellsIn(answer: string, sheet: Sheet) {
+  const { changes, missed } = changesIn(sheet, answer);
+  return { content: changes.length > 0 ? calculated(sheet, changes) : sheet, missed };
 }
 
 /** The passages in an answer, put in the document. */

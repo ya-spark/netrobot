@@ -17,6 +17,8 @@ const holds: Record<string, string[]> = {
 };
 const withBlocks = ['doc', 'blockquote', 'listItem', 'tableHeader', 'tableCell'];
 const withText = ['paragraph', 'heading', 'codeBlock'];
+/** Cells of a sheet, as the table that they are now. */
+const numbers = 'numbers';
 const alone = ['picture', 'pageBreak', 'horizontalRule'];
 
 const isInline = ({ type }: DocNode) => inline.includes(type);
@@ -67,6 +69,17 @@ function attrsOf({ type, attrs = {} }: DocNode): DocNode['attrs'] {
         id: String(attrs['id']),
         alt: typeof attrs['alt'] === 'string' ? attrs['alt'].slice(0, 500) : '',
       };
+    case 'tableHeader':
+    case 'tableCell':
+      return attrs['align'] === 'right' ? { align: 'right' } : undefined;
+    case numbers: {
+      const short = (name: string) => (typeof attrs[name] === 'string' ? attrs[name] : '');
+      return {
+        sheet: short('sheet').slice(0, 300),
+        part: short('part').slice(0, 300),
+        name: short('name').slice(0, 300),
+      };
+    }
     default:
       return undefined;
   }
@@ -139,6 +152,10 @@ function block(node: DocNode, depth: number): DocNode[] {
     const inside = blocks(content, depth + 1);
     return inside.length > 0 ? [made(inside)] : [];
   }
+  if (type === numbers) {
+    const [table] = blocks(content, depth + 1).filter((one) => one.type === 'table');
+    return [made(table && [table])];
+  }
   const parts = holds[type];
   // What is not known is left out, but not what is in it.
   if (!parts) return blocks(content, depth + 1);
@@ -151,7 +168,8 @@ function block(node: DocNode, depth: number): DocNode[] {
       if (held.length === 0 || (one.type === 'listItem' && held[0]!.type !== 'paragraph')) {
         held.unshift(paragraph());
       }
-      return [{ type: one.type, content: held }];
+      const look = attrsOf(one);
+      return [{ type: one.type, ...(look && { attrs: look }), content: held }];
     });
   if (type === 'table' && inside.length > 0) {
     // Each row has as many cells as the longest one.
@@ -178,7 +196,7 @@ export function wordsIn(node: DocNode): string {
   if (node.type === 'hardBreak') return '\n';
   const inside = (node.content ?? []).map(wordsIn);
   if (node.type === 'tableRow') return `${inside.map((cell) => cell.trim()).join('  ')}\n`;
-  return withBlocks.includes(node.type) || node.type in holds
+  return withBlocks.includes(node.type) || node.type in holds || node.type === numbers
     ? inside.join('')
     : `${inside.join('')}\n`;
 }

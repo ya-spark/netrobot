@@ -193,10 +193,12 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
     </button>
   );
   const themes = [...Object.keys(slideThemes), ...(deck.own ? ['own'] : [])] as Deck['theme'][];
+  const follows = ['table', 'chart'].includes(slide.layout) ? slide.numbers : undefined;
   return (
     <Frame
       frame={frame}
       places={places}
+      putNumbers={(numbers) => edit({ numbers })}
       selection={{
         text: `Slide ${at + 1} is open.`,
         shown: words.openSlide(at + 1),
@@ -288,7 +290,9 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
               {...(!held && {
                 edit: (box: SlideBox) =>
                   // These are shown as they are, and changed below the slide.
-                  box.part === 'chart' || (box.part === 'picture' && slide.picture) ? undefined : (
+                  box.part === 'chart' ||
+                  (box.part === 'picture' && slide.picture) ||
+                  (box.part === 'table' && follows) ? undefined : (
                     <Part box={box} slide={slide} edit={edit} addPicture={addPicture} />
                   ),
               })}
@@ -297,10 +301,54 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
           <p className="quiet slide-note">
             {words.slideNumber(at + 1, slides.length)}. {words.slideTextNote}
           </p>
-          {!held && slide.layout === 'chart' && slide.chart && (
+          {!held && ['table', 'chart'].includes(slide.layout) && (
+            <p className="slide-buttons">
+              {follows && (
+                <>
+                  <span className="quiet">{follows.name}</span>
+                  <a className="button" href={`#/artefacts/${follows.sheet}`}>
+                    {words.openSheet}
+                  </a>
+                  <button
+                    type="button"
+                    title={words.stopFollowingNote}
+                    onClick={() => {
+                      const { numbers: _, ...rest } = slide;
+                      update({ slides: slides.map((one) => (one === slide ? rest : one)) });
+                    }}
+                  >
+                    {words.stopFollowing}
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => frame.openPane('numbers')}>
+                <Icon name="sheet" /> {words.fromSheet}
+              </button>
+            </p>
+          )}
+          {!held && follows && slide.layout === 'chart' && slide.chart && (
+            <label className="slide-field">
+              {words.chartType}
+              <select
+                value={slide.chart.type}
+                onChange={(event) =>
+                  edit({
+                    chart: { ...slide.chart!, type: event.target.value as SlideChart['type'] },
+                  })
+                }
+              >
+                {(['bar', 'line', 'pie'] as const).map((one) => (
+                  <option key={one} value={one}>
+                    {words.chartTypes[one]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!held && !follows && slide.layout === 'chart' && slide.chart && (
             <ChartNumbers chart={slide.chart} change={(chart) => edit({ chart }, 'chart')} />
           )}
-          {!held && slide.layout === 'table' && slide.table && (
+          {!held && !follows && slide.layout === 'table' && slide.table && (
             <TableButtons table={slide.table} change={(table) => edit({ table })} />
           )}
           {!held && slide.layout === 'picture' && slide.picture && (

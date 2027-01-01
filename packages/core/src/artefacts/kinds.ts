@@ -1,10 +1,11 @@
-import type { ArtefactContent, Deck, DocNode } from '@netrobot/api';
+import type { ArtefactContent, Deck, DocNode, Sheet } from '@netrobot/api';
 import { cleaned, emptyDocument, picturesIn, wordsIn } from './content.js';
 import { cleanDeck, deckText, deckWords, emptyDeck } from './deck.js';
 import { toMarkdown } from './markdown.js';
 import type { Picture } from './pictures.js';
+import { cleanSheet, emptySheet, sheetText, sheetWords, toCsv } from './sheet.js';
 
-export type ArtefactKind = 'document' | 'slides';
+export type ArtefactKind = 'document' | 'slides' | 'sheet';
 
 /** All that is not the same for every kind of artefact. */
 export interface Kind {
@@ -29,7 +30,7 @@ export interface Kind {
     content: ArtefactContent,
     pictures: Map<string, Picture>,
   ): Promise<Uint8Array>;
-  read(bytes: Uint8Array): Promise<{
+  read?(bytes: Uint8Array): Promise<{
     content: ArtefactContent;
     pictures: (Picture & { id: string })[];
     leftOut: string[];
@@ -60,9 +61,16 @@ const without = (node: DocNode, ids: string[]): DocNode => ({
   }),
 });
 
-// The kind of a row says which of the two its content is.
+// The kind of a row says which of these its content is.
 const doc = (content: ArtefactContent) => content as DocNode;
 const deck = (content: ArtefactContent) => content as Deck;
+const sheet = (content: ArtefactContent) => content as Sheet;
+
+/** All cells, each with its place. */
+const cellsIn = ({ tabs }: Sheet) =>
+  tabs.flatMap(({ id, cells }) =>
+    Object.entries(cells).map(([name, { in: typed, look }]) => [id, name, typed, look]),
+  );
 
 export const artefactKinds: Record<ArtefactKind, Kind> = {
   document: {
@@ -101,5 +109,18 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     write: async (name, content, pictures) =>
       (await import('./write-powerpoint.js')).writePowerPoint(name, deck(content), pictures),
     read: async (bytes) => (await import('./read-powerpoint.js')).readPowerPoint(bytes),
+  },
+  sheet: {
+    untitled: 'Untitled sheet',
+    ending: '.csv',
+    type: 'text/csv',
+    empty: emptySheet,
+    clean: cleanSheet,
+    words: (content) => sheetWords(sheet(content)),
+    text: (content) => sheetText(sheet(content)),
+    pictures: () => [],
+    withOnly: (content) => content,
+    differing: (before, after) => news(cellsIn(sheet(before)), cellsIn(sheet(after))),
+    write: async (_, content) => toCsv(sheet(content)),
   },
 };

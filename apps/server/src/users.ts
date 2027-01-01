@@ -29,6 +29,8 @@ export const commentPlace = {
     slideId: id,
     x: { type: 'number' },
     y: { type: 'number' },
+    tabId: id,
+    cells: { type: 'string', maxLength: 20 },
   },
 };
 

@@ -17,8 +17,10 @@ import type {
   Trail,
 } from '@netro-runtime/contracts';
 
+import type { Sheet } from './sheets.js';
 import type { Deck } from './slides.js';
 
+export * from './sheets.js';
 export * from './slides.js';
 export * from './comments.js';
 export * from './users.js';
@@ -554,7 +556,7 @@ export interface DocNode {
 /** Something the person and their agents write together. */
 export interface ArtefactRow {
   id: Id;
-  kind: 'document' | 'slides';
+  kind: 'document' | 'slides' | 'sheet';
   name: string;
   /** The folder it is sorted into. An empty one is none. */
   folder: string;
@@ -569,10 +571,10 @@ export interface ArtefactRow {
 }
 
 /** What an artefact is, whatever its kind. */
-export type ArtefactContent = DocNode | Deck;
+export type ArtefactContent = DocNode | Deck | Sheet;
 
 export type Artefact = ArtefactRow & {
-  /** A deck if its kind is "slides", and else a document. */
+  /** A deck if its kind is "slides", a sheet if it is "sheet", and else a document. */
   content: ArtefactContent;
   /** Whether it came from a file, which is kept. */
   hasOriginal: boolean;
