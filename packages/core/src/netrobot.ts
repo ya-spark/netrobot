@@ -24,6 +24,7 @@ import {
 import type { ActivityEntry, WorkflowRun } from '@netrobot/api';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
+import { Brands } from './services/brands.js';
 import { Artefacts, artefactWords, type Printer } from './services/artefacts.js';
 import { Comments } from './services/comments.js';
 import { Changes } from './services/changes.js';
@@ -127,6 +128,7 @@ export class NetroBot {
   /** Libraries of documents, and the tools for them. */
   readonly documents: Documents;
   /** Documents that the person and their agents write. */
+  readonly brands: Brands;
   readonly artefacts: Artefacts;
   /** What is said about them, and what agents would change for it. */
   readonly comments: Comments;
@@ -277,6 +279,7 @@ export class NetroBot {
       safety: () => this.plugins.use('safety'),
       main: (workspaceId) => this.main.id(workspaceId),
     });
+    this.brands = new Brands({ db, scopes, activity });
     this.artefacts = new Artefacts({
       db,
       scopes,
@@ -287,6 +290,7 @@ export class NetroBot {
       costs: () => this.costs,
       main: this.main,
       documents: this.documents,
+      brands: this.brands,
       changed: (id) => this.live.tell(id, 'content'),
       printer: () => this.printer,
       mail: () => this.mail,

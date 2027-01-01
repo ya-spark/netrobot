@@ -1,4 +1,4 @@
-import { boxesOf, type Deck, linesOf, lookOf, type Slide } from '@netrobot/api';
+import { boxesOf, brandPlaces, type Deck, linesOf, lookOf, type Slide } from '@netrobot/api';
 import pptx from 'pptxgenjs';
 import type PptxGen from 'pptxgenjs';
 import { type Picture, pictureSize } from './pictures.js';
@@ -9,6 +9,9 @@ const Pptx = pptx as unknown as typeof PptxGen.default;
 // eslint-disable-next-line no-control-regex
 const clean = (text: string) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '');
 const hex = (colour: string) => colour.slice(1).toUpperCase();
+
+const dataOf = ({ type, bytes }: Picture) =>
+  `${type};base64,${Buffer.from(bytes).toString('base64')}`;
 
 /** Text for a box, with its dots and what is bold. */
 function runsOf(text: string): PptxGen.default.TextProps[] {
@@ -38,7 +41,32 @@ export async function writePowerPoint(
   file.title = clean(name);
   file.author = 'NetroBot';
   file.company = '';
-  file.theme = { headFontFace: look.font, bodyFontFace: look.font };
+  file.theme = { headFontFace: look.headings, bodyFontFace: look.font };
+  const brand = deck.theme === 'brand' ? deck.brand : undefined;
+  const logo = brand?.logo === undefined ? undefined : pictures.get(brand.logo);
+  /** What every slide of a brand has. */
+  const marks = (layout: 'title' | 'quote' | 'text') => {
+    const { footer, logo: place } = brandPlaces(layout);
+    const all: PptxGen.default.SlideMasterProps['objects'] = [];
+    if (logo) {
+      const { width, height } = pictureSize(logo);
+      const scale = Math.min(place.w / width, place.h / height);
+      const [w, h] = [width * scale, height * scale];
+      all.push({
+        image: {
+          data: dataOf(logo),
+          // On the opening it begins where the title does, and else it ends at the right.
+          ...{ x: footer ? place.x + place.w - w : place.x, y: place.y + (place.h - h) / 2, w, h },
+        },
+      });
+    }
+    if (footer && brand?.footer) {
+      const { size, ...at } = footer;
+      const options = { ...at, fontSize: size, fontFace: look.font, color: hex(look.quiet) };
+      all.push({ text: { text: clean(brand.footer), options: { ...options, margin: 0 } } });
+    }
+    return all;
+  };
   // A real title on each slide, for the outline and for screen readers.
   for (const layout of ['title', 'quote', 'text'] as const) {
     const box = boxesOf({ ...blank, layout }).find(({ part }) => part === 'title')!;
@@ -47,6 +75,7 @@ export async function writePowerPoint(
       title: layout,
       background: { color: hex(look.back) },
       objects: [
+        ...marks(layout),
         { placeholder: { options: { name: 'title', type: 'title', x, y, w, h }, text: '' } },
       ],
     });
@@ -66,7 +95,10 @@ export async function writePowerPoint(
     for (const box of boxesOf(slide)) {
       const { part, x, y, w, h, size, bold, italic, quiet, align = 'top' } = box;
       const place = { x, y, w, h };
-      const letters = { fontFace: look.font, fontSize: size };
+      const letters = {
+        fontFace: part === 'title' ? look.headings : look.font,
+        fontSize: size,
+      };
       if (part === 'title' || part === 'text' || part === 'more') {
         const text = slide[part] ?? '';
         if (text.trim() === '') continue;
@@ -89,7 +121,7 @@ export async function writePowerPoint(
         const scale = Math.min(w / width, h / height);
         const [wide, high] = [width * scale, height * scale];
         page.addImage({
-          data: `${found.type};base64,${Buffer.from(found.bytes).toString('base64')}`,
+          data: dataOf(found),
           ...{ x: x + (w - wide) / 2, y: y + (h - high) / 2, w: wide, h: high },
           altText: clean(slide.picture!.alt),
         });

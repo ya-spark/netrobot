@@ -145,6 +145,25 @@ export interface NetroBotTables extends Tables {
     leftOut: string | null;
   };
 
+  /** Those that others start from, and that are not in the list themselves. */
+  artefactTemplates: { workspaceId: Id; artefactId: Id };
+
+  /** How what the person makes looks. */
+  brands: {
+    workspaceId: Id;
+    id: Id;
+    name: string;
+    at: Time;
+    /** Its colours, letters and last line, as JSON. */
+    look: string;
+    /** 1 for the one that new artefacts get. */
+    usual: number;
+    /** Another one each time the logo changes. */
+    logoId: Id | null;
+    logoType: string | null;
+    logo: Uint8Array | null;
+  };
+
   /** How an artefact was before. What one writes in a few minutes is one version. */
   artefactVersions: {
     workspaceId: Id;

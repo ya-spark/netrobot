@@ -1,4 +1,6 @@
-:root {
+/* The colours are worked out again on a page that stays light. */
+:root,
+.paper-holder.branded .paper {
   color-scheme: light dark;
   --back: light-dark(#f7f7f9, #131417);
   --side: light-dark(#ececf1, #0d0e10);
@@ -5559,4 +5561,177 @@ a.button.primary {
 .writing .tools .past,
 .writing > header .past {
   order: 0;
+}
+
+/* Brands. Their pages are as they are printed, also in a dark window, so that a logo is readable. */
+
+.paper-holder.branded .paper {
+  color-scheme: light;
+  color: var(--brand-text);
+  font-family: var(--brand-font);
+}
+
+.paper-holder.branded .paper :is(h1, h2, h3, h4) {
+  color: var(--brand-heads);
+  font-family: var(--brand-headings);
+}
+
+.paper-holder.branded .paper th {
+  background: color-mix(in oklab, var(--brand-accent) 12%, var(--card));
+}
+
+.paper-holder.branded .paper a {
+  color: var(--brand-heads);
+}
+
+.paper-holder.has-logo .paper::before {
+  content: '';
+  display: block;
+  height: 2.9rem;
+  margin: 0 0 1.8rem;
+  background: var(--brand-logo) left center / contain no-repeat;
+}
+
+.paper-holder.has-line .paper::after {
+  content: var(--brand-line);
+  position: absolute;
+  right: clamp(1.25rem, 8%, 4.5rem);
+  bottom: 1.6rem;
+  left: clamp(1.25rem, 8%, 4.5rem);
+  color: var(--quiet);
+  font-size: 0.82rem;
+}
+
+.brand-logo {
+  position: absolute;
+  object-fit: contain;
+  object-position: right center;
+}
+
+.brand-logo.opening {
+  object-position: left center;
+}
+
+.brand-line {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.brand-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.brand-head h2 {
+  margin: 0;
+}
+
+.brand-head img,
+.brand-logo-choice img {
+  max-width: 9rem;
+  max-height: 2.6rem;
+  padding: 0.25rem;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.brand-dots {
+  display: flex;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.brand-dots i {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.brand-logo-choice,
+.brand-colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.1rem;
+}
+
+.brand-colours {
+  padding: 0;
+  border: 0;
+}
+
+.brand-form .brand-colour {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.brand-form input[type='color'] {
+  width: 2.3rem;
+  height: 2.3rem;
+  min-height: 0;
+  padding: 0.15rem;
+}
+
+.brand-fonts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0 1rem;
+}
+
+.brand-sample {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.brand-sample .paper-holder {
+  grid-row: span 2;
+  overflow: hidden;
+}
+
+.brand-sample .paper {
+  padding: 1.5rem 1.4rem 3rem;
+  font-size: 0.8rem;
+}
+
+.brand-sample .slide {
+  border: 1px solid var(--line);
+}
+
+.past .list a.button {
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.past .list .button.plain,
+.past .list button.plain {
+  color: var(--text);
+}
+
+.card .notice[role='status'] {
+  color: inherit;
+}
+
+.of-templates h3 {
+  margin: 0.6rem 0.6rem 0.2rem;
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+
+.past .list .brand-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
 }

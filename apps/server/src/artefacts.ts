@@ -5,6 +5,7 @@ import {
   largestDocument,
   type NetroBot,
   type NewComment,
+  type Wanted,
 } from '@netrobot/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { commentPlace } from './users.js';
@@ -22,6 +23,8 @@ const body = (required: Record<string, object>, optional: Record<string, object>
     },
   },
 });
+/** Null comes first, as it would else be taken for an empty text. */
+const nullable = (schema: object) => ({ anyOf: [{ type: 'null' }, schema] });
 const large = { bodyLimit: 8 * 1024 * 1024 };
 
 type One = { Params: { id: string } };
@@ -62,23 +65,33 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   const artefacts = () => core().artefacts;
 
   routes.get('/api/artefacts', () => artefacts().list(me()));
-  routes.post<{ Body: { kind?: 'document' | 'slides' | 'sheet'; name?: string; folder?: string } }>(
+  routes.get('/api/artefacts/templates', () => artefacts().templates(me()));
+  routes.post<{ Body: Wanted & { name?: string; folder?: string } }>(
     '/api/artefacts',
-    body({}, { kind: { enum: ['document', 'slides', 'sheet'] }, name, folder }),
+    body(
+      {},
+      {
+        ...{ kind: { enum: ['document', 'slides', 'sheet'] }, name, folder, template: id },
+        brandId: nullable(id),
+        fill: {
+          type: 'object',
+          maxProperties: 100,
+          additionalProperties: { type: 'string', maxLength: 500 },
+        },
+      },
+    ),
     async (request) => ({ id: await artefacts().create(me(), request.body) }),
   );
   /** Reads a Word or PowerPoint file into a new one. */
-  routes.post<{ Querystring: { name?: string; folder?: string } }>(
+  routes.post<{ Querystring: { name?: string; folder?: string; template?: string } }>(
     '/api/artefacts/import',
     { bodyLimit: largestDocument },
     async (request) => {
-      const { name = '', folder } = request.query;
-      const { id, leftOut } = await artefacts().import(
-        me(),
-        name,
-        await received(request.body),
-        folder,
-      );
+      const { name = '', folder, template } = request.query;
+      const { id, leftOut } = await artefacts().import(me(), name, await received(request.body), {
+        ...(folder !== undefined && { folder }),
+        isTemplate: template === 'true',
+      });
       return { id, leftOut };
     },
   );
@@ -117,6 +130,17 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   routes.post<One>('/api/artefacts/:id/copy', async (request) => ({
     id: await artefacts().copy(me(), request.params.id),
   }));
+  routes.post<One>('/api/artefacts/:id/template', async (request) => ({
+    id: await artefacts().toTemplate(me(), request.params.id),
+  }));
+  routes.put<One & { Body: { brandId: string | null } }>(
+    '/api/artefacts/:id/brand',
+    body({ brandId: nullable(id) }),
+    async (request) => {
+      await artefacts().setBrand(me(), request.params.id, request.body.brandId);
+      return {};
+    },
+  );
 
   routes.get<One>('/api/artefacts/:id/versions', (request) =>
     artefacts().versions(me(), request.params.id),
@@ -214,6 +238,56 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
       return {};
     },
   );
+
+  const brands = () => core().brands;
+  const colour = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' };
+  const font = { type: 'string', maxLength: 60 };
+  const brand = body(
+    { name, accent: colour, text: colour, back: colour, headings: font, font },
+    { second: colour, footer: { type: 'string', maxLength: 200 } },
+  );
+  routes.get('/api/brands', () => brands().list(me()));
+  routes.post<{ Body: { name: string } }>('/api/brands', brand, async (request) => ({
+    id: await brands().save(me(), undefined, request.body),
+  }));
+  routes.put<One & { Body: { name: string } }>('/api/brands/:id', brand, async (request) => ({
+    id: await brands().save(me(), request.params.id, request.body),
+  }));
+  routes.delete<One>('/api/brands/:id', async (request) => {
+    await brands().delete(me(), request.params.id);
+    return {};
+  });
+  /** The one that new artefacts get. */
+  routes.put<{ Body: { brandId: string | null } }>(
+    '/api/brands/usual',
+    body({ brandId: nullable(id) }),
+    async (request) => {
+      await brands().setUsual(me(), request.body.brandId);
+      return {};
+    },
+  );
+  routes.post<One>('/api/brands/:id/restyle', async (request) => ({
+    changed: await artefacts().restyle(me(), request.params.id),
+  }));
+  routes.post<One>('/api/brands/:id/logo', { bodyLimit: largestDocument }, async (request) => {
+    await brands().setLogo(me(), request.params.id, await received(request.body));
+    return {};
+  });
+  routes.delete<One>('/api/brands/:id/logo', async (request) => {
+    await brands().setLogo(me(), request.params.id, undefined);
+    return {};
+  });
+  routes.get<One>('/api/brands/:id/logo', async (request, reply) => {
+    const { type, bytes } = await brands().logo(me(), request.params.id);
+    return (
+      reply
+        .header('x-content-type-options', 'nosniff')
+        // Its address is another one each time it changes.
+        .header('cache-control', 'private, max-age=31536000, immutable')
+        .type(type)
+        .send(Buffer.from(bytes))
+    );
+  });
 
   const comments = () => core().comments;
   type Thread = { Params: { id: string; threadId: string } };

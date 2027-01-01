@@ -818,13 +818,76 @@ export const words = {
     write: 'Can read, write and change them',
   },
   openArtefact: 'Open in Artefacts',
-  newDocument: 'New document',
-  newSlides: 'New slides',
   importFile: 'Import',
   importNote: 'A Word, PowerPoint or Excel file',
   artefactKinds: { all: 'Everything', document: 'Documents', slides: 'Slides', sheet: 'Sheets' },
   findArtefact: 'Search by name or text',
   allFolders: 'All',
+  newArtefact: 'New',
+  newOnes: { document: 'Empty document', slides: 'Empty slides', sheet: 'Empty sheet' },
+  ownTemplates: 'Your templates',
+  startingTemplates: 'Templates',
+  templateFile: 'Template from a file',
+  templateFileNote:
+    'Word, PowerPoint or Excel. Write {{Client}} or the like in it where something is to be filled in.',
+  noTemplate: 'This template does not exist any more.',
+  fillLater: 'What you leave empty stays marked in the text, and you can fill it in later.',
+  asInTemplate: 'As in the template',
+  makeIt: 'Make it',
+  changeTemplate: 'Change the template',
+  toTemplate: 'Save as a template',
+  toTemplateNote: 'Makes a copy that new ones can start from',
+  isTemplate: 'This is a template.',
+  isTemplateNote:
+    'New ones start as a copy of it. Write a name in double braces, such as {{Client}}, where something is to be filled in.',
+  useTemplate: 'Use it',
+  brand: 'Brand',
+  brands: 'Brands',
+  noBrand: 'None',
+  changeBrands: 'Change your brands',
+  brandsNote:
+    'Your logo, colours, letters and last line. New documents, slides and sheets get them by themselves, also those that your agents make.',
+  newBrand: 'New brand',
+  brandName: 'Name',
+  logo: 'Logo',
+  noLogo: 'No logo yet',
+  chooseLogo: 'Choose a logo',
+  otherLogo: 'Another logo',
+  brandColours: 'Colours',
+  mainColour: 'Main',
+  secondColour: 'Second',
+  slideBack: 'Behind slides',
+  hardToRead: 'These letters are hard to read on this background.',
+  headingFont: 'Letters of headings',
+  textFont: 'Letters of the text',
+  fontNote:
+    'Word and PowerPoint use these if they are on that computer. A PDF made here has similar ones in place of those it does not know.',
+  brandFooter: 'Last line of each page',
+  brandFooterSample: 'Acme Ltd, acme.com',
+  brandTitle: 'A title',
+  brandHead: 'A heading',
+  brandText: 'This is how text looks in what you and your agents make.',
+  brandChart: 'A chart',
+  usualBrand: 'For new ones',
+  makeUsual: 'Use for new ones',
+  notUsual: 'Stop using it for new ones',
+  brandUsed: (count: number) =>
+    count === 0
+      ? 'No artefact has it yet.'
+      : count === 1
+        ? 'One artefact has it.'
+        : `${count} artefacts have it.`,
+  restyleAsk: (count: number) =>
+    count === 1
+      ? 'The artefact that has this brand still looks as before. Change it too?'
+      : `The ${count} artefacts that have this brand still look as before. Change them too?`,
+  restyle: 'Change them',
+  leaveThem: 'Leave them',
+  restyled: (count: number) =>
+    count === 1 ? 'One artefact was changed.' : `${count} artefacts were changed.`,
+  deleteBrand: 'Delete',
+  confirmDeleteBrand: (name: string) =>
+    `Delete the brand "${name}"? What was made with it keeps its look.`,
   noArtefacts:
     'Nothing here yet. Start a document or slides, import a file, or ask Netro to make one.',
   nothingFound: 'Nothing fits.',
@@ -910,7 +973,6 @@ export const words = {
   commentOn: 'On',
   wholeArtefact: { document: 'the whole document', slides: 'all slides', sheet: 'the whole sheet' },
 
-  newSheet: 'New sheet',
   sheetCells: 'The cells of the sheet',
   allCells: 'Choose all cells',
   pullColumn: 'Pull to make the column wider or narrower',

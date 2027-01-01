@@ -1,6 +1,8 @@
 import {
   boxesOf,
+  brandPlaces,
   type Deck,
+  fontStack,
   linesOf,
   lookOf,
   type Slide,
@@ -228,15 +230,22 @@ export function Chart({
 
 /** Where the picture of an artefact is, for the one who is signed in. */
 type Source = (artefactId: string, pictureId: string) => string;
-const Source = createContext<Source>((artefactId, id) =>
+export const Source = createContext<Source>((artefactId, id) =>
   served(`/api/artefacts/${artefactId}/pictures/${id}`),
 );
 export const PicturesFrom = Source.Provider;
 
+const placed = ({ x, y, w, h }: Pick<SlideBox, 'x' | 'y' | 'w' | 'h'>) => ({
+  left: `${(x / slideSize.width) * 100}%`,
+  top: `${(y / slideSize.height) * 100}%`,
+  width: `${(w / slideSize.width) * 100}%`,
+  height: `${(h / slideSize.height) * 100}%`,
+});
+
 /** A slide, as large as the place it is in. What is written on it can be replaced to edit it. */
 export function SlideView(props: {
   artefactId: string;
-  deck: Pick<Deck, 'theme' | 'own'>;
+  deck: Pick<Deck, 'theme' | 'own' | 'brand'>;
   slide: Slide;
   /** Gives another way to show a part, such as a field to write in. */
   edit?: (box: SlideBox) => ReactNode;
@@ -244,6 +253,8 @@ export function SlideView(props: {
   const { artefactId, deck, slide, edit } = props;
   const look = lookOf(deck);
   const source = useContext(Source);
+  const brand = deck.theme === 'brand' ? deck.brand : undefined;
+  const places = brandPlaces(slide.layout);
   const inside = (box: SlideBox): ReactNode => {
     const { part, w, h } = box;
     const other = edit?.(box);
@@ -281,7 +292,7 @@ export function SlideView(props: {
         {
           background: look.back,
           color: look.text,
-          fontFamily: `"${look.font}", ${look.font === 'Georgia' ? 'serif' : 'Carlito, system-ui, sans-serif'}`,
+          fontFamily: fontStack(look.font),
           '--slide-line': look.line,
           '--slide-accent': look.accent,
         } as CSSProperties
@@ -293,15 +304,13 @@ export function SlideView(props: {
             key={box.part}
             className={`box-of in-${box.part} at-${box.align ?? 'top'}`}
             style={{
-              left: `${(box.x / slideSize.width) * 100}%`,
-              top: `${(box.y / slideSize.height) * 100}%`,
-              width: `${(box.w / slideSize.width) * 100}%`,
-              height: `${(box.h / slideSize.height) * 100}%`,
+              ...placed(box),
               fontSize: points(
                 box.part === 'table'
                   ? Math.max(9, Math.min(box.size, (box.h * 72) / (slide.table?.length || 1) / 2))
                   : box.size,
               ),
+              ...(box.part === 'title' && { fontFamily: fontStack(look.headings) }),
               ...(box.bold && { fontWeight: 650 }),
               ...(box.italic && { fontStyle: 'italic' }),
               ...(box.quiet && { color: look.quiet }),
@@ -310,6 +319,27 @@ export function SlideView(props: {
             {inside(box)}
           </div>
         ))}
+        {brand?.logo && (
+          <img
+            className={places.footer ? 'brand-logo' : 'brand-logo opening'}
+            src={source(artefactId, brand.logo)}
+            alt=""
+            draggable={false}
+            style={placed(places.logo)}
+          />
+        )}
+        {brand?.footer && places.footer && (
+          <div
+            className="brand-line"
+            style={{
+              ...placed(places.footer),
+              fontSize: points(places.footer.size),
+              color: look.quiet,
+            }}
+          >
+            {brand.footer}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -192,7 +192,11 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
       <Icon name={icon} />
     </button>
   );
-  const themes = [...Object.keys(slideThemes), ...(deck.own ? ['own'] : [])] as Deck['theme'][];
+  const themes = [
+    ...Object.keys(slideThemes),
+    ...(deck.own ? ['own'] : []),
+    ...(deck.brand ? ['brand'] : []),
+  ] as Deck['theme'][];
   const follows = ['table', 'chart'].includes(slide.layout) ? slide.numbers : undefined;
   return (
     <Frame
@@ -234,7 +238,7 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
           >
             {themes.map((one) => (
               <option key={one} value={one}>
-                {words.slideThemes[one]}
+                {one === 'brand' ? deck.brand!.name : words.slideThemes[one]}
               </option>
             ))}
           </select>

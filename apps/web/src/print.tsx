@@ -4,6 +4,7 @@ import {
   columnName,
   type Deck,
   type DocNode,
+  fontStack,
   isIn,
   rangeOf,
   type Sheet,
@@ -14,6 +15,7 @@ import {
 } from '@netrobot/api';
 import { Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { brandIn, inStyle, pageClass, pageStyle, SheetBrand } from './Branded.js';
 import { backOf, ChartView, lookOf, styleOf } from './Grid.js';
 import { PicturesFrom, SlideView } from './SlideView.js';
 import css from './style.css?inline';
@@ -104,7 +106,8 @@ html { font-size: 11pt; }
 .paper :is(tr, img, pre, blockquote) { break-inside: avoid; }
 .paper :is(p, li) { orphans: 2; widows: 2; }
 .paper img { max-height: 230mm; object-fit: contain; object-position: left; }
-.next-page { break-after: page; margin: 0; }`;
+.next-page { break-after: page; margin: 0; }
+.paper::after { display: none !important; }`;
 
 /** A slide as wide as the page, and nothing else on it. */
 const forSlides = `
@@ -129,6 +132,7 @@ const forSheet = (paper: PrintJob['paper']) => `
 html { font-size: 9.5pt; }
 h2 { margin: 0 0 3mm; font-size: 12pt; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sheet-logo { display: block; max-width: 50mm; max-height: 14mm; margin: 0 0 5mm; }
 :is(table, .charts) + h2 { break-before: page; }
 tr { break-inside: avoid; }
 td { padding: 1mm 1.6mm; border: 1px solid #dfe0e6; overflow-wrap: anywhere; }
@@ -213,6 +217,14 @@ function PrintedTab({ tab, isOnly }: { tab: SheetTab; isOnly: boolean }) {
 export function printPage({ kind, name, content, pictures, paper, notes }: PrintJob): string {
   const isDeck = kind === 'slides';
   const deck = content as Deck;
+  const brand = brandIn(content);
+  const logo = brand?.logo && pictures.get(brand.logo);
+  const line =
+    brand?.footer && !(isDeck && !notes)
+      ? `@page { @bottom-left { content: ${inStyle(brand.footer)}; font: 8pt ${fontStack(brand.font)}; color: #5b5f6a; }
+  @bottom-center { content: none; }
+  @bottom-right { content: counter(page) ' / ' counter(pages); font: 8pt Inter, sans-serif; color: #5b5f6a; } }`
+      : '';
   const page = (
     <html lang="en">
       <head>
@@ -234,15 +246,18 @@ export function printPage({ kind, name, content, pictures, paper, notes }: Print
                     ? forNotes(paper)
                     : forSlides
                   : forDocument(paper)
-            }`,
+            }${line}`,
           }}
         />
       </head>
       <body>
         {kind === 'sheet' ? (
-          (content as Sheet).tabs.map((tab, _, { length }) => (
-            <PrintedTab key={tab.id} tab={tab} isOnly={length === 1} />
-          ))
+          <SheetBrand value={brand}>
+            {logo && <img className="sheet-logo" src={logo} alt="" />}
+            {(content as Sheet).tabs.map((tab, _, { length }) => (
+              <PrintedTab key={tab.id} tab={tab} isOnly={length === 1} />
+            ))}
+          </SheetBrand>
         ) : isDeck ? (
           <PicturesFrom value={(_, id) => pictures.get(id) ?? ''}>
             {deck.slides.map((slide) => (
@@ -253,10 +268,12 @@ export function printPage({ kind, name, content, pictures, paper, notes }: Print
             ))}
           </PicturesFrom>
         ) : (
-          <div className="paper">
-            {(content as DocNode).content?.map((node, at) => (
-              <Part key={at} node={node} pictures={pictures} />
-            ))}
+          <div className={`paper-holder ${pageClass(brand)}`} style={pageStyle(brand, logo)}>
+            <div className="paper">
+              {(content as DocNode).content?.map((node, at) => (
+                <Part key={at} node={node} pictures={pictures} />
+              ))}
+            </div>
           </div>
         )}
       </body>

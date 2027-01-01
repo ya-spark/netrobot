@@ -41,6 +41,7 @@ import {
 } from 'react';
 import { Frame, type Page, useFrame } from './ArtefactFrame.js';
 import type { Places } from './Comments.js';
+import { SheetBrand } from './Branded.js';
 import { Drop } from './Drop.js';
 import { chosenRange, Grid, type Selection, sizeOf } from './Grid.js';
 import { Icon } from './Icon.js';
@@ -86,6 +87,9 @@ function useSheet(first: Sheet) {
   const [marks, setMarks] = useState<Record<string, string[]>>({});
   const [past, setPast] = useState<{ before: Sheet[]; after: Sheet[] }>({ before: [], after: [] });
   const now = useRef(first);
+  // Cells are calculated without it, so it is kept beside them.
+  const [brand, setBrand] = useState(first.brand);
+  const brandNow = useRef(brand);
   const [engine] = useState(calculator);
   useEffect(
     () => () => void engine.then((calculator) => calculator.close()).catch(() => undefined),
@@ -131,9 +135,11 @@ function useSheet(first: Sheet) {
   };
   const page = useMemo(
     (): Page => ({
-      read: () => now.current,
+      read: () => ({ ...now.current, ...(brandNow.current && { brand: brandNow.current }) }),
       show: (content, marks = []) => {
         const next = content as Sheet;
+        brandNow.current = next.brand;
+        setBrand(next.brand);
         setMarks(marks.length > 0 ? newCells(now.current, next) : {});
         if (sameCells(now.current, next)) put(next);
         else step(next);
@@ -143,7 +149,7 @@ function useSheet(first: Sheet) {
     }),
     [put, step],
   );
-  return { sheet, marks, held, change, go, past, page, engine };
+  return { sheet, brand, marks, held, change, go, past, page, engine };
 }
 
 const currencies = ['€', '$', '£', '₹'];
@@ -460,7 +466,7 @@ export function Tabs(props: {
 }
 
 export default function Sheets({ first, sheet: given }: { first: Artefact; sheet: Sheet }) {
-  const { sheet, marks, held: isLocked, change, go, past, page, engine } = useSheet(given);
+  const { sheet, brand, marks, held: isLocked, change, go, past, page, engine } = useSheet(given);
   const frame = useFrame(first, page);
   const { attempt, changed } = frame;
   const held = frame.held || isLocked;
@@ -1146,78 +1152,80 @@ export default function Sheets({ first, sheet: given }: { first: Artefact; sheet
           if (next !== field.current && next !== bar.current && !pointed.current) keep();
         }}
       >
-        <Grid
-          tab={tab}
-          selection={selection}
-          select={(next, by) => {
-            if (point(next, by)) return;
-            keep();
-            select(next);
-            focus();
-          }}
-          marked={[
-            ...(frame.pane === 'comments'
-              ? notedCells(frame.comments.value?.threads, tab, frame.thread, frame.openThread)
-              : []),
-            ...(frame.idea
-              ? (marks[tab.id] ?? []).map((cells) => ({ cells, className: 'new-cells' }))
-              : []),
-          ]}
-          resize={(column, width) =>
-            act([{ do: 'width', tabId: tab.id, column, width }], fitRows(tab, 1, mostRows))
-          }
-          resizeRow={(row, height) => act([{ do: 'height', tabId: tab.id, row, height }])}
-          fit={(column) => fitWidth(tab, column)}
-          {...(!held && {
-            fill: (to: string) => {
-              act([{ do: 'fill', tabId: tab.id, cells, to }]);
-              const all = rangeOf(to)!;
-              select({
-                anchor: { row: all.top, column: all.left },
-                end: { row: all.bottom, column: all.right },
-              });
-            },
-            charts: {
-              chosen: chartId,
-              choose: (id: string | undefined) => {
-                keep();
-                setChartId(id);
-                focus();
+        <SheetBrand value={brand}>
+          <Grid
+            tab={tab}
+            selection={selection}
+            select={(next, by) => {
+              if (point(next, by)) return;
+              keep();
+              select(next);
+              focus();
+            }}
+            marked={[
+              ...(frame.pane === 'comments'
+                ? notedCells(frame.comments.value?.threads, tab, frame.thread, frame.openThread)
+                : []),
+              ...(frame.idea
+                ? (marks[tab.id] ?? []).map((cells) => ({ cells, className: 'new-cells' }))
+                : []),
+            ]}
+            resize={(column, width) =>
+              act([{ do: 'width', tabId: tab.id, column, width }], fitRows(tab, 1, mostRows))
+            }
+            resizeRow={(row, height) => act([{ do: 'height', tabId: tab.id, row, height }])}
+            fit={(column) => fitWidth(tab, column)}
+            {...(!held && {
+              fill: (to: string) => {
+                act([{ do: 'fill', tabId: tab.id, cells, to }]);
+                const all = rangeOf(to)!;
+                select({
+                  anchor: { row: all.top, column: all.left },
+                  end: { row: all.bottom, column: all.right },
+                });
               },
-              change: putChart,
-              tools: chart && (
-                <ChartTools
-                  key={chart.id}
-                  chart={chart}
-                  change={putChart}
-                  remove={() => act([{ do: 'delete-chart', tabId: tab.id, chartId: chart.id }])}
-                />
-              ),
-            },
-          })}
-          onOpen={edit}
-          editor={
-            <input
-              ref={field}
-              className={draft ? 'typing' : ''}
-              // It is as wide as what is typed.
-              size={Math.max(8, (draft?.text.length ?? 0) + 2)}
-              aria-label={`${name}. ${words.whatIsTyped}`}
-              value={draft?.text ?? ''}
-              readOnly={held}
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="none"
-              onChange={(event) =>
-                setDraft({ text: event.target.value, moves: draft?.moves ?? true })
-              }
-              onKeyDown={typing}
-              onCopy={(event) => copy(event, false)}
-              onCut={(event) => copy(event, true)}
-              onPaste={paste}
-            />
-          }
-        />
+              charts: {
+                chosen: chartId,
+                choose: (id: string | undefined) => {
+                  keep();
+                  setChartId(id);
+                  focus();
+                },
+                change: putChart,
+                tools: chart && (
+                  <ChartTools
+                    key={chart.id}
+                    chart={chart}
+                    change={putChart}
+                    remove={() => act([{ do: 'delete-chart', tabId: tab.id, chartId: chart.id }])}
+                  />
+                ),
+              },
+            })}
+            onOpen={edit}
+            editor={
+              <input
+                ref={field}
+                className={draft ? 'typing' : ''}
+                // It is as wide as what is typed.
+                size={Math.max(8, (draft?.text.length ?? 0) + 2)}
+                aria-label={`${name}. ${words.whatIsTyped}`}
+                value={draft?.text ?? ''}
+                readOnly={held}
+                spellCheck={false}
+                autoComplete="off"
+                autoCapitalize="none"
+                onChange={(event) =>
+                  setDraft({ text: event.target.value, moves: draft?.moves ?? true })
+                }
+                onKeyDown={typing}
+                onCopy={(event) => copy(event, false)}
+                onCut={(event) => copy(event, true)}
+                onPaste={paste}
+              />
+            }
+          />
+        </SheetBrand>
         <div className="sheet-foot">
           <Tabs
             tabs={sheet.tabs}

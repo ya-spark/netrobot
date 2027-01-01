@@ -1,3 +1,4 @@
+import type { UsedBrand } from './brands.js';
 /** What the sheets of NetroBot are. calculator.ts works them out. */
 import type { SlideChart } from './slides.js';
 
@@ -89,6 +90,7 @@ export interface SheetName {
 export interface Sheet {
   tabs: SheetTab[];
   names?: SheetName[];
+  brand?: UsedBrand;
 }
 
 export interface Spot {

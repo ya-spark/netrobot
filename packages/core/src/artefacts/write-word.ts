@@ -1,5 +1,6 @@
-import type { DocNode } from '@netrobot/api';
+import { contrast, type DocNode } from '@netrobot/api';
 import * as docx from 'docx';
+import { brandOf } from './brand.js';
 import { type Picture, pictureSize } from './pictures.js';
 
 /** The width of the text on an A4 page, in pixels and in the units of Word. */
@@ -16,6 +17,8 @@ const headings = [
 const border = { style: docx.BorderStyle.SINGLE, size: 4, color: 'BFC5CC' };
 const borders = { top: border, bottom: border, left: border, right: border };
 
+const wordTypes: Record<string, 'png' | 'gif'> = { 'image/png': 'png', 'image/gif': 'gif' };
+
 /** Characters that XML cannot hold would make a file that Word does not open. */
 // eslint-disable-next-line no-control-regex
 const clean = (text: string) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '');
@@ -23,6 +26,18 @@ const clean = (text: string) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\
 type Around = Partial<
   Pick<docx.IParagraphOptions, 'indent' | 'border' | 'numbering' | 'alignment'>
 >;
+
+const logoOf = (logo: Picture) => {
+  const { width, height } = pictureSize(logo);
+  const scale = Math.min(200 / width, 44 / height);
+  return new docx.ImageRun({
+    ...{ type: wordTypes[logo.type] ?? 'jpg', data: logo.bytes },
+    transformation: {
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+    },
+  });
+};
 
 /** Makes a Word file, with the name above and the number below each page. */
 export async function writeWord(
@@ -169,7 +184,7 @@ export async function writeWord(
               ...around,
               children: [
                 new docx.ImageRun({
-                  type: ({ 'image/png': 'png', 'image/gif': 'gif' } as const)[found.type] ?? 'jpg',
+                  type: wordTypes[found.type] ?? 'jpg',
                   data: found.bytes,
                   transformation: {
                     width: Math.max(1, Math.round(width * scale)),
@@ -208,9 +223,14 @@ export async function writeWord(
   };
 
   const children = blocks(doc.content);
+  const brand = brandOf('document', doc);
+  const hex = (colour: string) => colour.slice(1).toUpperCase();
+  const isClear = brand && contrast(brand.accent, '#ffffff') >= 3;
+  const headColour = brand ? hex(isClear ? brand.accent : brand.text) : '1F2937';
+  const logo = brand?.logo === undefined ? undefined : pictures.get(brand.logo);
   const small = { size: 18, color: '6B7280' };
   const heading = (size: number, before: number) => ({
-    run: { size, bold: true, color: '1F2937', font: 'Calibri' },
+    run: { size, bold: true, color: headColour, font: brand?.headings ?? 'Calibri' },
     paragraph: { spacing: { before, after: 120 }, keepNext: true },
   });
   const file = new docx.Document({
@@ -220,7 +240,11 @@ export async function writeWord(
     styles: {
       default: {
         document: {
-          run: { font: 'Calibri', size: 22 },
+          run: {
+            font: brand?.font ?? 'Calibri',
+            size: 22,
+            ...(brand && { color: hex(brand.text) }),
+          },
           paragraph: { spacing: { after: 140, line: 276, lineRule: docx.LineRuleType.AUTO } },
         },
         heading1: heading(36, 360),
@@ -235,7 +259,11 @@ export async function writeWord(
         headers: {
           default: new docx.Header({
             children: [
-              new docx.Paragraph({ children: [new docx.TextRun({ ...small, text: clean(name) })] }),
+              logo
+                ? new docx.Paragraph({ spacing: { after: 240 }, children: [logoOf(logo)] })
+                : new docx.Paragraph({
+                    children: [new docx.TextRun({ ...small, text: clean(name) })],
+                  }),
             ],
           }),
         },
@@ -243,8 +271,16 @@ export async function writeWord(
           default: new docx.Footer({
             children: [
               new docx.Paragraph({
-                alignment: docx.AlignmentType.CENTER,
-                children: [new docx.TextRun({ ...small, children: [docx.PageNumber.CURRENT] })],
+                alignment: brand?.footer ? docx.AlignmentType.LEFT : docx.AlignmentType.CENTER,
+                ...(brand?.footer && {
+                  tabStops: [{ type: docx.TabStopType.RIGHT, position: pageWidth.twips }],
+                }),
+                children: [
+                  ...(brand?.footer
+                    ? [new docx.TextRun({ ...small, text: `${clean(brand.footer)}\t` })]
+                    : []),
+                  new docx.TextRun({ ...small, children: [docx.PageNumber.CURRENT] }),
+                ],
               }),
             ],
           }),
