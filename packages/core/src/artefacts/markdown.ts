@@ -1,13 +1,23 @@
 import type { DocNode } from '@netrobot/api';
 import { marked, type Token, type Tokens } from 'marked';
 import { decoded } from '../documents/extract.js';
-import { cleaned, paragraph, safeLink } from './content.js';
+import { cleaned, paragraph, safeLink, wordsIn } from './content.js';
 
 type Marks = NonNullable<DocNode['marks']>;
 
 /** How agents write a page break, on a line of its own. */
 const pageBreak = '\\newpage';
 const picture = 'picture:';
+/** Cells of a sheet: its id or name, and the id of the part or cells such as "Prices!B2:C5". */
+const numbers = 'numbers:';
+
+const safely = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
 
 function inline(tokens: Token[], marks: Marks = []): DocNode[] {
   const text = (value: string): DocNode[] =>
@@ -36,6 +46,10 @@ function inline(tokens: Token[], marks: Marks = []): DocNode[] {
       }
       case 'image': {
         const { href, text: alt } = token as Tokens.Image;
+        if (href.startsWith(numbers)) {
+          const [sheet = '', ...part] = decoded(safely(href.slice(numbers.length))).split('/');
+          return [{ type: 'numbers', attrs: { sheet, part: part.join('/'), name: '' } }];
+        }
         // One from a website is left out, as loading it could tell the website something.
         return href.startsWith(picture)
           ? [{ type: 'picture', attrs: { id: href.slice(picture.length), alt } }]
@@ -67,7 +81,7 @@ function paragraphs(parts: DocNode[]): DocNode[] {
     line = [];
   };
   for (const part of parts) {
-    if (part.type !== 'picture') line.push(part);
+    if (part.type !== 'picture' && part.type !== 'numbers') line.push(part);
     else {
       end();
       all.push(part);
@@ -252,6 +266,15 @@ export function blockText(node: DocNode): string {
     }
     case 'picture':
       return `![${escaped(String(attrs['alt'] ?? ''))}](${picture}${String(attrs['id'])})`;
+    case 'numbers': {
+      const cells = (content[0]?.content ?? []).map((row) =>
+        (row.content ?? []).map((cell) => wordsIn(cell).trim()).join(' | '),
+      );
+      const shows = `${String(attrs['name'])} shows now: ${cells.join(' / ')}`;
+      const text = escaped(shows.replace(/\s+/g, ' ').slice(0, 3000));
+      const to = [attrs['sheet'], attrs['part']].map((one) => encodeURIComponent(String(one)));
+      return `![${text}](${numbers}${to.join('/')})`;
+    }
     case 'pageBreak':
       return pageBreak;
     case 'horizontalRule':

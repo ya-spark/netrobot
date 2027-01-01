@@ -1,3 +1,4 @@
+import { rangeName, rangeOf } from '@netrobot/api';
 import type {
   ArtefactComment,
   CommentThread,
@@ -5,6 +6,7 @@ import type {
   SharedArtefact,
   SharedComments,
   SharedRow,
+  Sheet,
 } from '@netrobot/api';
 import type { JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -12,10 +14,12 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { since } from './Artefacts.js';
 import { type Places, Thread } from './Comments.js';
+import { chosenRange, Grid, type Selection } from './Grid.js';
 import { Icon } from './Icon.js';
 import { useLive } from './live-artefact.js';
 import { Pane } from './Pane.js';
 import { useSlidePlaces, useWordPlaces } from './places.js';
+import { cellPlaces, notedCells, Tabs } from './Sheets.js';
 import { Present } from './Slides.js';
 import { SlideView } from './SlideView.js';
 import { words } from './words.js';
@@ -69,6 +73,7 @@ export default function SharedPage({ id }: { id: string }) {
     );
   }
   const shown = { artefact: value, comments: comments.value, reload: comments.reload };
+  if (value.kind === 'sheet') return <SharedSheet {...shown} />;
   return value.kind === 'slides' ? <SharedSlides {...shown} /> : <SharedDocument {...shown} />;
 }
 
@@ -196,7 +201,9 @@ function TheirComments(
           {places.choose}
           <textarea
             aria-label={words.newComment}
-            placeholder={places.choose ? words.newComment : words.newCommentOnWords}
+            placeholder={
+              places.choose || places.next.place.cells ? words.newComment : words.newCommentOnWords
+            }
             rows={2}
             maxLength={8000}
             value={text}
@@ -333,6 +340,42 @@ function SharedSlides(props: Shown) {
       {presents && (
         <Present id={artefact.id} deck={deck} start={at} end={() => setPresents(false)} />
       )}
+    </Around>
+  );
+}
+
+const first: Selection = { anchor: { row: 1, column: 1 }, end: { row: 1, column: 1 } };
+
+/** What the cells show. How it was calculated is not sent here. */
+function SharedSheet(props: Shown) {
+  const { artefact, comments } = props;
+  const { tabs } = artefact.content as Sheet;
+  const [isOpen, setOpen] = useState(false);
+  const [chosen, choose] = useState<string>();
+  const [tabId, setTabId] = useState(tabs[0]!.id);
+  const [selection, setSelection] = useState(first);
+  const tab = tabs.find(({ id }) => id === tabId) ?? tabs[0]!;
+  const places = cellPlaces({
+    ...{ tabs, tab, range: rangeName(chosenRange(selection)) },
+    show: (tabId, cells) => {
+      const range = rangeOf(cells);
+      if (!range) return;
+      setTabId(tabId);
+      setSelection({
+        anchor: { row: range.top, column: range.left },
+        end: { row: range.bottom, column: range.right },
+      });
+    },
+  });
+  const noted = isOpen ? notedCells(comments?.threads, tab, chosen, choose) : [];
+  return (
+    <Around {...props} {...{ places, isOpen, setOpen, chosen, choose }}>
+      <div className="sheet-desk" role="group" aria-label={words.sheetCells}>
+        <Grid tab={tab} selection={selection} select={setSelection} marked={noted} />
+        <div className="sheet-foot">
+          <Tabs tabs={tabs} open={tab.id} choose={setTabId} />
+        </div>
+      </div>
     </Around>
   );
 }

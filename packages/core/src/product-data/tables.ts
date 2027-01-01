@@ -131,7 +131,7 @@ export interface NetroBotTables extends Tables {
   artefacts: {
     workspaceId: Id;
     id: Id;
-    kind: 'document' | 'slides';
+    kind: 'document' | 'slides' | 'sheet';
     name: string;
     folder: string;
     revision: number;

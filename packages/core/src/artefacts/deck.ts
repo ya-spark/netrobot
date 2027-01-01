@@ -63,6 +63,14 @@ function tableFrom(value: unknown): string[][] {
   return rows.map((row) => [...row, ...Array<string>(wide - row.length).fill('')]);
 }
 
+function numbersFrom(value: unknown): Pick<Slide, 'numbers'> {
+  const { sheet, part, cells, name } = given(value);
+  const which = part ?? cells;
+  if (typeof sheet !== 'string' || typeof which !== 'string' || !sheet || !which) return {};
+  const ref = { sheet: sheet.slice(0, 300), part: which.slice(0, 300) };
+  return { numbers: { ...ref, ...(typeof name === 'string' && { name: name.slice(0, 300) }) } };
+}
+
 /** One slide with only what the editor and the file know, whoever it came from. */
 export function cleanSlide(value: unknown): Slide {
   const slide = given(value);
@@ -82,6 +90,7 @@ export function cleanSlide(value: unknown): Slide {
     ...((slide['chart'] !== undefined || layout === 'chart') && {
       chart: chartFrom(slide['chart']),
     }),
+    ...numbersFrom(slide['numbers']),
     notes: text(slide['notes']),
   };
 }
@@ -143,7 +152,7 @@ export const deckWords = ({ slides }: Deck): string =>
 
 /** As an agent reads and writes it: without what is empty, and without its id. */
 function shortSlide(slide: Slide): string {
-  const { id: _, layout, table, chart, picture, more, ...rest } = slide;
+  const { id: _, layout, table, chart, picture, more, numbers, ...rest } = slide;
   const said = Object.entries(rest).filter(([, value]) => value !== '');
   return JSON.stringify({
     layout,
@@ -151,6 +160,7 @@ function shortSlide(slide: Slide): string {
     ...(layout === 'two' && { more }),
     ...(layout === 'table' && { table }),
     ...(layout === 'chart' && { chart }),
+    ...(numbers && (layout === 'table' || layout === 'chart') && { numbers }),
     ...(picture && layout === 'picture' && { picture }),
   });
 }

@@ -6,10 +6,13 @@ import {
   boxesOf,
   type CommentPlace,
   type Deck,
+  type DocNode,
   type SharedAccess,
   type SharedArtefact,
   type SharedComments,
   type SharedRow,
+  type Sheet,
+  shownIn,
   type Slide,
 } from '@netrobot/api';
 import type { Selectable } from 'kysely';
@@ -18,7 +21,7 @@ import type { Picture } from '../artefacts/pictures.js';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
 import type { Artefacts } from './artefacts.js';
-import type { Comments } from './comments.js';
+import { type Comments, placed } from './comments.js';
 import type { Live } from './live.js';
 import { stateOf, type UserRow, type Users } from './users.js';
 
@@ -46,9 +49,38 @@ function seenSlide(slide: Slide): Slide {
   };
 }
 
+/** What the cells show, and not how it was calculated. */
+const seenSheet = ({ tabs }: Sheet): Sheet => ({
+  tabs: tabs.map(({ id, name, widths, cells }) => ({
+    ...{ id, name },
+    ...(widths && { widths }),
+    cells: Object.fromEntries(
+      Object.entries(cells).map(([at, cell]) => {
+        const out = shownIn(cell);
+        return [
+          at,
+          {
+            ...(out && { out }),
+            ...(cell.is && { is: cell.is }),
+            ...(cell.look && { look: cell.look }),
+          },
+        ];
+      }),
+    ),
+  })),
+});
+
+/** Without where the numbers in it come from. */
+const seenPart = (node: DocNode): DocNode => ({
+  ...node,
+  ...(node.type === 'numbers' && { attrs: { sheet: '', part: '', name: '' } }),
+  ...(node.content && { content: node.content.map(seenPart) }),
+});
+
 /** What users get of an artefact. Nothing that is not to be seen on it is sent to them. */
 export function seenContent(kind: ArtefactKind, content: ArtefactContent): ArtefactContent {
-  if (kind !== 'slides') return content;
+  if (kind === 'sheet') return seenSheet(content as Sheet);
+  if (kind === 'document') return seenPart(content as DocNode);
   const deck = content as Deck;
   return { ...deck, slides: deck.slides.map(seenSlide) };
 }
@@ -208,7 +240,8 @@ export class Shares {
       threads: threads.map(({ place, comments, ...thread }) => ({
         ...thread,
         // Words that the owner has taken out are not told here either.
-        place: place.quote && !all.includes(letters(place.quote)) ? { quote: '' } : place,
+        place:
+          place.quote && !all.includes(letters(place.quote)) ? { quote: '' } : placed(place, row),
         comments: comments.map(({ id, at, text, userId: by, agentId, byName }) => ({
           ...{ id, at, text },
           by: by === 'owner' ? owner : byName,

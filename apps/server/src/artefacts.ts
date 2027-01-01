@@ -62,9 +62,9 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   const artefacts = () => core().artefacts;
 
   routes.get('/api/artefacts', () => artefacts().list(me()));
-  routes.post<{ Body: { kind?: 'document' | 'slides'; name?: string; folder?: string } }>(
+  routes.post<{ Body: { kind?: 'document' | 'slides' | 'sheet'; name?: string; folder?: string } }>(
     '/api/artefacts',
-    body({}, { kind: { enum: ['document', 'slides'] }, name, folder }),
+    body({}, { kind: { enum: ['document', 'slides', 'sheet'] }, name, folder }),
     async (request) => ({ id: await artefacts().create(me(), request.body) }),
   );
   /** Reads a Word or PowerPoint file into a new one. */

@@ -103,6 +103,9 @@ function List() {
         <button type="button" className="primary" disabled={busy} onClick={() => make('slides')}>
           <Icon name="plus" /> {words.newSlides}
         </button>
+        <button type="button" className="primary" disabled={busy} onClick={() => make('sheet')}>
+          <Icon name="plus" /> {words.newSheet}
+        </button>
       </div>
       <p className="quiet">{words.artefactsNote}</p>
       {problem && <p className="notice">{problem}</p>}
@@ -124,6 +127,7 @@ function List() {
             <option value="">{words.artefactKinds.all}</option>
             <option value="document">{words.artefactKinds.document}</option>
             <option value="slides">{words.artefactKinds.slides}</option>
+            <option value="sheet">{words.artefactKinds.sheet}</option>
           </select>
           {folders.length > 0 &&
             [undefined, ...folders].map((one) => (

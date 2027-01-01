@@ -9,11 +9,13 @@ import {
   type CommentPlace,
   type CommentThread,
   type Deck,
+  type Sheet,
   slideSize,
 } from '@netrobot/api';
 import type { Selectable } from 'kysely';
 import { editsIn, withEdits } from '../artefacts/edits.js';
 import { type ArtefactKind, artefactKinds } from '../artefacts/kinds.js';
+import { partIn } from '../artefacts/sheet.js';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
 import { type Artefacts, howToChange } from './artefacts.js';
@@ -39,14 +41,25 @@ const gone = () => new PluginFailure('not_found', 'That comment does not exist.'
 
 /** Only what is known, and no more of it than is useful. */
 function cleanPlace(given: CommentPlace): CommentPlace {
-  const { quote, before, slideId, x, y } = given;
+  const { quote, before, slideId, x, y, partId } = given;
   const share = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 1000) / 1000;
   return {
     ...(quote?.trim() && { quote: quote.slice(0, 2000) }),
     ...(quote?.trim() && before && { before: before.slice(-60) }),
+    ...(partId && { partId: partId.slice(0, 60) }),
     ...(slideId && { slideId: slideId.slice(0, 60) }),
     ...(slideId && typeof x === 'number' && typeof y === 'number' && { x: share(x), y: share(y) }),
   };
+}
+
+/** With the cells it is about, which rows above them can have moved. */
+export function placed(
+  place: CommentPlace,
+  { kind, content }: Pick<ArtefactLike, 'kind' | 'content'>,
+): CommentPlace {
+  if (kind !== 'sheet' || !place.partId) return place;
+  const now = partIn(JSON.parse(content) as Sheet, place.partId);
+  return { ...place, cells: now?.cells ?? '', ...(now && { tabId: now.tab.id }) };
 }
 
 /** Where a comment is, in words for the agent. */
@@ -54,6 +67,12 @@ function whereIs(place: CommentPlace, kind: ArtefactKind, content: ArtefactConte
   if (place.quote) {
     const before = place.before?.split('\n').at(-1)?.trim();
     return `On these words: "${place.quote}"${before ? `, which come after "${before}"` : ''}`;
+  }
+  if (kind === 'sheet' && place.partId) {
+    const tab = (content as Sheet).tabs.find(({ id }) => id === place.tabId);
+    return place.cells && tab
+      ? `On ${place.cells} in the tab "${tab.name}"`
+      : 'On cells that are gone';
   }
   if (kind !== 'slides' || !place.slideId) return 'On all of it';
   const { slides } = content as Deck;
@@ -75,7 +94,7 @@ function whereIs(place: CommentPlace, kind: ArtefactKind, content: ArtefactConte
 
 const rules = (
   kind: ArtefactKind,
-) => `Someone wrote a ${kind === 'slides' ? 'presentation' : 'document'} and \
+) => `Someone wrote a ${kind === 'slides' ? 'presentation' : kind} and \
 sends you comments on it. Go through them one by one. For each comment answer in exactly these \
 tags, and write nothing outside of them:
 <answer comment="1">
@@ -107,7 +126,8 @@ export class Comments {
   constructor(private readonly options: CommentsOptions) {}
 
   async list(scope: Scope, artefactId: Id): Promise<ArtefactComments> {
-    const { workspaceId } = await this.options.artefacts.row(scope, artefactId);
+    const row = await this.options.artefacts.row(scope, artefactId);
+    const { workspaceId } = row;
     const { db } = this.options;
     const threads = await db
       .selectFrom('artefactThreads')
@@ -126,7 +146,7 @@ export class Comments {
     return {
       threads: threads.map(({ id, place, resolved }): CommentThread => ({
         id,
-        place: JSON.parse(place) as CommentPlace,
+        place: placed(JSON.parse(place) as CommentPlace, row),
         resolved: resolved === 1,
         comments: rows.filter(({ threadId }) => threadId === id).map((row) => shown(row, scope)),
       })),
@@ -232,9 +252,13 @@ export class Comments {
     } else if ((await this.count('artefactThreads', { workspaceId, artefactId })) >= mostThreads) {
       throw invalid('There are too many comments here. Delete some first.');
     }
+    const { cells, tabId } = given.place ?? {};
+    const partId = cells
+      ? await this.options.artefacts.placeIn({ workspaceId, id: artefactId }, tabId, cells)
+      : undefined;
     await db.transaction().execute(async (db) => {
       if (given.threadId === undefined) {
-        const place = JSON.stringify(cleanPlace(given.place ?? {}));
+        const place = JSON.stringify(cleanPlace(partId ? { partId } : (given.place ?? {})));
         await db
           .insertInto('artefactThreads')
           .values({ workspaceId, id: threadId, artefactId, at, place, resolved: 0 })
@@ -412,7 +436,7 @@ export class Comments {
       const { edits, missed } = editsIn(kind, content, inside);
       const said =
         /<say>([\s\S]*?)(?:<\/say>|$)/.exec(inside)?.[1] ??
-        inside.replace(/<(old|new|slide|add|remove)\b[\s\S]*/, '');
+        inside.replace(/<(old|new|slide|add|remove|change)\b[\s\S]*/, '');
       const text = [
         said.trim() || (edits.length > 0 ? 'I would change this.' : 'I have no change for this.'),
         ...(missed > 0 ? ['Some of the changes did not fit and were left out.'] : []),

@@ -28,6 +28,8 @@ export interface Slide {
   picture?: { id: string; alt: string };
   table?: string[][];
   chart?: SlideChart;
+  /** The cells of a sheet that its table or chart follows. */
+  numbers?: { sheet: string; part: string; name?: string };
   /** For the one who speaks. */
   notes: string;
 }

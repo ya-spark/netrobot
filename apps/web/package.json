@@ -9,6 +9,7 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@ironcalc/wasm": "^0.10.0",
     "@netro-auth/core": "0.1.0",
     "@netro-gateway/core": "0.1.0",
     "@netro-runtime/contracts": "0.1.0",

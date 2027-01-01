@@ -822,7 +822,7 @@ export const words = {
   newSlides: 'New slides',
   importFile: 'Import',
   importNote: 'A Word or PowerPoint file',
-  artefactKinds: { all: 'Everything', document: 'Documents', slides: 'Slides' },
+  artefactKinds: { all: 'Everything', document: 'Documents', slides: 'Slides', sheet: 'Sheets' },
   findArtefact: 'Search by name or text',
   allFolders: 'All',
   noArtefacts:
@@ -854,7 +854,7 @@ export const words = {
   goBackToVersion: 'Go back to this version',
   backToNow: 'Back to now',
   downloadIt: 'Download',
-  ownFile: { document: 'Word', slides: 'PowerPoint' },
+  ownFile: { document: 'Word', slides: 'PowerPoint', sheet: 'Table of text (CSV)' },
   pdfOn: { a4: 'PDF, A4', letter: 'PDF, US Letter' },
   pdfFile: 'PDF',
   pdfNotes: { a4: 'PDF with my notes, A4', letter: 'PDF with my notes, US Letter' },
@@ -871,6 +871,7 @@ export const words = {
   ownCanChange: {
     document: 'Word, which they can change',
     slides: 'PowerPoint, which they can change',
+    sheet: 'Table of text (CSV)',
   },
   sendingMail: 'Sending…',
   sentTo: (to: string) => `Sent to ${to}.`,
@@ -892,11 +893,12 @@ export const words = {
   askIdeas: {
     document: ['Fix spelling and grammar', 'Make it shorter', 'Suggest what is missing'],
     slides: ['Fix spelling and grammar', 'Use fewer words', 'Write notes for the speaker'],
+    sheet: ['Add a total', 'Show the numbers as money', 'Look for mistakes in the formulas'],
   },
   aboutPart: 'About',
   netroWrites: 'Netro is writing…',
-  netroChanged: (count: number, kind: 'document' | 'slides') => {
-    const what = kind === 'slides' ? 'slide' : 'part';
+  netroChanged: (count: number, kind: 'document' | 'slides' | 'sheet') => {
+    const what = { document: 'part', slides: 'slide', sheet: 'cell' }[kind];
     if (count === 0) return 'Netro took something out.';
     return count === 1
       ? `Netro changed one ${what}. It is marked.`
@@ -905,7 +907,64 @@ export const words = {
   comments: 'Comments',
   commentsCount: (count: number) => `Comments, ${count} open`,
   commentOn: 'On',
-  wholeArtefact: { document: 'the whole document', slides: 'all slides' },
+  wholeArtefact: { document: 'the whole document', slides: 'all slides', sheet: 'the whole sheet' },
+
+  newSheet: 'New sheet',
+  sheetCells: 'The cells of the sheet',
+  allCells: 'Choose all cells',
+  pullColumn: 'Pull to make the column wider or narrower',
+  cellShows: (name: string, shown: string) => `${name}: ${shown || 'empty'}`,
+  whatIsTyped: 'What is typed in the cell',
+  cellHint: 'A number, words, or a formula such as =A1+A2',
+  numberLook: 'How numbers are shown',
+  numberLooks: {
+    general: 'As typed',
+    number: 'Number',
+    percent: 'Percent',
+    date: 'Date',
+    other: 'Another format',
+  },
+  moreDecimals: 'One more digit after the point',
+  fewerDecimals: 'One digit less after the point',
+  alignments: { left: 'To the left', center: 'In the middle', right: 'To the right' },
+  addSum: 'Add up the numbers above or to the left',
+  rowsAndColumns: 'Rows and columns',
+  rowAbove: 'Add a row above',
+  rowBelow: 'Add a row below',
+  columnBefore: 'Add a column to the left',
+  columnAfter: 'Add a column to the right',
+  takeRows: (count: number) => (count === 1 ? 'Delete the row' : `Delete ${count} rows`),
+  takeColumns: (count: number) => (count === 1 ? 'Delete the column' : `Delete ${count} columns`),
+  sumOf: 'Sum',
+  averageOf: 'Average',
+  countOf: 'Count',
+  sheetProblem: (code: string) =>
+    ({
+      '#DIV/0!': 'This divides by zero, or by an empty cell.',
+      '#CIRC!': 'This formula uses its own result. Take its own cell out of it.',
+      '#NAME?': 'There is a name in it that is not known. Look at the spelling.',
+      '#REF!': 'It uses a cell that was deleted.',
+      '#VALUE!': 'It calculates with words where there should be a number.',
+      '#N/A': 'What it looks for is not there.',
+      '#NUM!': 'The number is too large, or can not be calculated.',
+      '#SPILL!': 'There is no room for all of its results. Empty the cells beside or below it.',
+    })[code] ?? 'This formula can not be calculated.',
+  sheetNumbers: 'Numbers from a sheet',
+  sheetNumbersNote:
+    'Choose the cells. They are shown here as they are in the sheet, and change with it.',
+  whichSheet: 'Which sheet',
+  noSheets: 'There are no sheets yet. Make one under Artefacts first.',
+  putCells: (cells: string) => `Put in ${cells}`,
+  fromSheet: 'From a sheet',
+  openSheet: 'Open the sheet',
+  stopFollowing: 'Keep these numbers',
+  stopFollowingNote: 'They stay as they are, and no longer change with the sheet.',
+  cellLook: 'Changes how they look',
+  rowsCome: (what: 'rows' | 'columns', count: number, at: string) =>
+    `Adds ${count} ${count === 1 ? what.slice(0, -1) : what} before ${at}`,
+  rowsGo: (what: 'rows' | 'columns', count: number, at: string) =>
+    `Deletes ${count} ${count === 1 ? what.slice(0, -1) : what} from ${at} on`,
+
   newComment: 'Write a comment',
   newCommentOnWords: 'Write a comment. Select words first to comment on them.',
   addComment: 'Comment',

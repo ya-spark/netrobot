@@ -45,6 +45,51 @@ const pageBreak = Node.create({
   renderHTML: () => ['div', { 'data-page-break': '', 'data-label': words.pageBreak }],
 });
 
+/** Cells of a sheet. The server keeps the table in it as the sheet is, so nobody writes in it. */
+const numbers = Node.create({
+  name: 'numbers',
+  group: 'block',
+  content: 'table?',
+  atom: true,
+  isolating: true,
+  draggable: true,
+  addAttributes: () => {
+    const attribute = (name: string) => ({
+      default: '',
+      parseHTML: (element: HTMLElement) => element.getAttribute(`data-${name}`) ?? '',
+      renderHTML: (attrs: Record<string, unknown>) => ({ [`data-${name}`]: String(attrs[name]) }),
+    });
+    return { sheet: attribute('sheet'), part: attribute('part'), name: attribute('name') };
+  },
+  parseHTML: () => [{ tag: 'div[data-numbers]' }],
+  renderHTML: ({ node, HTMLAttributes }) => [
+    'div',
+    mergeAttributes(HTMLAttributes, {
+      'data-numbers': '',
+      contenteditable: 'false',
+      title: String(node.attrs['name']),
+    }),
+    0,
+  ],
+});
+
+/** Numbers stand at the right of their cell. */
+const sides = Extension.create({
+  name: 'sides',
+  addGlobalAttributes: () => [
+    {
+      types: ['tableCell', 'tableHeader'],
+      attributes: {
+        align: {
+          default: null,
+          parseHTML: (cell) => cell.getAttribute('data-align'),
+          renderHTML: ({ align }) => (align ? { 'data-align': String(align) } : {}),
+        },
+      },
+    },
+  ],
+});
+
 const marked = new PluginKey<DecorationSet>('new-parts');
 
 /** Shows which parts of the document are new, until the person says yes or no. */
@@ -174,6 +219,8 @@ export const writingParts = (
   Placeholder.configure({ placeholder: words.startWriting }),
   picture(artefactId, source),
   pageBreak,
+  numbers,
+  sides,
   newParts,
   noted,
 ];

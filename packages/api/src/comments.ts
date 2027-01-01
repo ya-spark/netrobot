@@ -1,3 +1,4 @@
+import type { SheetChange } from './sheets.js';
 import type { Slide } from './slides.js';
 
 /** What a comment is about. With nothing in it, it is about all of the artefact. */
@@ -9,6 +10,10 @@ export interface CommentPlace {
   slideId?: string;
   x?: number;
   y?: number;
+  /** Cells of a sheet, and where they are now. An empty text is that they are gone. */
+  partId?: string;
+  tabId?: string;
+  cells?: string;
 }
 
 /** One change that an agent proposes. */
@@ -18,7 +23,9 @@ export type ArtefactEdit =
   | { do: 'replace'; slideId: string; was: Slide; slide: Slide }
   /** After the slide with this id, or before the first with none. */
   | { do: 'add'; slideId?: string; slide: Slide }
-  | { do: 'remove'; slideId: string; was: Slide };
+  | { do: 'remove'; slideId: string; was: Slide }
+  /** In a sheet, with what was typed in those cells when the agent saw them. */
+  | { changes: SheetChange[]; was: Record<string, string> };
 
 export interface ArtefactComment {
   id: string;

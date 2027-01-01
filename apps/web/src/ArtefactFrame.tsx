@@ -15,6 +15,7 @@ import { Drop } from './Drop.js';
 import { Icon } from './Icon.js';
 import { useLive } from './live-artefact.js';
 import { Pane } from './Pane.js';
+import { type PickedNumbers, PickNumbers } from './PickNumbers.js';
 import { SendFile } from './SendFile.js';
 import { Share } from './Share.js';
 import { words } from './words.js';
@@ -56,6 +57,17 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
     setRow(next);
   }, []);
 
+  /** Shows what is new in it, unless something was typed while it came. */
+  const freshen = useCallback(async () => {
+    const next = await call<Artefact>(`/api/artefacts/${id}`);
+    const { dirty, held, revision } = now.current;
+    if (dirty || held || next.revision < revision) return;
+    now.current.name = next.name;
+    take(next);
+    setState('saved');
+    page.show(next.content);
+  }, [page, id, take]);
+
   /** Saves what was written since, after any save under way. Says whether all of it is kept. */
   const save = useCallback(
     (over = false): Promise<boolean> => {
@@ -66,15 +78,17 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
         setState('saving');
         try {
           if (over) take(await call<Artefact>(`/api/artefacts/${id}`));
-          take(
-            await call<ArtefactRow>(`/api/artefacts/${id}`, 'PUT', {
-              revision: now.current.revision,
-              content: page.read(),
-              ...(now.current.name.trim() && { name: now.current.name }),
-            }),
-          );
+          const path = `/api/artefacts/${id}`;
+          const kept = await call<ArtefactRow & { refreshed: boolean }>(path, 'PUT', {
+            revision: now.current.revision,
+            content: page.read(),
+            ...(now.current.name.trim() && { name: now.current.name }),
+          });
+          take(kept);
           setProblem(undefined);
           setState(now.current.dirty ? 'typing' : 'saved');
+          // A sheet that it shows has new numbers.
+          if (kept.refreshed) void freshen().catch(() => undefined);
           return true;
         } catch (error) {
           now.current.dirty = true;
@@ -88,7 +102,7 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
       queue.current = work;
       return work;
     },
-    [page, id, take],
+    [page, id, take, freshen],
   );
 
   const changed = useCallback(
@@ -123,10 +137,10 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
       .then((there) => {
         const { dirty, held } = now.current;
         if (there.revision === revision || revision !== now.current.revision) return;
-        if (!dirty && !held) void load().catch(() => undefined);
+        if (!dirty && !held) void freshen().catch(() => undefined);
       })
       .catch(() => undefined);
-  }, [id, load]);
+  }, [id, freshen]);
   useEffect(() => {
     const timer = setInterval(look, 10_000);
     return () => clearInterval(timer);
@@ -152,7 +166,9 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
 /** All around an editor: saving, versions, Netro and what is asked of the person. */
 export function useFrame(first: Artefact, page: Page) {
   const { id } = first;
-  const [pane, setPane] = useState<'ask' | 'versions' | 'comments' | 'share' | 'send'>();
+  const [pane, setPane] = useState<
+    'ask' | 'versions' | 'comments' | 'share' | 'send' | 'numbers'
+  >();
   const [idea, setIdea] = useState<{ before: ArtefactContent; count: number }>();
   const [old, setOld] = useState<ArtefactVersion>();
   const [failed, setFailed] = useState<string>();
@@ -264,6 +280,8 @@ export function Frame(props: {
   selection: { text: string; shown: string } | undefined;
   /** Where comments can be. */
   places: Places;
+  /** Puts cells of a sheet in it. */
+  putNumbers?: (numbers: PickedNumbers) => void;
   /** More buttons, before the one for Netro. */
   actions?: ReactNode;
   children: ReactNode;
@@ -467,6 +485,18 @@ export function Frame(props: {
           <Share artefactId={id} shares={shares.value} reload={shares.reload} here={here} />
         </Pane>
       )}
+      {pane === 'numbers' && props.putNumbers && (
+        <Pane title={words.sheetNumbers} close={() => openPane(undefined)}>
+          <PickNumbers
+            pick={(numbers) => {
+              props.putNumbers!(numbers);
+              openPane(undefined);
+              // The server fills in what they show.
+              void save();
+            }}
+          />
+        </Pane>
+      )}
       {pane === 'send' && (
         <Pane title={words.sendByMail} close={() => openPane(undefined)}>
           <SendFile row={row} save={save} share={() => openPane('share')} />
@@ -490,19 +520,25 @@ function Download(props: {
 }) {
   const { kind, disabled, download, send } = props;
   const files: [string, string][] =
-    kind === 'slides'
+    kind === 'sheet'
       ? [
-          [words.ownFile.slides, ''],
-          [words.pdfFile, '?as=pdf'],
-          [words.pdfNotes.a4, '?as=pdf&notes=true'],
-          [words.pdfNotes.letter, '?as=pdf&notes=true&paper=letter'],
-          [words.slidePictures, '?as=png'],
-        ]
-      : [
-          [words.ownFile.document, ''],
           [words.pdfOn.a4, '?as=pdf'],
           [words.pdfOn.letter, '?as=pdf&paper=letter'],
-        ];
+          [words.ownFile.sheet, ''],
+        ]
+      : kind === 'slides'
+        ? [
+            [words.ownFile.slides, ''],
+            [words.pdfFile, '?as=pdf'],
+            [words.pdfNotes.a4, '?as=pdf&notes=true'],
+            [words.pdfNotes.letter, '?as=pdf&notes=true&paper=letter'],
+            [words.slidePictures, '?as=png'],
+          ]
+        : [
+            [words.ownFile.document, ''],
+            [words.pdfOn.a4, '?as=pdf'],
+            [words.pdfOn.letter, '?as=pdf&paper=letter'],
+          ];
   return (
     <Drop icon="download" label={words.downloadIt} compact closes>
       {files.map(([label, query]) => (
