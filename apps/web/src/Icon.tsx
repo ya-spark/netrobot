@@ -50,6 +50,7 @@ const paths = {
   comment: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4.5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
   sheet: 'M4 4h16v16H4ZM4 9.3h16M4 14.6h16M9.5 9.3V20M14.8 9.3V20',
   chartBars: 'M4 4v16h16M8.5 16v-5M13 16V7M17.5 16v-7',
+  diagram: 'M9 3.5h6v5H9ZM3.5 15.5h6v5h-6ZM14.5 15.5h6v5h-6ZM12 8.5V12M6.5 15.5V12h11v3.5',
   sort: 'M7 5v14M3.5 15.5 7 19l3.5-3.5M13 7h8M13 12h6M13 17h4',
   merge: 'M4 5h16v14H4ZM7 12h3.5M17 12h-3.5M9 10l2 2-2 2M15 10l-2 2 2 2',
   wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15.5 15.5 13 18l2.5 2.5M4 18h5',

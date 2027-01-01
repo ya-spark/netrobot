@@ -25,6 +25,7 @@ export * from './calculator.js';
 export * from './sheets.js';
 export * from './slides.js';
 export * from './comments.js';
+export * from './diagrams.js';
 export * from './users.js';
 
 export interface AppState {

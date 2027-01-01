@@ -1,7 +1,8 @@
+import type { Json } from '@netro-runtime/contracts';
 import type { DocNode } from '@netrobot/api';
 import { marked, type Token, type Tokens } from 'marked';
 import { decoded } from '../documents/extract.js';
-import { cleaned, paragraph, safeLink, wordsIn } from './content.js';
+import { chartIn, cleaned, paragraph, safeLink, wordsIn } from './content.js';
 
 type Marks = NonNullable<DocNode['marks']>;
 
@@ -120,6 +121,9 @@ function blocks(tokens: Token[]): DocNode[] {
         return [{ type: 'blockquote', content: blocks((token as Tokens.Blockquote).tokens) }];
       case 'code': {
         const { text, lang } = token as Tokens.Code;
+        if (lang === 'mermaid') return [{ type: 'diagram', attrs: { text } }];
+        const chart = lang === 'chart' ? chartNode(text) : undefined;
+        if (chart) return [chart];
         const content = text === '' ? [] : [{ type: 'text', text }];
         return [{ type: 'codeBlock', attrs: { language: lang || null }, content }];
       }
@@ -144,6 +148,21 @@ function blocks(tokens: Token[]): DocNode[] {
         return [];
     }
   });
+}
+
+/** A chart as agents write it. One that can not be read stays the text that it is. */
+function chartNode(text: string): DocNode | undefined {
+  try {
+    const { numbers, ...chart } = JSON.parse(text) as Record<string, Json>;
+    const given = (typeof numbers === 'object' && numbers !== null ? numbers : {}) as Record<
+      string,
+      Json
+    >;
+    const { sheet = '', name = '', cells = '', part = cells } = given;
+    return { type: 'chart', attrs: { chart, sheet, part, name } };
+  } catch {
+    return undefined;
+  }
 }
 
 /** A task in a list has its box beside the text and not in it. */
@@ -225,6 +244,13 @@ function run(nodes: DocNode[], depth = 0): string {
 const lines = (nodes: DocNode[] = []) => run(nodes).split('\n').map(atStart).join('\n');
 const indent = (text: string, by: string) => text.replace(/\n(?=[^\n])/g, `\n${by}`);
 
+/** Between lines that begin and end it, which nothing in it can be taken for. */
+function fenced(language: string, text: string): string {
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map(({ length }) => length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}${language}\n${text}\n${fence}`;
+}
+
 /** One part of a document, as agents read and write it. */
 export function blockText(node: DocNode): string {
   const { type, attrs = {}, content = [] } = node;
@@ -245,9 +271,7 @@ export function blockText(node: DocNode): string {
       return blocksText(content).replace(/^/gm, '> ').replace(/^> $/gm, '>');
     case 'codeBlock': {
       const text = content.map(({ text = '' }) => text).join('');
-      const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map(({ length }) => length));
-      const fence = '`'.repeat(longest + 1);
-      return `${fence}${typeof attrs['language'] === 'string' ? attrs['language'] : ''}\n${text}\n${fence}`;
+      return fenced(typeof attrs['language'] === 'string' ? attrs['language'] : '', text);
     }
     case 'table': {
       const rows = content.map(({ content: cells = [] }) =>
@@ -266,6 +290,19 @@ export function blockText(node: DocNode): string {
     }
     case 'picture':
       return `![${escaped(String(attrs['alt'] ?? ''))}](${picture}${String(attrs['id'])})`;
+    case 'diagram':
+      return fenced('mermaid', String(attrs['text']));
+    case 'chart': {
+      const { type, labels, series } = chartIn(node);
+      const { sheet, part, name } = attrs as Record<string, string>;
+      const all = {
+        type,
+        ...(sheet && { numbers: { sheet, part, name } }),
+        ...{ labels, series },
+      };
+      const inside = Object.entries(all).map(([key, value]) => `"${key}":${JSON.stringify(value)}`);
+      return fenced('chart', `{${inside.join(',\n')}}`);
+    }
     case 'numbers': {
       const cells = (content[0]?.content ?? []).map((row) =>
         (row.content ?? []).map((cell) => wordsIn(cell).trim()).join(' | '),

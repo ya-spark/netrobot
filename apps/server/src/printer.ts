@@ -1,5 +1,5 @@
 import { PluginFailure } from '@netro-runtime/contracts';
-import type { Printer, PrintOrder } from '@netrobot/core';
+import type { DrawOrder, Printer, PrintOrder } from '@netrobot/core';
 import { zipSync } from 'fflate';
 
 const page = { width: 1280, height: 720 };
@@ -14,7 +14,7 @@ export interface PrinterOptions {
   program?: string | undefined;
 }
 
-type Draw = (job: Omit<PrintOrder, 'as'>) => string;
+type Draw = (job: Omit<PrintOrder, 'as'> | Omit<DrawOrder, 'as'>) => string;
 
 const noBrowser = () =>
   new PluginFailure(
@@ -31,7 +31,7 @@ async function printThere(url: string, html: string, as: PrintOrder['as']): Prom
     signal: AbortSignal.timeout(longest),
   }).catch(() => undefined);
   if (!reply?.ok) {
-    throw new PluginFailure('unavailable', 'The file could not be made just now. Try again.');
+    throw new PluginFailure('failed', 'The file could not be made just now. Try again.');
   }
   return new Uint8Array(await reply.arrayBuffer());
 }
@@ -82,7 +82,7 @@ export function printer({ url, program }: PrinterOptions): Printer {
   let waiting = 0;
   return async ({ as, ...job }) => {
     if (waiting >= 10) {
-      throw new PluginFailure('unavailable', 'Many files are being made. Try again in a minute.');
+      throw new PluginFailure('failed', 'Many files are being made. Try again in a minute.');
     }
     waiting++;
     const work = last.then(async () => {

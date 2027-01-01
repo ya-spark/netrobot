@@ -4,6 +4,7 @@ import {
   type Deck,
   type DocNode,
   fontStack,
+  paperLook,
   type Sheet,
   type UsedBrand,
 } from '@netrobot/api';
@@ -14,6 +15,16 @@ export const brandIn = (content: ArtefactContent): UsedBrand | undefined =>
   'type' in content
     ? ((content as DocNode).attrs?.['brand'] as unknown as UsedBrand | undefined)
     : (content as Deck | Sheet).brand;
+
+/** The colours of charts and diagrams in a document. Without a brand they follow the window. */
+export const lookIn = (brand: UsedBrand | undefined): ReturnType<typeof paperLook> =>
+  brand
+    ? paperLook(brand)
+    : {
+        ...paperLook(undefined),
+        ...{ back: 'var(--card)', text: 'var(--text)', accent: 'var(--accent)' },
+        ...{ quiet: 'var(--quiet)', line: 'var(--line)' },
+      };
 
 /** Words as a style can hold them, also in a page that is made of text. */
 export const inStyle = (text: string) => JSON.stringify(text).replaceAll('<', '\\3c ');
@@ -36,5 +47,5 @@ export function pageStyle(brand: UsedBrand | undefined, logo: string | undefined
 export const pageClass = (brand: UsedBrand | undefined) =>
   brand ? `branded${brand.logo ? ' has-logo' : ''}${brand.footer ? ' has-line' : ''}` : '';
 
-/** The brand of the sheet that is shown, for its charts. */
+/** The brand of the document or sheet that is shown, for its charts. */
 export const SheetBrand = createContext<UsedBrand | undefined>(undefined);

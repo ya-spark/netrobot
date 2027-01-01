@@ -1,6 +1,8 @@
-import { contrast, type DocNode } from '@netrobot/api';
+import { contrast, diagramWords, type DocNode } from '@netrobot/api';
 import * as docx from 'docx';
 import { brandOf } from './brand.js';
+import { chartIn, paragraph } from './content.js';
+import { drawingId } from './drawings.js';
 import { type Picture, pictureSize } from './pictures.js';
 
 /** The width of the text on an A4 page, in pixels and in the units of Word. */
@@ -38,6 +40,33 @@ const logoOf = (logo: Picture) => {
     },
   });
 };
+
+/** Pictures of charts and diagrams have so many dots for each one that they are shown with. */
+const drawnSharper = 3;
+
+/** A chart as a table, and a diagram as its text, where no picture could be made. */
+function plainly(node: DocNode): DocNode {
+  if (node.type === 'diagram') {
+    return { type: 'codeBlock', content: [{ type: 'text', text: String(node.attrs!['text']) }] };
+  }
+  const { labels, series } = chartIn(node);
+  const row = (type: string, cells: string[]): DocNode => ({
+    type: 'tableRow',
+    content: cells.map((text) => ({
+      type,
+      content: [paragraph(text === '' ? [] : [{ type: 'text', text }])],
+    })),
+  });
+  return {
+    type: 'table',
+    content: [
+      row('tableHeader', ['', ...series.map(({ name }) => name)]),
+      ...labels.map((label, at) =>
+        row('tableCell', [label, ...series.map(({ values }) => String(values[at]))]),
+      ),
+    ],
+  };
+}
 
 /** Makes a Word file, with the name above and the number below each page. */
 export async function writeWord(
@@ -173,15 +202,30 @@ export async function writeWord(
           room = before;
           return made;
         }
+        case 'chart':
+        case 'diagram':
         case 'picture': {
-          const found = pictures.get(String(attrs['id']));
-          if (!found) return [];
+          const text = String(attrs['text']);
+          const id =
+            type === 'picture'
+              ? String(attrs['id'])
+              : drawingId(type === 'chart' ? chartIn(node) : text);
+          const found = pictures.get(id);
+          if (!found) return type === 'picture' ? [] : blocks([plainly(node)], around, level);
           const { width, height } = pictureSize(found);
-          const scale = Math.min(1, room / width, mostHeight / height);
-          const alt = clean(String(attrs['alt'] ?? ''));
+          const largest = type === 'picture' ? 1 : 1 / drawnSharper;
+          const scale = Math.min(largest, room / width, mostHeight / height);
+          const alt = clean(
+            type === 'picture'
+              ? String(attrs['alt'] ?? '')
+              : type === 'chart'
+                ? chartIn(node).labels.join(', ')
+                : diagramWords(text).replaceAll('\n', ', '),
+          ).slice(0, 1000);
           return [
             new docx.Paragraph({
               ...around,
+              ...(type === 'diagram' && { alignment: docx.AlignmentType.CENTER }),
               children: [
                 new docx.ImageRun({
                   type: wordTypes[found.type] ?? 'jpg',

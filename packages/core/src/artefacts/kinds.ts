@@ -1,6 +1,7 @@
 import type { ArtefactContent, Deck, DocNode, Sheet } from '@netrobot/api';
 import { brandOf } from './brand.js';
 import { cleaned, emptyDocument, picturesIn, wordsIn } from './content.js';
+import { diagramsOn, type Drawing, drawingsIn } from './drawings.js';
 import { cleanDeck, deckText, deckWords, emptyDeck } from './deck.js';
 import { toMarkdown } from './markdown.js';
 import type { Picture } from './pictures.js';
@@ -26,6 +27,8 @@ export interface Kind {
   withOnly(content: ArtefactContent, ids: string[]): ArtefactContent;
   /** Which of its parts or slides were not in the one before. */
   differing(before: ArtefactContent, after: ArtefactContent): number[];
+  /** What its file needs as pictures too. They come with its own ones, under their ids. */
+  drawings(content: ArtefactContent): Drawing[];
   write(
     name: string,
     content: ArtefactContent,
@@ -93,6 +96,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     text: (content) => toMarkdown(doc(content)),
     pictures: (content) => [...picturesIn(doc(content)), ...logo('document', content)],
     withOnly: (content, ids) => cleaned(without(doc(content), ids)),
+    drawings: (content) => drawingsIn(doc(content)),
     differing: (before, after) => news(doc(before).content ?? [], doc(after).content ?? []),
     // These are large, so they are loaded only when they are needed.
     write: async (name, content, pictures) =>
@@ -118,6 +122,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
         return !picture || ids.includes(picture.id) ? slide : rest;
       }),
     }),
+    drawings: (content) => diagramsOn(deck(content)),
     differing: (before, after) => news(deck(before).slides, deck(after).slides),
     write: async (name, content, pictures) =>
       (await import('./write-powerpoint.js')).writePowerPoint(name, deck(content), pictures),
@@ -135,6 +140,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     text: (content) => sheetText(sheet(content)),
     pictures: (content) => logo('sheet', content),
     withOnly: (content) => content,
+    drawings: () => [],
     differing: (before, after) => news(cellsIn(sheet(before)), cellsIn(sheet(after))),
     write: async (_, content) => (await import('./write-excel.js')).writeExcel(sheet(content)),
     read: {

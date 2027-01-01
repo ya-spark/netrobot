@@ -276,17 +276,19 @@ function SharedDocument(props: Shown) {
             ))}
           </div>
         )}
-        <EditorContent
-          editor={editor}
-          className={`paper-holder ${pageClass(brand)}`}
-          style={pageStyle(brand, logo)}
-          onClick={(event) => {
-            const on = (event.target as Element).closest('[data-thread]');
-            if (!on || !editor.state.selection.empty) return;
-            choose(on.getAttribute('data-thread')!);
-            setOpen(true);
-          }}
-        />
+        <SheetBrand value={brand}>
+          <EditorContent
+            editor={editor}
+            className={`paper-holder ${pageClass(brand)}`}
+            style={pageStyle(brand, logo)}
+            onClick={(event) => {
+              const on = (event.target as Element).closest('[data-thread]');
+              if (!on || !editor.state.selection.empty) return;
+              choose(on.getAttribute('data-thread')!);
+              setOpen(true);
+            }}
+          />
+        </SheetBrand>
       </div>
     </Around>
   );
