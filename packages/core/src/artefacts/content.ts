@@ -1,5 +1,6 @@
 import type { Json } from '@netro-runtime/contracts';
-import type { DocNode } from '@netrobot/api';
+import { type DocNode, diagramWords, mostDiagramText, type SlideChart } from '@netrobot/api';
+import { chartFrom } from './deck.js';
 
 type Mark = NonNullable<DocNode['marks']>[number];
 
@@ -19,7 +20,7 @@ const withBlocks = ['doc', 'blockquote', 'listItem', 'tableHeader', 'tableCell']
 const withText = ['paragraph', 'heading', 'codeBlock'];
 /** Cells of a sheet, as the table that they are now. */
 const numbers = 'numbers';
-const alone = ['picture', 'pageBreak', 'horizontalRule'];
+const alone = ['picture', 'chart', 'diagram', 'pageBreak', 'horizontalRule'];
 
 const isInline = ({ type }: DocNode) => inline.includes(type);
 export const paragraph = (content: DocNode[] = []): DocNode => ({
@@ -53,6 +54,13 @@ const whole = (value: Json | undefined, least: number, most: number, usual: numb
     ? value
     : usual;
 
+/** Which cells of which sheet, and what they are called. */
+const placeIn = (attrs: Record<string, Json>) => {
+  const short = (name: string) =>
+    typeof attrs[name] === 'string' ? attrs[name].slice(0, 300) : '';
+  return { sheet: short('sheet'), part: short('part'), name: short('name') };
+};
+
 function attrsOf({ type, attrs = {} }: DocNode): DocNode['attrs'] {
   switch (type) {
     case 'heading':
@@ -72,14 +80,14 @@ function attrsOf({ type, attrs = {} }: DocNode): DocNode['attrs'] {
     case 'tableHeader':
     case 'tableCell':
       return attrs['align'] === 'right' ? { align: 'right' } : undefined;
-    case numbers: {
-      const short = (name: string) => (typeof attrs[name] === 'string' ? attrs[name] : '');
-      return {
-        sheet: short('sheet').slice(0, 300),
-        part: short('part').slice(0, 300),
-        name: short('name').slice(0, 300),
-      };
+    case 'diagram': {
+      const { text } = attrs;
+      return { text: typeof text === 'string' ? text.slice(0, mostDiagramText) : '' };
     }
+    case 'chart':
+      return { chart: chartFrom(attrs['chart']) as unknown as Json, ...placeIn(attrs) };
+    case numbers:
+      return placeIn(attrs);
     default:
       return undefined;
   }
@@ -190,10 +198,18 @@ export function cleaned(given: unknown): DocNode {
   return { type: 'doc', content: all.length > 0 ? all : [paragraph()] };
 }
 
+/** What a chart in a document shows. */
+export const chartIn = ({ attrs }: DocNode) => attrs!['chart'] as unknown as SlideChart;
+
 /** The words in a part, on one line for each paragraph. */
 export function wordsIn(node: DocNode): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';
+  if (node.type === 'diagram') return `${diagramWords(String(node.attrs!['text']))}\n`;
+  if (node.type === 'chart') {
+    const { labels, series } = chartIn(node);
+    return `${[...series.map(({ name }) => name), ...labels].filter(Boolean).join('  ')}\n`;
+  }
   const inside = (node.content ?? []).map(wordsIn);
   if (node.type === 'tableRow') return `${inside.map((cell) => cell.trim()).join('  ')}\n`;
   return withBlocks.includes(node.type) || node.type in holds || node.type === numbers

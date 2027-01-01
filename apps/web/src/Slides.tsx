@@ -1,9 +1,9 @@
 import {
   type Artefact,
   type Deck,
+  diagramStarts,
   type Slide,
   type SlideBox,
-  type SlideChart,
   slideLayouts,
   type SlideLayout,
   slideThemes,
@@ -11,6 +11,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Frame, type Page, useFrame } from './ArtefactFrame.js';
 import { sendFile } from './Artefacts.js';
+import { ChartNumbers, ChartType, newChart } from './ChartNumbers.js';
+import { DiagramText } from './DiagramText.js';
 import { Icon } from './Icon.js';
 import { useSlidePlaces } from './places.js';
 import { SlideText, SlideView } from './SlideView.js';
@@ -35,12 +37,9 @@ export function withLayout(slide: Slide, layout: SlideLayout): Slide {
       !slide.table?.length && { table: Array.from({ length: 3 }, () => ['', '', '']) }),
     ...(layout === 'chart' &&
       !slide.chart?.series.length && {
-        chart: {
-          type: 'bar' as const,
-          labels: ['A', 'B', 'C'],
-          series: [{ name: '', values: [1, 2, 3] }],
-        },
+        chart: newChart(),
       }),
+    ...(layout === 'diagram' && !slide.diagram?.trim() && { diagram: diagramStarts.flow }),
   };
 }
 
@@ -295,6 +294,7 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
                 edit: (box: SlideBox) =>
                   // These are shown as they are, and changed below the slide.
                   box.part === 'chart' ||
+                  box.part === 'diagram' ||
                   (box.part === 'picture' && slide.picture) ||
                   (box.part === 'table' && follows) ? undefined : (
                     <Part box={box} slide={slide} edit={edit} addPicture={addPicture} />
@@ -333,24 +333,20 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
           {!held && follows && slide.layout === 'chart' && slide.chart && (
             <label className="slide-field">
               {words.chartType}
-              <select
-                value={slide.chart.type}
-                onChange={(event) =>
-                  edit({
-                    chart: { ...slide.chart!, type: event.target.value as SlideChart['type'] },
-                  })
-                }
-              >
-                {(['bar', 'line', 'pie'] as const).map((one) => (
-                  <option key={one} value={one}>
-                    {words.chartTypes[one]}
-                  </option>
-                ))}
-              </select>
+              <ChartType
+                type={slide.chart.type}
+                change={(type) => edit({ chart: { ...slide.chart!, type } })}
+              />
             </label>
           )}
           {!held && !follows && slide.layout === 'chart' && slide.chart && (
             <ChartNumbers chart={slide.chart} change={(chart) => edit({ chart }, 'chart')} />
+          )}
+          {!held && slide.layout === 'diagram' && (
+            <DiagramText
+              text={slide.diagram ?? ''}
+              change={(diagram) => edit({ diagram }, 'diagram')}
+            />
           )}
           {!held && !follows && slide.layout === 'table' && slide.table && (
             <TableButtons table={slide.table} change={(table) => edit({ table })} />
@@ -372,7 +368,7 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
               </label>
             </>
           )}
-          {['picture', 'table', 'chart'].includes(slide.layout) && (
+          {['picture', 'table', 'chart', 'diagram'].includes(slide.layout) && (
             <label className="slide-field">
               {words.besideIt}
               <textarea
@@ -426,7 +422,7 @@ function Part(props: {
   const { box, slide, edit, addPicture } = props;
   const { part } = box;
   const [writes, setWrites] = useState(false);
-  if (part === 'chart') return null;
+  if (part === 'chart' || part === 'diagram') return null;
   if (part === 'picture') {
     return (
       <div className="no-picture">
@@ -522,156 +518,6 @@ function TableButtons(props: { table: string[][]; change(table: string[][]): voi
         {words.deleteColumn}
       </button>
     </p>
-  );
-}
-
-/** A number while it is typed, so that "-" and "1." do not vanish. */
-function NumberField(props: { label: string; value: number; change(value: number): void }) {
-  const [typed, setTyped] = useState<string>();
-  return (
-    <input
-      inputMode="decimal"
-      aria-label={props.label}
-      value={typed ?? String(props.value)}
-      onChange={(event) => {
-        setTyped(event.target.value);
-        const value = Number(event.target.value.replace(',', '.'));
-        if (event.target.value.trim() !== '' && Number.isFinite(value)) props.change(value);
-      }}
-      onBlur={() => setTyped(undefined)}
-    />
-  );
-}
-
-function ChartNumbers({ chart, change }: { chart: SlideChart; change(chart: SlideChart): void }) {
-  const { type, labels, series } = chart;
-  const setSeries = (n: number, part: Partial<SlideChart['series'][number]>) =>
-    change({ ...chart, series: series.map((one, at) => (at === n ? { ...one, ...part } : one)) });
-  const dropLabel = (n: number) =>
-    change({
-      ...chart,
-      labels: labels.filter((_, at) => at !== n),
-      series: series.map((one) => ({ ...one, values: one.values.filter((_, at) => at !== n) })),
-    });
-  return (
-    <fieldset className="chart-numbers">
-      <legend>{words.chartNumbers}</legend>
-      <label>
-        {words.chartType}{' '}
-        <select
-          value={type}
-          onChange={(event) => change({ ...chart, type: event.target.value as SlideChart['type'] })}
-        >
-          {(['bar', 'line', 'pie'] as const).map((one) => (
-            <option key={one} value={one}>
-              {words.chartTypes[one]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              <td />
-              {series.map((one, n) => (
-                <th key={n}>
-                  <input
-                    aria-label={words.chartName(n + 1)}
-                    placeholder={words.chartName(n + 1)}
-                    maxLength={100}
-                    value={one.name}
-                    onChange={(event) => setSeries(n, { name: event.target.value })}
-                  />
-                </th>
-              ))}
-              <td />
-            </tr>
-          </thead>
-          <tbody>
-            {labels.map((label, at) => (
-              <tr key={at}>
-                <th>
-                  <input
-                    aria-label={words.chartLabel(at + 1)}
-                    maxLength={100}
-                    value={label}
-                    onChange={(event) =>
-                      change({
-                        ...chart,
-                        labels: labels.map((one, n) => (n === at ? event.target.value : one)),
-                      })
-                    }
-                  />
-                </th>
-                {series.map((one, n) => (
-                  <td key={n}>
-                    <NumberField
-                      label={words.chartValue(one.name, label)}
-                      value={one.values[at] ?? 0}
-                      change={(value) =>
-                        setSeries(n, { values: one.values.map((v, m) => (m === at ? value : v)) })
-                      }
-                    />
-                  </td>
-                ))}
-                <td>
-                  <button
-                    type="button"
-                    className="plain"
-                    aria-label={words.remove(label)}
-                    title={words.takeAway}
-                    disabled={labels.length === 1}
-                    onClick={() => dropLabel(at)}
-                  >
-                    <Icon name="close" />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="slide-buttons">
-        <button
-          type="button"
-          disabled={labels.length >= 60}
-          onClick={() =>
-            change({
-              ...chart,
-              labels: [...labels, ''],
-              series: series.map((one) => ({ ...one, values: [...one.values, 0] })),
-            })
-          }
-        >
-          {words.addLabel}
-        </button>
-        {type !== 'pie' && (
-          <>
-            <button
-              type="button"
-              disabled={series.length >= 8}
-              onClick={() =>
-                change({
-                  ...chart,
-                  series: [...series, { name: '', values: labels.map(() => 0) }],
-                })
-              }
-            >
-              {words.addSeries}
-            </button>
-            {series.length > 1 && (
-              <button
-                type="button"
-                onClick={() => change({ ...chart, series: series.slice(0, -1) })}
-              >
-                {words.remove(series.at(-1)!.name || words.chartName(series.length))}
-              </button>
-            )}
-          </>
-        )}
-      </p>
-    </fieldset>
   );
 }
 

@@ -1,10 +1,19 @@
-import type { Artefact, ArtefactContent, Deck, Sheet, UsedBrand } from '@netrobot/api';
+import {
+  type Artefact,
+  type ArtefactContent,
+  type Deck,
+  diagramStarts,
+  type Sheet,
+  type UsedBrand,
+} from '@netrobot/api';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import { TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { type FormEvent, lazy, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from './api.js';
-import { brandIn, pageClass, pageStyle } from './Branded.js';
+import { brandIn, pageClass, pageStyle, SheetBrand } from './Branded.js';
+import { newChart } from './ChartNumbers.js';
+import { FromSheet } from './DrawnParts.js';
 import { Frame, type Page, useFrame } from './ArtefactFrame.js';
 import { sendFile } from './Artefacts.js';
 import { Icon } from './Icon.js';
@@ -97,8 +106,11 @@ function Paper({ first }: { first: Artefact }) {
   const selected = useEditorState({
     editor,
     selector: ({ editor }) => {
-      const { from, to } = editor.state.selection;
-      return editor.state.doc.textBetween(from, to, '\n').slice(0, 20_000);
+      const { selection, doc } = editor.state;
+      if (selection instanceof NodeSelection && isDrawn(selection.node.type.name)) {
+        return words.theDrawing(JSON.stringify(selection.node.attrs)).slice(0, 20_000);
+      }
+      return doc.textBetween(selection.from, selection.to, '\n').slice(0, 20_000);
     },
   });
 
@@ -135,13 +147,15 @@ function Paper({ first }: { first: Artefact }) {
     <Frame
       frame={frame}
       places={places}
-      putNumbers={(numbers) =>
-        editor
-          .chain()
-          .focus()
-          .insertContent({ type: 'numbers', attrs: { ...numbers } })
-          .run()
-      }
+      putNumbers={(numbers) => {
+        // A chart that is chosen shows them, and else they are a table.
+        const { selection } = editor.state;
+        const isChart = selection instanceof NodeSelection && selection.node.type.name === 'chart';
+        const made = isChart
+          ? editor.chain().updateAttributes('chart', { ...numbers })
+          : editor.chain().insertContent({ type: 'numbers', attrs: { ...numbers } });
+        made.focus().run();
+      }}
       tools={
         <Tools
           editor={editor}
@@ -176,19 +190,39 @@ function Paper({ first }: { first: Artefact }) {
             ))}
           </div>
         )}
-        <EditorContent
-          editor={editor}
-          className={`paper-holder ${pageClass(brand)}`}
-          style={pageStyle(brand, logo)}
-          onClick={(event) => {
-            const on = (event.target as Element).closest('[data-thread]');
-            const isSelecting = !editor.state.selection.empty;
-            if (on && !isSelecting) frame.openThread(on.getAttribute('data-thread')!);
-          }}
-        />
+        <SheetBrand value={brand}>
+          <FromSheet value={() => frame.openPane('numbers')}>
+            <EditorContent
+              editor={editor}
+              className={`paper-holder ${pageClass(brand)}`}
+              style={pageStyle(brand, logo)}
+              onClick={(event) => {
+                const on = (event.target as Element).closest('[data-thread]');
+                const isSelecting = !editor.state.selection.empty;
+                if (on && !isSelecting) frame.openThread(on.getAttribute('data-thread')!);
+              }}
+            />
+          </FromSheet>
+        </SheetBrand>
       </div>
     </Frame>
   );
+}
+
+const isDrawn = (type: string) => type === 'chart' || type === 'diagram';
+
+/** Puts it below the part that is open, or in its place if that is empty, and chooses it. */
+function putBelow(editor: Editor, part: JSONContent) {
+  const { $to, to } = editor.state.selection;
+  const isOpen = $to.depth > 0;
+  const isEmpty = isOpen && $to.node(1).isTextblock && $to.node(1).content.size === 0;
+  const at = isEmpty ? $to.before(1) : isOpen ? $to.after(1) : to;
+  editor
+    .chain()
+    .insertContentAt(isEmpty ? { from: at, to: $to.after(1) } : at, part)
+    .setNodeSelection(at)
+    .scrollIntoView()
+    .run();
 }
 
 const styles = ['paragraph', 'h1', 'h2', 'h3', 'h4', 'quote', 'code'] as const;
@@ -321,6 +355,12 @@ function Tools(props: {
         run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       )}
       {button(words.sheetNumbers, <Icon name="sheet" />, addNumbers)}
+      {button(words.slideLayouts.chart, <Icon name="chartBars" />, () =>
+        putBelow(editor, { type: 'chart', attrs: { chart: newChart() } }),
+      )}
+      {button(words.addDiagram, <Icon name="diagram" />, () =>
+        putBelow(editor, { type: 'diagram', attrs: { text: diagramStarts.flow } }),
+      )}
       {button(words.pageBreak, <Icon name="pageBreak" />, () =>
         run().insertContent({ type: 'pageBreak' }).run(),
       )}

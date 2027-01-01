@@ -20,11 +20,16 @@ function withTexts<T>(value: T, change: (text: string) => string): T {
   ) as T;
 }
 
+/** In a diagram, A{{Words}} is a box with a shape, and not a place to fill. */
+const inDiagram = new RegExp(`(?<![\\p{L}\\p{N}_])${fieldPattern.source}`, 'gu');
+const placesIn = (text: string) =>
+  /^\s*(flowchart|graph)\b/.test(text) ? inDiagram : fieldPattern;
+
 /** What is asked for, in the order in which it is there, and each only once. */
 export function fieldsIn(...all: unknown[]): string[] {
   const found = new Map<string, string>();
   withTexts(all, (text) => {
-    for (const [, name = ''] of text.matchAll(fieldPattern)) {
+    for (const [, name = ''] of text.matchAll(placesIn(text))) {
       const wanted = name.trim();
       if (wanted && !found.has(wanted.toLowerCase())) found.set(wanted.toLowerCase(), wanted);
     }
@@ -42,7 +47,10 @@ export function filled<T>(content: T, given: Record<string, string>): T {
     ]),
   );
   return withTexts(content, (text) =>
-    text.replace(fieldPattern, (all, name: string) => values.get(name.trim().toLowerCase()) || all),
+    text.replace(
+      placesIn(text),
+      (all, name: string) => values.get(name.trim().toLowerCase()) || all,
+    ),
   );
 }
 

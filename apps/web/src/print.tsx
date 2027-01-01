@@ -3,22 +3,40 @@ import {
   cellName,
   columnName,
   type Deck,
+  diagramFrom,
   type DocNode,
   fontStack,
   isIn,
+  isMistake,
+  lookOf as coloursOf,
   rangeOf,
   type Sheet,
+  type SlideChart,
   type SheetTab,
   shownIn,
   usedRange,
   usualWidth,
 } from '@netrobot/api';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useContext } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { brandIn, inStyle, pageClass, pageStyle, SheetBrand } from './Branded.js';
+import { brandIn, inStyle, lookIn, pageClass, pageStyle, SheetBrand } from './Branded.js';
+import { Diagram, diagramSize } from './Diagram.js';
+import { PaperChart } from './DrawnParts.js';
 import { backOf, ChartView, lookOf, styleOf } from './Grid.js';
 import { PicturesFrom, SlideView } from './SlideView.js';
 import css from './style.css?inline';
+
+/** Charts and diagrams that the server needs as pictures, each on a page as large as it is. */
+export interface DrawJob {
+  kind: 'drawings';
+  name: string;
+  drawings: {
+    look: Pick<Deck, 'theme' | 'own' | 'brand'>;
+    chart?: SlideChart;
+    diagram?: string;
+    box?: { w: number; h: number };
+  }[];
+}
 
 /** What the server gives to have an artefact printed. */
 export interface PrintJob {
@@ -42,6 +60,7 @@ const marked = (text: ReactNode, { type, attrs }: NonNullable<DocNode['marks']>[
 
 /** A part of a document, as the editor shows it. */
 function Part({ node, pictures }: { node: DocNode; pictures: Map<string, string> }): ReactNode {
+  const look = lookIn(useContext(SheetBrand));
   const { type, attrs = {}, content = [] } = node;
   const inside = content.map((one, at) => <Part key={at} node={one} pictures={pictures} />);
   switch (type) {
@@ -78,6 +97,18 @@ function Part({ node, pictures }: { node: DocNode; pictures: Map<string, string>
       const src = pictures.get(String(attrs['id']));
       return src ? <img src={src} alt={String(attrs['alt'] ?? '')} /> : null;
     }
+    case 'chart':
+      return <PaperChart chart={attrs['chart'] as unknown as SlideChart} look={look} />;
+    case 'diagram': {
+      const text = String(attrs['text']);
+      return isMistake(diagramFrom(text)) ? (
+        <pre>
+          <code>{text}</code>
+        </pre>
+      ) : (
+        <Diagram text={text} look={look} />
+      );
+    }
     case 'table':
       return (
         <table>
@@ -103,9 +134,10 @@ const forDocument = (paper: PrintJob['paper']) => `
 html { font-size: 11pt; }
 .paper { min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .paper :is(h1, h2, h3, h4) { break-after: avoid; }
-.paper :is(tr, img, pre, blockquote) { break-inside: avoid; }
+.paper :is(tr, img, pre, blockquote, .paper-chart, .diagram) { break-inside: avoid; }
 .paper :is(p, li) { orphans: 2; widows: 2; }
 .paper img { max-height: 230mm; object-fit: contain; object-position: left; }
+.paper .diagram { max-height: 230mm; }
 .next-page { break-after: page; margin: 0; }
 .paper::after { display: none !important; }`;
 
@@ -213,18 +245,7 @@ function PrintedTab({ tab, isOnly }: { tab: SheetTab; isOnly: boolean }) {
   );
 }
 
-/** A page that needs nothing from anywhere, for a browser that makes a PDF or pictures of it. */
-export function printPage({ kind, name, content, pictures, paper, notes }: PrintJob): string {
-  const isDeck = kind === 'slides';
-  const deck = content as Deck;
-  const brand = brandIn(content);
-  const logo = brand?.logo && pictures.get(brand.logo);
-  const line =
-    brand?.footer && !(isDeck && !notes)
-      ? `@page { @bottom-left { content: ${inStyle(brand.footer)}; font: 8pt ${fontStack(brand.font)}; color: #5b5f6a; }
-  @bottom-center { content: none; }
-  @bottom-right { content: counter(page) ' / ' counter(pages); font: 8pt Inter, sans-serif; color: #5b5f6a; } }`
-      : '';
+function pageOf(name: string, style: string, body: ReactNode): string {
   const page = (
     <html lang="en">
       <head>
@@ -238,46 +259,106 @@ export function printPage({ kind, name, content, pictures, paper, notes }: Print
         <style dangerouslySetInnerHTML={{ __html: css.replaceAll('</', '<\\/') }} />
         <style
           dangerouslySetInnerHTML={{
-            __html: `:root { color-scheme: light; } body { background: #fff; print-color-adjust: exact; }${
-              kind === 'sheet'
-                ? forSheet(paper)
-                : isDeck
-                  ? notes
-                    ? forNotes(paper)
-                    : forSlides
-                  : forDocument(paper)
-            }${line}`,
+            __html: `:root { color-scheme: light; } body { background: #fff; print-color-adjust: exact; }${style}`,
           }}
         />
       </head>
-      <body>
-        {kind === 'sheet' ? (
-          <SheetBrand value={brand}>
-            {logo && <img className="sheet-logo" src={logo} alt="" />}
-            {(content as Sheet).tabs.map((tab, _, { length }) => (
-              <PrintedTab key={tab.id} tab={tab} isOnly={length === 1} />
-            ))}
-          </SheetBrand>
-        ) : isDeck ? (
-          <PicturesFrom value={(_, id) => pictures.get(id) ?? ''}>
-            {deck.slides.map((slide) => (
-              <div className="print-slide" key={slide.id}>
-                <SlideView artefactId="" deck={deck} slide={slide} />
-                {notes && slide.notes.trim() !== '' && <p>{slide.notes}</p>}
-              </div>
-            ))}
-          </PicturesFrom>
-        ) : (
-          <div className={`paper-holder ${pageClass(brand)}`} style={pageStyle(brand, logo)}>
-            <div className="paper">
-              {(content as DocNode).content?.map((node, at) => (
-                <Part key={at} node={node} pictures={pictures} />
-              ))}
-            </div>
-          </div>
-        )}
-      </body>
+      <body>{body}</body>
     </html>
   );
   return `<!doctype html>${renderToStaticMarkup(page)}`;
+}
+
+/** In their own size they would not be sharp on paper. Large ones already are. */
+const larger = (width: number) => Math.min(2, 1600 / width);
+
+/** Every drawing on a page of its own, which is just as large. */
+function drawingsPage({ name, drawings }: DrawJob): string {
+  const all = drawings.map(({ look: deck, chart, diagram = '', box }) => {
+    const look = coloursOf(deck);
+    const size = box ?? (chart ? { w: 600, h: 300 } : diagramSize(diagram));
+    const by = larger(size.w);
+    return {
+      ...{ look, w: Math.ceil(size.w * by), h: Math.ceil(size.h * by) },
+      drawn: chart ? (
+        <PaperChart chart={chart} look={look} />
+      ) : (
+        <Diagram text={diagram} look={look} box={size} />
+      ),
+    };
+  });
+  return pageOf(
+    name,
+    `body { margin: 0; } .print-slide { overflow: hidden; break-after: page; }
+.print-slide:last-child { break-after: auto; }
+.print-slide .paper-chart { margin: 0; }
+${all.map(({ w, h }, at) => `@page d${at} { size: ${w}px ${h}px; margin: 0; } .d${at} { page: d${at}; }`).join('\n')}`,
+    all.map(({ look, w, h, drawn }, at) => (
+      <div
+        key={at}
+        className={`print-slide d${at}`}
+        style={{
+          ...{ width: w, height: h, background: look.back, color: look.text },
+          fontFamily: fontStack(look.font),
+        }}
+      >
+        {drawn}
+      </div>
+    )),
+  );
+}
+
+/** A page that needs nothing from anywhere, for a browser that makes a PDF or pictures of it. */
+export function printPage(job: PrintJob | DrawJob): string {
+  if (job.kind === 'drawings') return drawingsPage(job);
+  const { kind, name, content, pictures, paper, notes } = job;
+  const isDeck = kind === 'slides';
+  const deck = content as Deck;
+  const brand = brandIn(content);
+  const logo = brand?.logo && pictures.get(brand.logo);
+  const line =
+    brand?.footer && !(isDeck && !notes)
+      ? `@page { @bottom-left { content: ${inStyle(brand.footer)}; font: 8pt ${fontStack(brand.font)}; color: #5b5f6a; }
+  @bottom-center { content: none; }
+  @bottom-right { content: counter(page) ' / ' counter(pages); font: 8pt Inter, sans-serif; color: #5b5f6a; } }`
+      : '';
+  const style =
+    kind === 'sheet'
+      ? forSheet(paper)
+      : isDeck
+        ? notes
+          ? forNotes(paper)
+          : forSlides
+        : forDocument(paper);
+  return pageOf(
+    name,
+    style + line,
+    kind === 'sheet' ? (
+      <SheetBrand value={brand}>
+        {logo && <img className="sheet-logo" src={logo} alt="" />}
+        {(content as Sheet).tabs.map((tab, _, { length }) => (
+          <PrintedTab key={tab.id} tab={tab} isOnly={length === 1} />
+        ))}
+      </SheetBrand>
+    ) : isDeck ? (
+      <PicturesFrom value={(_, id) => pictures.get(id) ?? ''}>
+        {deck.slides.map((slide) => (
+          <div className="print-slide" key={slide.id}>
+            <SlideView artefactId="" deck={deck} slide={slide} />
+            {notes && slide.notes.trim() !== '' && <p>{slide.notes}</p>}
+          </div>
+        ))}
+      </PicturesFrom>
+    ) : (
+      <SheetBrand value={brand}>
+        <div className={`paper-holder ${pageClass(brand)}`} style={pageStyle(brand, logo)}>
+          <div className="paper">
+            {(content as DocNode).content?.map((node, at) => (
+              <Part key={at} node={node} pictures={pictures} />
+            ))}
+          </div>
+        </div>
+      </SheetBrand>
+    ),
+  );
 }

@@ -1,6 +1,15 @@
-import { boxesOf, brandPlaces, type Deck, linesOf, lookOf, type Slide } from '@netrobot/api';
+import {
+  boxesOf,
+  brandPlaces,
+  type Deck,
+  diagramWords,
+  linesOf,
+  lookOf,
+  type Slide,
+} from '@netrobot/api';
 import pptx from 'pptxgenjs';
 import type PptxGen from 'pptxgenjs';
+import { drawingId } from './drawings.js';
 import { type Picture, pictureSize } from './pictures.js';
 
 // What the package says of itself does not fit how Node loads it.
@@ -125,6 +134,18 @@ export async function writePowerPoint(
           ...{ x: x + (w - wide) / 2, y: y + (h - high) / 2, w: wide, h: high },
           altText: clean(slide.picture!.alt),
         });
+      } else if (part === 'diagram') {
+        const text = slide.diagram ?? '';
+        const found = pictures.get(drawingId(`${slide.id} ${text}`));
+        if (found) {
+          const altText = clean(diagramWords(text)).slice(0, 1000);
+          page.addImage({ data: dataOf(found), ...place, altText });
+        } else if (text.trim() !== '') {
+          page.addText(clean(text), {
+            ...{ ...place, fontFace: 'Consolas', fontSize: 11, color: hex(look.text) },
+            ...{ align: 'left', valign: 'top', margin: 0 },
+          });
+        }
       } else if (part === 'table') {
         const rows = slide.table ?? [];
         if (rows.length === 0) continue;

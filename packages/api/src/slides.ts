@@ -1,7 +1,8 @@
 import type { UsedBrand } from './brands.js';
 
 /** What a slide shows, and in which places. */
-export type SlideLayout = 'title' | 'text' | 'two' | 'picture' | 'table' | 'chart' | 'quote';
+export type SlideLayout =
+  'title' | 'text' | 'two' | 'picture' | 'table' | 'chart' | 'diagram' | 'quote';
 export const slideLayouts: readonly SlideLayout[] = [
   'title',
   'text',
@@ -9,6 +10,7 @@ export const slideLayouts: readonly SlideLayout[] = [
   'picture',
   'table',
   'chart',
+  'diagram',
   'quote',
 ];
 
@@ -30,6 +32,8 @@ export interface Slide {
   picture?: { id: string; alt: string };
   table?: string[][];
   chart?: SlideChart;
+  /** As text, in the part of Mermaid that diagrams.ts knows. */
+  diagram?: string;
   /** The cells of a sheet that its table or chart follows. */
   numbers?: { sheet: string; part: string; name?: string };
   /** For the one who speaks. */
@@ -156,10 +160,10 @@ export function lookOf({ theme, own, brand }: Pick<Deck, 'theme' | 'own' | 'bran
   };
 }
 
-/** Of a chart on a white page or in a sheet. */
-export const chartColours = (brand: UsedBrand | undefined) =>
-  lookOf(brand ? { theme: 'brand', brand: { ...brand, back: '#ffffff' } } : { theme: 'plain' })
-    .series;
+/** On a white page, or in a sheet. */
+export const paperLook = (brand: UsedBrand | undefined) =>
+  lookOf(brand ? { theme: 'brand', brand: { ...brand, back: '#ffffff' } } : { theme: 'plain' });
+export const chartColours = (brand: UsedBrand | undefined) => paperLook(brand).series;
 
 /** Where the logo and the line of a brand are, in inches. The opening has a larger logo. */
 export const brandPlaces = (layout: SlideLayout) =>
@@ -198,7 +202,7 @@ export const slideSize = { width: 13.333, height: 7.5 };
 const point = 72;
 
 export interface SlideBox {
-  part: 'title' | 'text' | 'more' | 'picture' | 'table' | 'chart';
+  part: 'title' | 'text' | 'more' | 'picture' | 'table' | 'chart' | 'diagram';
   x: number;
   y: number;
   w: number;

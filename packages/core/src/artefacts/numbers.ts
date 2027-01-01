@@ -8,6 +8,7 @@ import {
   type Slide,
   type SlideChart,
 } from '@netrobot/api';
+import { chartIn } from './content.js';
 import type { ArtefactKind } from './kinds.js';
 import { tableOf } from './sheet.js';
 
@@ -33,6 +34,10 @@ const refOf = ({ attrs = {} }: DocNode): NumbersRef => ({
   part: String(attrs['part']),
 });
 
+/** A chart can also have numbers of its own. */
+const follows = ({ type, attrs }: DocNode) =>
+  type === 'numbers' || (type === 'chart' && !!attrs?.['sheet']);
+
 /** All cells of sheets that are shown in it. */
 export function numbersIn(kind: ArtefactKind, content: ArtefactContent): NumbersRef[] {
   if (kind === 'sheet') return [];
@@ -40,12 +45,14 @@ export function numbersIn(kind: ArtefactKind, content: ArtefactContent): Numbers
     return (content as Deck).slides.flatMap(({ numbers }) => (numbers ? [numbers] : []));
   }
   const inside = (node: DocNode): NumbersRef[] =>
-    node.type === 'numbers' ? [refOf(node)] : (node.content ?? []).flatMap(inside);
+    follows(node) ? [refOf(node)] : (node.content ?? []).flatMap(inside);
   return inside(content as DocNode);
 }
 
+const hasValues = (node: DocNode) => node.type === 'chart' && chartIn(node).series.length > 0;
+
 function nodeWith(node: DocNode, found: Map<string, Numbers>): DocNode[] {
-  if (node.type !== 'numbers') {
+  if (!follows(node)) {
     return [
       {
         ...node,
@@ -55,8 +62,12 @@ function nodeWith(node: DocNode, found: Map<string, Numbers>): DocNode[] {
   }
   const now = found.get(refKey(refOf(node)));
   // What is gone keeps what it showed last.
-  if (!now) return node.content?.length ? [node] : [];
+  if (!now) return node.content?.length || (node.attrs!['name'] && hasValues(node)) ? [node] : [];
   const attrs: Record<string, Json> = { sheet: now.sheet, part: now.part, name: now.name };
+  if (node.type === 'chart') {
+    const chart = { type: chartIn(node).type, ...chartOf(now) };
+    return [{ type: 'chart', attrs: { chart: chart as unknown as Json, ...attrs } }];
+  }
   return [{ type: 'numbers', attrs, content: [tableOf(now.rows)] }];
 }
 

@@ -14,6 +14,7 @@ import {
   type Sheet,
   shownIn,
   type Slide,
+  withoutNotes,
 } from '@netrobot/api';
 import type { Selectable } from 'kysely';
 import { type ArtefactKind, artefactKinds } from '../artefacts/kinds.js';
@@ -37,7 +38,7 @@ const oneVisit = 60 * 60_000;
 /** A slide with only what its layout shows, and without what the speaker says. */
 function seenSlide(slide: Slide): Slide {
   const parts = new Set<string>(boxesOf(slide).map(({ part }) => part));
-  const { id, layout, title, text, more, picture, table, chart } = slide;
+  const { id, layout, title, text, more, picture, table, chart, diagram } = slide;
   return {
     ...{ id, layout, notes: '' },
     title: parts.has('title') ? title : '',
@@ -46,6 +47,7 @@ function seenSlide(slide: Slide): Slide {
     ...(parts.has('picture') && picture && { picture }),
     ...(parts.has('table') && table && { table }),
     ...(parts.has('chart') && chart && { chart }),
+    ...(parts.has('diagram') && diagram && { diagram: withoutNotes(diagram) }),
   };
 }
 
@@ -78,7 +80,12 @@ const seenSheet = ({ tabs, brand }: Sheet): Sheet => ({
 /** Without where the numbers in it come from. */
 const seenPart = (node: DocNode): DocNode => ({
   ...node,
-  ...(node.type === 'numbers' && { attrs: { sheet: '', part: '', name: '' } }),
+  ...((node.type === 'numbers' || node.type === 'chart') && {
+    attrs: { ...node.attrs, sheet: '', part: '', name: '' },
+  }),
+  ...(node.type === 'diagram' && {
+    attrs: { text: withoutNotes(String(node.attrs!['text'])) },
+  }),
   ...(node.content && { content: node.content.map(seenPart) }),
 });
 

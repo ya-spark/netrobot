@@ -5735,3 +5735,146 @@ a.button.primary {
   gap: 0.6rem;
   padding: 0.4rem 0.6rem;
 }
+
+/* Charts and diagrams in documents and on slides. */
+
+.diagram {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.diagram.fills {
+  width: 100%;
+  height: 100%;
+}
+
+.diagram text {
+  white-space: pre;
+}
+
+.diagram-mistake {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.92rem;
+}
+
+.paper .diagram {
+  margin: 0.9rem auto;
+}
+
+.paper-chart {
+  container-type: inline-size;
+  aspect-ratio: 2;
+  margin: 0.9rem 0;
+}
+
+.paper-chart .legend {
+  font-size: 2cqw !important;
+}
+
+.drawn {
+  border-radius: 6px;
+  white-space: normal;
+}
+
+.drawn-itself {
+  overflow-x: auto;
+  cursor: default;
+}
+
+.drawn-itself > .paper-chart {
+  min-width: 24rem;
+}
+
+.drawn-itself > .diagram {
+  min-width: min(24rem, 100%);
+}
+
+[contenteditable='true'] .drawn:hover .drawn-itself {
+  outline: 1px solid var(--edge);
+  outline-offset: 4px;
+}
+
+.drawn.chosen .drawn-itself {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.drawn-tools {
+  margin: 1rem 0;
+  font-family: system-ui, sans-serif;
+  font-size: 0.92rem;
+}
+
+.diagram-text {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+
+.diagram-text textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  white-space: pre;
+  resize: vertical;
+}
+
+.diagram-text p {
+  margin: 0.5rem 0;
+}
+
+.diagram-text dl {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.6rem 0 0;
+}
+
+.diagram-text dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+}
+
+.diagram-text dt {
+  flex: 0 0 13rem;
+}
+
+.diagram-text dd {
+  margin: 0;
+  color: var(--quiet);
+}
+
+/* The editor selects all of a part. Only what is selected in a field itself is shown there. */
+.drawn-tools :is(input, textarea, select):not(:focus)::selection {
+  background: none;
+  color: inherit;
+}
+
+/* The line around what is chosen is around the drawing, and not around its fields too. */
+.paper .react-renderer.ProseMirror-selectednode {
+  outline: 0;
+}
+
+.drawn-tools {
+  user-select: none;
+}
+
+.drawn-tools :is(input, textarea) {
+  user-select: text;
+}
+
+.paper-holder .paper .drawn-tools :is(table, td, th) {
+  width: auto;
+  background: none;
+  border: 0;
+}
+
+.diagram-text textarea {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+}

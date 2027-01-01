@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   type Deck,
+  diagramWords,
   linesOf,
+  mostDiagramText,
   type Slide,
   type SlideChart,
   slideLayouts,
@@ -33,7 +35,7 @@ const newSlide = (): Slide => ({
 });
 export const emptyDeck = (): Deck => ({ theme: 'plain', slides: [newSlide()] });
 
-function chartFrom(value: unknown): SlideChart {
+export function chartFrom(value: unknown): SlideChart {
   const { type, labels, series } = given(value);
   const names = list(labels)
     .slice(0, 60)
@@ -91,6 +93,9 @@ export function cleanSlide(value: unknown): Slide {
     ...((slide['chart'] !== undefined || layout === 'chart') && {
       chart: chartFrom(slide['chart']),
     }),
+    ...((typeof slide['diagram'] === 'string' || layout === 'diagram') && {
+      diagram: text(slide['diagram'], mostDiagramText),
+    }),
     ...numbersFrom(slide['numbers']),
     notes: text(slide['notes']),
   };
@@ -139,13 +144,14 @@ const plainText = (value: string) =>
 /** Every word on the slides. */
 export const deckWords = ({ slides }: Deck): string =>
   slides
-    .map(({ title, text, more = '', table = [], chart, notes }) =>
+    .map(({ title, text, more = '', table = [], chart, diagram = '', notes }) =>
       [
         title,
         plainText(text),
         plainText(more),
         ...table.map((row) => row.join('  ')),
         ...(chart?.labels ?? []),
+        diagram && diagramWords(diagram),
         notes,
       ]
         .filter(Boolean)
@@ -155,7 +161,7 @@ export const deckWords = ({ slides }: Deck): string =>
 
 /** As an agent reads and writes it: without what is empty, and without its id. */
 function shortSlide(slide: Slide): string {
-  const { id: _, layout, table, chart, picture, more, numbers, ...rest } = slide;
+  const { id: _, layout, table, chart, diagram, picture, more, numbers, ...rest } = slide;
   const said = Object.entries(rest).filter(([, value]) => value !== '');
   return JSON.stringify({
     layout,
@@ -163,6 +169,7 @@ function shortSlide(slide: Slide): string {
     ...(layout === 'two' && { more }),
     ...(layout === 'table' && { table }),
     ...(layout === 'chart' && { chart }),
+    ...(layout === 'diagram' && { diagram }),
     ...(numbers && (layout === 'table' || layout === 'chart') && { numbers }),
     ...(picture && layout === 'picture' && { picture }),
   });

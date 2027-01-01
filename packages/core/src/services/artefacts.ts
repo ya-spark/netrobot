@@ -25,10 +25,13 @@ import type {
   Sheet,
   Template,
 } from '@netrobot/api';
+import { diagramFrom, isMistake } from '@netrobot/api';
+import { unzipSync } from 'fflate';
 import type { Selectable } from 'kysely';
 import { brandOf, withBrand } from '../artefacts/brand.js';
 import { mostContent } from '../artefacts/content.js';
 import { changedDeck, cleanDeck, cleanSlide, type SlideChange } from '../artefacts/deck.js';
+import type { Drawing } from '../artefacts/drawings.js';
 import { type ArtefactKind, artefactKinds } from '../artefacts/kinds.js';
 import { fromMarkdown, replaced } from '../artefacts/markdown.js';
 import {
@@ -85,7 +88,14 @@ export interface PrintOrder extends PrintOptions {
   /** The address of each picture, with the picture itself in it. */
   pictures: Map<Id, string>;
 }
-export type Printer = (order: PrintOrder) => Promise<Uint8Array>;
+/** A picture of each drawing, in a ZIP and in their order. */
+export interface DrawOrder {
+  as: 'png';
+  kind: 'drawings';
+  name: string;
+  drawings: Drawing[];
+}
+export type Printer = (order: PrintOrder | DrawOrder) => Promise<Uint8Array>;
 interface PrintOptions {
   paper: 'a4' | 'letter';
   /** With what the speaker says, below each slide. */
@@ -163,11 +173,22 @@ const link = (id: Id) => `#/artefacts/${id}`;
 
 const text = (description: string) => ({ type: 'string', description });
 const which = text('The id of the artefact, or its exact name.');
+const diagramFormat = `Only "flowchart TD", "flowchart LR" and "timeline" are drawn, and colours are \
+those of the user. In a flowchart: a[Box], b([Start or end]), c{Question?}, d[(Database)], a --> b, \
+a -->|yes| b, a -.-> b, and "subgraph id [Name]" to "end" around a group. Put words with brackets in \
+them in quotes, as in a["Plan (draft)"]. For who works for whom use "flowchart TD" with boxes such as \
+a[Name<br>Role]. In a timeline: "title Words", "section Words", and "March : What happens : More". \
+At most about 15 boxes are easy to read.`;
 const format = `Text is Markdown: headings, **bold**, *italic*, lists, tables, quotes and links. \
 "\\newpage" on its own line starts a new page. A line such as "![what it shows](picture:ID)" is a \
 picture that is in the document. Leave it as it is. Such a line with "numbers:" shows cells of a \
 sheet, and they change with the sheet. Leave it too, or write a new one: \
-"![](numbers:NAME OR ID OF THE SHEET/TAB!B2:C5)".`;
+"![](numbers:NAME OR ID OF THE SHEET/TAB!B2:C5)".
+A chart is a code block with the language "chart" and JSON in it: \
+{"type":"bar","labels":["Q1","Q2"],"series":[{"name":"Sales","values":[3,5]}]}. "type" is bar, line or \
+pie. For cells of a sheet give {"type":"bar","numbers":{"sheet":"NAME OR ID","cells":"TAB!A1:B4"}}, \
+and it follows them. Use real numbers only.
+A diagram is a code block with the language "mermaid". ${diagramFormat}`;
 
 const sheetFormat = `A cell is a number, words, or a formula as in Excel that starts with "=", with \
 English names and commas: =SUM(B2:B4)*1.2, =B2/B$7, =Costs!C3. Write a formula for everything that \
@@ -208,9 +229,9 @@ const slide = {
   properties: {
     layout: {
       type: 'string',
-      enum: ['title', 'text', 'two', 'picture', 'table', 'chart', 'quote'],
+      enum: ['title', 'text', 'two', 'picture', 'table', 'chart', 'diagram', 'quote'],
       description:
-        'title: the opening or a new part, with "text" as its line below. text: a list or a few lines. two: "text" at the left and "more" at the right. table, chart and picture can have "text" beside them. quote: "text" is what was said, and "title" is who said it.',
+        'title: the opening or a new part, with "text" as its line below. text: a list or a few lines. two: "text" at the left and "more" at the right. table, chart, diagram and picture can have "text" beside them. quote: "text" is what was said, and "title" is who said it.',
     },
     title: text('The heading.'),
     text: text(
@@ -242,6 +263,9 @@ const slide = {
       required: ['type', 'labels', 'series'],
       description: 'Real numbers only. Each series has one value for each label.',
     },
+    diagram: text(
+      `A flow, an architecture, a team chart or a timeline, as Mermaid text. ${diagramFormat}`,
+    ),
     picture: {
       type: 'object',
       properties: { id: { type: 'string' }, alt: { type: 'string' } },
@@ -1042,7 +1066,7 @@ export class Artefacts {
           content: kind === 'slides' && brand ? { ...(plain as Deck), theme: 'brand' } : plain,
           ...(logo && { files: [logo] }),
         });
-        return { id: made.id, name: made.name, link: link(made.id) };
+        return { id: made.id, name: made.name, link: link(made.id), ...mistakesIn(kind, content) };
       });
     }
 
@@ -1095,7 +1119,11 @@ export class Artefacts {
               : sheetWith(before as Sheet, field(final, 'changes'));
         const content = next && (await this.withPictures(now.kind, next, row.id));
         await this.change(now, await this.agent(scope), { content, name: word('name') });
-        return { changed: word('name')?.trim() || now.name, link: link(row.id) };
+        return {
+          changed: word('name')?.trim() || now.name,
+          link: link(row.id),
+          ...(content && mistakesIn(now.kind, content)),
+        };
       });
     }
     if (kind === 'send') return this.sendFor(scope, callId, row, input);
@@ -1560,7 +1588,8 @@ export class Artefacts {
     }
     if (as === 'own') {
       const { ending, type, write } = artefactKinds[kind];
-      return { name: named(ending), type, bytes: await write(name, content, pictures) };
+      const all = new Map([...pictures, ...(await this.drawn(row, content))]);
+      return { name: named(ending), type, bytes: await write(name, content, all) };
     }
     if (as === 'png' && kind !== 'slides') throw invalid('Only slides can be saved as pictures.');
     const print = this.options.printer();
@@ -1577,6 +1606,27 @@ export class Artefacts {
     return as === 'pdf'
       ? { name: named('.pdf'), type: 'application/pdf', bytes }
       : { name: named('.zip'), type: 'application/zip', bytes };
+  }
+
+  /** Pictures of its charts and diagrams. Without a browser its file has them as tables and text. */
+  private async drawn({ kind, name }: Row, content: ArtefactContent): Promise<Map<Id, Picture>> {
+    const drawings = artefactKinds[kind].drawings(content);
+    const print = this.options.printer();
+    if (drawings.length === 0 || !print) return new Map();
+    const made = await print({ as: 'png', kind: 'drawings', name, drawings }).catch(
+      (error: unknown) => {
+        if (error instanceof PluginFailure && error.code === 'unavailable') return undefined;
+        throw error;
+      },
+    );
+    if (!made) return new Map();
+    const files = Object.entries(unzipSync(made)).sort(([a], [b]) => (a < b ? -1 : 1));
+    return new Map(
+      drawings.flatMap(({ id }, at) => {
+        const bytes = files[at]?.[1];
+        return bytes ? [[id, { type: 'image/png', bytes }]] : [];
+      }),
+    );
   }
 
   private async picturesOf(
@@ -1734,6 +1784,27 @@ function field(given: Json | undefined, name: string): Json | undefined {
 function slidesFrom(slides: Json | undefined, theme: string | undefined): Deck {
   if (!Array.isArray(slides) || slides.length === 0) throw invalid('"slides" must be a list.');
   return cleanDeck({ slides, ...(theme !== undefined && { theme }) });
+}
+
+/** For the agent, so that it can put its diagrams right. */
+function mistakesIn(kind: ArtefactKind, content: ArtefactContent): { mistakes?: string[] } {
+  const inside = (node: DocNode): string[] =>
+    node.type === 'diagram' ? [String(node.attrs!['text'])] : (node.content ?? []).flatMap(inside);
+  const diagrams =
+    kind === 'document'
+      ? inside(content as DocNode)
+      : kind === 'slides'
+        ? (content as Deck).slides.flatMap(({ layout, diagram = '' }) =>
+            layout === 'diagram' ? [diagram] : [],
+          )
+        : [];
+  const mistakes = diagrams.flatMap((text, at) => {
+    const made = diagramFrom(text);
+    return isMistake(made)
+      ? [`Diagram ${at + 1} is not drawn. Line ${made.line}: ${made.message}`]
+      : [];
+  });
+  return mistakes.length > 0 ? { mistakes } : {};
 }
 
 type Word = (name: string) => string | undefined;

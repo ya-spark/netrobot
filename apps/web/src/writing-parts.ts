@@ -8,6 +8,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import type { CommentPlace, CommentThread } from '@netrobot/api';
 import { served } from './base.js';
+import { chartPart, diagramPart } from './DrawnParts.js';
 import { words } from './words.js';
 
 /** A picture on a line of its own. The document holds only its id. */
@@ -220,6 +221,8 @@ export const writingParts = (
   picture(artefactId, source),
   pageBreak,
   numbers,
+  chartPart,
+  diagramPart,
   sides,
   newParts,
   noted,

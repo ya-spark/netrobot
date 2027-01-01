@@ -12,6 +12,7 @@ import {
 } from '@netrobot/api';
 import { createContext, type CSSProperties, type ReactNode, useContext } from 'react';
 import { served } from './base.js';
+import { Diagram } from './Diagram.js';
 
 /** The width of a slide in points, which is what sizes on it are counted in. */
 const width = slideSize.width * 72;
@@ -282,6 +283,10 @@ export function SlideView(props: {
     }
     if (part === 'chart') {
       return slide.chart && <Chart chart={slide.chart} look={look} w={w * 72} h={h * 72} />;
+    }
+    if (part === 'diagram') {
+      const { diagram = '' } = slide;
+      return <Diagram text={diagram} look={look} box={{ w: w * 72, h: h * 72 }} />;
     }
     return <SlideText text={slide[part] ?? ''} />;
   };
