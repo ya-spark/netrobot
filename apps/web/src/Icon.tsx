@@ -49,6 +49,8 @@ const paths = {
   comment: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4.5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
   slides: 'M3 5h18v11H3ZM12 16v4M8.5 20h7M7.5 9h9M7.5 12h5',
   source: 'M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5',
+  mail: 'M4 6h16v12H4ZM4 7l8 6 8-6',
+  share: 'M12 15V4M8 7.5 12 3.5l4 4M6 11H5v9h14v-9h-1',
   menu: 'M4 7h16M4 12h16M4 17h16',
 };
 

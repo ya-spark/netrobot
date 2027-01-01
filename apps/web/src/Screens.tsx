@@ -14,6 +14,7 @@ import { Places, Senders } from './Senders.js';
 import { SharingCard } from './SharingCard.js';
 import { BackupCard, UpdateCard } from './DataCard.js';
 import { Tabs } from './Tabs.js';
+import { Users } from './Users.js';
 import { words } from './words.js';
 
 export const Problem = ({ text }: { text: string | undefined }) =>
@@ -72,12 +73,14 @@ export function ActivityScreen({ agents }: { agents: Agent[] }) {
     setAfter(undefined);
     setFilter({ ...filter, ...part });
   };
-  const who = ({ by }: Activity) =>
-    by.type === 'user' ? words.byYou : (agents.find(({ id }) => id === by.id)?.name ?? by.id);
-  const decided = ({ decidedBy }: Activity) => {
+  const who = ({ by, person }: ActivityEntry) =>
+    by.type === 'user'
+      ? (person ?? words.byYou)
+      : (agents.find(({ id }) => id === by.id)?.name ?? by.id);
+  const decided = ({ decidedBy, person }: ActivityEntry) => {
     if (decidedBy === 'default') return words.byDefault;
     if (decidedBy === 'no answer') return words.noAnswer;
-    if ('userId' in decidedBy) return words.byYou;
+    if ('userId' in decidedBy) return person ?? words.byYou;
     if ('limit' in decidedBy) return decidedBy.limit;
     return <a href={`#/permissions/${decidedBy.ruleId}`}>{decidedBy.ruleText}</a>;
   };
@@ -436,6 +439,7 @@ function SettingsForm({ saved }: { saved: Choices }) {
 const parts: [string, string][] = [
   ['general', words.general],
   ['costs', words.costs],
+  ['users', words.users],
   ['devices', words.otherDevices],
   ['password', words.password],
   ['backups', words.backups],
@@ -452,6 +456,7 @@ export function Settings({ agents, tab }: { agents: Agent[]; tab?: string | unde
       <Problem text={problem} />
       {now === 'general' && value && <SettingsForm saved={value} />}
       {now === 'costs' && <CostsCard agents={agents} />}
+      {now === 'users' && <Users />}
       {now === 'devices' && <SharingCard />}
       {now === 'password' && <ChangePassword recovery={words.keepCode} />}
       {now === 'backups' && <BackupCard />}

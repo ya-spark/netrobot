@@ -11,7 +11,7 @@ import { served } from './base.js';
 import { words } from './words.js';
 
 /** A picture on a line of its own. The document holds only its id. */
-const picture = (artefactId: string) =>
+const picture = (artefactId: string, source: string) =>
   Node.create({
     name: 'picture',
     group: 'block',
@@ -32,7 +32,7 @@ const picture = (artefactId: string) =>
       mergeAttributes({
         'data-picture': String(node.attrs['id']),
         alt: String(node.attrs['alt']),
-        src: served(`/api/artefacts/${artefactId}/pictures/${String(node.attrs['id'])}`),
+        src: served(`/api/${source}/${artefactId}/pictures/${String(node.attrs['id'])}`),
       }),
     ],
   });
@@ -156,7 +156,11 @@ const noted = Extension.create({
 });
 
 /** Only what the server keeps, so that nothing is lost when it is saved. */
-export const writingParts = (artefactId: string) => [
+export const writingParts = (
+  artefactId: string,
+  /** Which addresses give its pictures to the one who is signed in. */
+  source: 'artefacts' | 'shared' = 'artefacts',
+) => [
   StarterKit.configure({
     heading: { levels: [1, 2, 3, 4] },
     underline: false,
@@ -168,7 +172,7 @@ export const writingParts = (artefactId: string) => [
   }),
   TableKit.configure({ table: { resizable: false } }),
   Placeholder.configure({ placeholder: words.startWriting }),
-  picture(artefactId),
+  picture(artefactId, source),
   pageBreak,
   newParts,
   noted,

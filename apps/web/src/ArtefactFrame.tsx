@@ -3,6 +3,7 @@ import type {
   ArtefactContent,
   ArtefactIdea,
   ArtefactRow,
+  ArtefactShares,
   ArtefactVersion,
   Deck,
 } from '@netrobot/api';
@@ -13,13 +14,17 @@ import { served } from './base.js';
 import { Comments, openIn, type Places, useComments } from './Comments.js';
 import { Drop } from './Drop.js';
 import { Icon } from './Icon.js';
+import { useLive } from './live-artefact.js';
 import { Pane } from './Pane.js';
+import { Share } from './Share.js';
 import { words } from './words.js';
 
 type State = 'saved' | 'typing' | 'saving' | 'failed' | 'behind';
 type Said = { from: 'person' | 'agent'; text: string };
 /** How long after the last letter it is saved. */
 const pause = 900;
+/** Those who look on see what is written at least this often. */
+const longestPause = 2500;
 
 /** What the editor of each kind does for the frame around it. It stays the same one all the time. */
 export interface Page {
@@ -39,6 +44,7 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
   const [state, setState] = useState<State>('saved');
   const [problem, setProblem] = useState<string>();
   const now = useRef({ revision: first.revision, dirty: false, name: first.name, held });
+  const since = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
@@ -87,11 +93,13 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
 
   const changed = useCallback(
     (name?: string) => {
+      if (!now.current.dirty) since.current = Date.now();
       now.current.dirty = true;
       if (name !== undefined) now.current.name = name;
       setState((state) => (state === 'behind' ? state : 'typing'));
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save(), pause);
+      const left = since.current + longestPause - Date.now();
+      timer.current = setTimeout(() => void save(), Math.max(0, Math.min(pause, left)));
     },
     [save],
   );
@@ -107,21 +115,22 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
     page.show(next.content);
   }, [page, id, take]);
 
-  // Others can write in it while it is open.
-  useEffect(() => {
-    const look = setInterval(() => {
-      const { dirty, held, revision } = now.current;
-      if (dirty || held || document.hidden) return;
-      void call<{ revision: number }>(`/api/artefacts/${id}/revision`)
-        .then((there) => {
-          const { dirty, held } = now.current;
-          if (there.revision === revision || revision !== now.current.revision) return;
-          if (!dirty && !held) void load().catch(() => undefined);
-        })
-        .catch(() => undefined);
-    }, 4000);
-    return () => clearInterval(look);
+  /** Shows what others wrote in it while it is open. */
+  const look = useCallback(() => {
+    const { dirty, held, revision } = now.current;
+    if (dirty || held || document.hidden) return;
+    void call<{ revision: number }>(`/api/artefacts/${id}/revision`)
+      .then((there) => {
+        const { dirty, held } = now.current;
+        if (there.revision === revision || revision !== now.current.revision) return;
+        if (!dirty && !held) void load().catch(() => undefined);
+      })
+      .catch(() => undefined);
   }, [id, load]);
+  useEffect(() => {
+    const timer = setInterval(look, 10_000);
+    return () => clearInterval(timer);
+  }, [look]);
 
   // Nothing typed is lost when another screen is opened or the window is closed.
   useEffect(() => {
@@ -137,13 +146,13 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
     };
   }, [save]);
 
-  return { row, state, problem, save, changed, load };
+  return { row, state, problem, save, changed, load, look };
 }
 
 /** All around an editor: saving, versions, Netro and what is asked of the person. */
 export function useFrame(first: Artefact, page: Page) {
   const { id } = first;
-  const [pane, setPane] = useState<'ask' | 'versions' | 'comments'>();
+  const [pane, setPane] = useState<'ask' | 'versions' | 'comments' | 'share'>();
   const [idea, setIdea] = useState<{ before: ArtefactContent; count: number }>();
   const [old, setOld] = useState<ArtefactVersion>();
   const [failed, setFailed] = useState<string>();
@@ -152,6 +161,15 @@ export function useFrame(first: Artefact, page: Page) {
   const held = idea !== undefined || old !== undefined;
   const saving = useSaving(first, page, held);
   const { save, load, changed } = saving;
+  const shares = useLoaded<ArtefactShares>(`/api/artefacts/${id}/shares`);
+  const [here, setHere] = useState<string[]>([]);
+  useLive(`/api/artefacts/${id}/live`, (event) => {
+    if (event.type === 'here') setHere(event.names);
+    // Someone who opens it has accepted the invitation.
+    if (event.type === 'content') saving.look();
+    if (event.type === 'comments') void comments.reload();
+    if (event.type === 'shares' || event.type === 'here') void shares.reload();
+  });
 
   const attempt = async (work: () => Promise<unknown>) => {
     setFailed(undefined);
@@ -217,6 +235,8 @@ export function useFrame(first: Artefact, page: Page) {
   return {
     ...saving,
     comments,
+    shares,
+    here,
     thread,
     setThread,
     openThread,
@@ -251,7 +271,8 @@ export function Frame(props: {
   const { frame, selection } = props;
   const { first, page, row, state, problem, failed, held, pane, idea, old } = frame;
   const { save, changed, load, attempt, propose, decide, look, goBack, openPane } = frame;
-  const { comments, thread, setThread, changeThere } = frame;
+  const { comments, thread, setThread, changeThere, shares, here } = frame;
+  const sharedWith = shares.value?.with ?? [];
   const openCount = openIn(comments.value).length;
   const { id, kind } = first;
   const [name, setName] = useState(first.name);
@@ -332,6 +353,29 @@ export function Frame(props: {
             {openCount > 0 && <span className="badge">{openCount}</span>}
           </button>
           {props.actions}
+          <button
+            type="button"
+            className="plain"
+            aria-label={words.shareIt}
+            title={
+              sharedWith.length === 0
+                ? words.shareIt
+                : words.sharedWith(
+                    sharedWith.map(({ name }) => name),
+                    shares.value!.paused,
+                  )
+            }
+            aria-pressed={pane === 'share'}
+            onClick={() => openPane('share')}
+          >
+            <Icon name="share" />
+            {sharedWith.length > 0 && <span className="badge">{sharedWith.length}</span>}
+          </button>
+          {here.length > 0 && (
+            <span className="here" role="status" title={words.haveItOpen(here)}>
+              <i className="new-dot" /> <span className="wide-only">{here.join(', ')}</span>
+            </span>
+          )}
           <button type="button" aria-pressed={pane === 'ask'} onClick={() => openPane('ask')}>
             {words.askNetro}
           </button>
@@ -419,7 +463,13 @@ export function Frame(props: {
             choose={setThread}
             change={changeThere}
             held={held}
+            isShared={sharedWith.length > 0}
           />
+        </Pane>
+      )}
+      {pane === 'share' && (
+        <Pane title={words.shareIt} close={() => openPane(undefined)}>
+          <Share artefactId={id} shares={shares.value} reload={shares.reload} here={here} />
         </Pane>
       )}
       {pane === 'versions' && (

@@ -5,6 +5,7 @@ export { largestDocument } from './documents/places.js';
 export { NetroBot, type NetroBotOptions } from './netrobot.js';
 export type { Session } from '@netro-auth/core';
 export { isWorkflowTask } from './services/workflows.js';
+export type { NewComment } from './services/comments.js';
 export { type Installed } from './services/updates.js';
 export { bringOldPlugins } from './product-data/old-plugins.js';
 export { originals } from './originals.js';

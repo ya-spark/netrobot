@@ -24,6 +24,15 @@ const mostText = 8000;
 const mostThreads = 500;
 const mostAnswers = 100;
 const mostSent = 40;
+const mostByUser = 300;
+
+export interface NewComment {
+  text: string;
+  place?: CommentPlace;
+  /** What it answers. */
+  threadId?: Id;
+  onlyMe?: boolean;
+}
 
 const invalid = (message: string) => new PluginFailure('invalid', message);
 const gone = () => new PluginFailure('not_found', 'That comment does not exist.');
@@ -85,6 +94,8 @@ export interface CommentsOptions {
   /** Runs a model for an agent, and gives all that it wrote. */
   answer: (scope: Scope, agent: Agent, system: string, text: string) => Promise<string>;
   agent: (scope: Scope, id: Id) => Promise<Agent | undefined>;
+  /** Tells those who have the artefact open. */
+  changed: (artefactId: Id) => void;
 }
 
 /** What people say about places in an artefact, and what agents would change for it. */
@@ -125,12 +136,90 @@ export class Comments {
   }
 
   /** Says something about a place, or in answer to what was said there. */
-  async add(
-    scope: Scope,
-    artefactId: Id,
-    given: { text: string; place?: CommentPlace; threadId?: Id },
+  async add(scope: Scope, artefactId: Id, given: NewComment): Promise<{ threadId: Id }> {
+    const row = await this.options.artefacts.row(scope, artefactId);
+    // While nobody else can open it, a comment is for the owner. Sharing it later does not show it.
+    const isShared = (await this.count('artefactShares', { artefactId })) > 0;
+    const onlyMe = !isShared || given.onlyMe === true;
+    return this.write(row, { id: scope.userId!, name: 'You' }, given, onlyMe);
+  }
+
+  /** For one of the users, who may do so. They can answer only what they can see. */
+  async addFor(
+    row: Pick<ArtefactLike, 'workspaceId' | 'id'>,
+    user: { id: Id; name: string },
+    given: Omit<NewComment, 'onlyMe'>,
   ): Promise<{ threadId: Id }> {
+    const { threadId } = given;
+    if (threadId !== undefined) {
+      const seen = await this.forEveryone(row.id);
+      if (!seen.some(({ id }) => id === threadId)) throw gone();
+    }
+    const said = await this.count('artefactComments', { artefactId: row.id, userId: user.id });
+    if (said >= mostByUser) throw invalid('You have written as many comments as there can be.');
+    return this.write(row, user, given, false);
+  }
+
+  /** What users can see. */
+  async forEveryone(
+    artefactId: Id,
+  ): Promise<(Omit<CommentThread, 'comments'> & { comments: Row[] })[]> {
+    const { db } = this.options;
+    const threads = await db
+      .selectFrom('artefactThreads')
+      .selectAll()
+      .where('artefactId', '=', artefactId)
+      .orderBy('at')
+      .execute();
+    const rows = await db
+      .selectFrom('artefactComments')
+      .selectAll()
+      .where((is) => is.and({ artefactId, onlyMe: 0 }))
+      .orderBy('at')
+      .execute();
+    return threads.flatMap(({ id, place, resolved }) => {
+      const comments = rows.filter(({ threadId }) => threadId === id);
+      if (comments.length === 0) return [];
+      return [{ id, place: JSON.parse(place) as CommentPlace, resolved: resolved === 1, comments }];
+    });
+  }
+
+  /** Before anyone else can open it: what the owner said to themselves stays so. */
+  async keepPrivate(artefactId: Id): Promise<void> {
+    await this.options.db
+      .updateTable('artefactComments')
+      .set({ onlyMe: 1 })
+      .where('artefactId', '=', artefactId)
+      .where((is) => is.or([is('userId', '=', 'owner'), is('agentId', 'is not', null)]))
+      .where('threadId', 'not in', (from) =>
+        from
+          .selectFrom('artefactComments')
+          .select('threadId')
+          .where('artefactId', '=', artefactId)
+          .where('userId', '!=', 'owner'),
+      )
+      .execute();
+  }
+
+  /** Shows one comment to everyone who can open the artefact, or no longer. */
+  async show(scope: Scope, artefactId: Id, commentId: Id, onlyMe: boolean): Promise<void> {
     const { workspaceId } = await this.options.artefacts.row(scope, artefactId);
+    const { numUpdatedRows } = await this.options.db
+      .updateTable('artefactComments')
+      .set({ onlyMe: onlyMe ? 1 : 0 })
+      .where((is) => is.and({ workspaceId, artefactId, id: commentId }))
+      .where((is) => is.or([is('userId', '=', scope.userId!), is('agentId', 'is not', null)]))
+      .executeTakeFirst();
+    if (numUpdatedRows === 0n) throw gone();
+    this.options.changed(artefactId);
+  }
+
+  private async write(
+    { workspaceId, id: artefactId }: Pick<ArtefactLike, 'workspaceId' | 'id'>,
+    by: { id: Id; name: string },
+    given: NewComment,
+    onlyMe: boolean,
+  ): Promise<{ threadId: Id }> {
     const text = given.text.trim().slice(0, mostText);
     if (text === '') throw invalid('Write something first.');
     const { db } = this.options;
@@ -162,11 +251,12 @@ export class Comments {
         .insertInto('artefactComments')
         .values({
           ...{ workspaceId, id: randomUUID(), artefactId, threadId, at, text },
-          ...{ userId: scope.userId!, agentId: null, byName: 'You' },
-          ...{ onlyMe: 0, edits: null, state: null },
+          ...{ userId: by.id, agentId: null, byName: by.name },
+          ...{ onlyMe: onlyMe ? 1 : 0, edits: null, state: null },
         })
         .execute();
     });
+    this.options.changed(artefactId);
     return { threadId };
   }
 
@@ -178,6 +268,7 @@ export class Comments {
       .set({ resolved: resolved ? 1 : 0 })
       .where((is) => is.and({ workspaceId, id: threadId }))
       .execute();
+    this.options.changed(artefactId);
   }
 
   /** All that was said at one place. */
@@ -194,6 +285,7 @@ export class Comments {
         .where((is) => is.and({ workspaceId, id: threadId }))
         .execute();
     });
+    this.options.changed(artefactId);
   }
 
   /** Gives comments to an agent, which works on them while the person goes on. */
@@ -223,7 +315,10 @@ export class Comments {
           error instanceof Error && error.message ? error.message : 'That did not work out.',
         );
       })
-      .finally(() => this.work.delete(artefactId));
+      .finally(() => {
+        this.work.delete(artefactId);
+        this.options.changed(artefactId);
+      });
   }
 
   /** Makes the changes that an agent proposed, or says no to them. */
@@ -353,7 +448,7 @@ export class Comments {
   }
 
   private async count(
-    table: 'artefactThreads' | 'artefactComments',
+    table: 'artefactThreads' | 'artefactComments' | 'artefactShares',
     given: Record<string, string>,
   ): Promise<number> {
     const { count } = await this.options.db

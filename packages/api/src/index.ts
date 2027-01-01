@@ -21,6 +21,7 @@ import type { Deck } from './slides.js';
 
 export * from './slides.js';
 export * from './comments.js';
+export * from './users.js';
 
 export interface AppState {
   version: string;
@@ -51,7 +52,11 @@ export interface Unseen {
 }
 
 /** An entry in the history, and the chat it was done in if that is still there. */
-export type ActivityEntry = Activity & { chat?: { agentId: Id; chatId: Id } };
+export type ActivityEntry = Activity & {
+  chat?: { agentId: Id; chatId: Id };
+  /** Who did it, if it was one of the users and not the owner. */
+  person?: string;
+};
 
 export interface ProviderModels {
   pluginId: string;

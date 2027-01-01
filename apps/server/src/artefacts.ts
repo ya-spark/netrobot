@@ -1,7 +1,7 @@
 import type { Scope } from '@netro-runtime/contracts';
-import type { CommentPlace } from '@netrobot/api';
-import { largestDocument, type NetroBot } from '@netrobot/core';
+import { largestDocument, type NetroBot, type NewComment } from '@netrobot/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { commentPlace } from './users.js';
 
 const name = { type: 'string', minLength: 1, maxLength: 400 };
 const folder = { type: 'string', maxLength: 200 };
@@ -192,23 +192,14 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   routes.get<One>('/api/artefacts/:id/comments', (request) =>
     comments().list(me(), request.params.id),
   );
-  routes.post<One & { Body: { text: string; place?: CommentPlace; threadId?: string } }>(
+  routes.post<One & { Body: NewComment }>(
     '/api/artefacts/:id/comments',
     body(
       { text },
       {
         threadId: id,
-        place: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            quote: { type: 'string', maxLength: 50_000 },
-            before: { type: 'string', maxLength: 1000 },
-            slideId: id,
-            x: { type: 'number' },
-            y: { type: 'number' },
-          },
-        },
+        place: commentPlace,
+        onlyMe: { type: 'boolean' },
       },
     ),
     (request) => comments().add(me(), request.params.id, request.body),
@@ -219,6 +210,16 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
     async (request) => {
       const { id, threadId } = request.params;
       await comments().resolve(me(), id, threadId, request.body.resolved);
+      return {};
+    },
+  );
+  /** Who sees one comment: everyone who can open the artefact, or only the owner. */
+  routes.put<Thread & { Body: { onlyMe: boolean } }>(
+    '/api/artefacts/:id/comments/:threadId/seen',
+    body({ onlyMe: { type: 'boolean' } }),
+    async (request) => {
+      const { id, threadId: commentId } = request.params;
+      await comments().show(me(), id, commentId, request.body.onlyMe);
       return {};
     },
   );
