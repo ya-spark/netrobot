@@ -1,4 +1,5 @@
 import type { Scope } from '@netro-runtime/contracts';
+import type { CommentPlace } from '@netrobot/api';
 import { largestDocument, type NetroBot } from '@netrobot/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
@@ -181,5 +182,62 @@ export function artefactRoutes(routes: FastifyInstance, core: () => NetroBot, me
   );
   routes.get<One>('/api/artefacts/:id/file', async (request, reply) =>
     download(reply, await artefacts().export(me(), request.params.id)),
+  );
+
+  const comments = () => core().comments;
+  type Thread = { Params: { id: string; threadId: string } };
+  const text = { type: 'string', minLength: 1, maxLength: 8000 };
+  const ids = { type: 'array', minItems: 1, maxItems: 500, items: id };
+
+  routes.get<One>('/api/artefacts/:id/comments', (request) =>
+    comments().list(me(), request.params.id),
+  );
+  routes.post<One & { Body: { text: string; place?: CommentPlace; threadId?: string } }>(
+    '/api/artefacts/:id/comments',
+    body(
+      { text },
+      {
+        threadId: id,
+        place: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            quote: { type: 'string', maxLength: 50_000 },
+            before: { type: 'string', maxLength: 1000 },
+            slideId: id,
+            x: { type: 'number' },
+            y: { type: 'number' },
+          },
+        },
+      },
+    ),
+    (request) => comments().add(me(), request.params.id, request.body),
+  );
+  routes.patch<Thread & { Body: { resolved: boolean } }>(
+    '/api/artefacts/:id/comments/:threadId',
+    body({ resolved: { type: 'boolean' } }),
+    async (request) => {
+      const { id, threadId } = request.params;
+      await comments().resolve(me(), id, threadId, request.body.resolved);
+      return {};
+    },
+  );
+  routes.delete<Thread>('/api/artefacts/:id/comments/:threadId', async (request) => {
+    await comments().delete(me(), request.params.id, request.params.threadId);
+    return {};
+  });
+  /** An agent goes through them. What it says comes with the list of comments. */
+  routes.post<One & { Body: { threadIds: string[]; agentId: string; note?: string } }>(
+    '/api/artefacts/:id/comments/send',
+    body({ threadIds: ids, agentId: id }, { note: { type: 'string', maxLength: 8000 } }),
+    async (request) => {
+      await comments().send(me(), request.params.id, request.body);
+      return {};
+    },
+  );
+  routes.post<One & { Body: { commentIds: string[]; accept: boolean } }>(
+    '/api/artefacts/:id/comments/decide',
+    body({ commentIds: ids, accept: { type: 'boolean' } }),
+    (request) => comments().decide(me(), request.params.id, request.body),
   );
 }

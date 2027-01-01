@@ -171,4 +171,31 @@ export interface NetroBotTables extends Tables {
     type: string;
     bytes: Uint8Array;
   };
+
+  /** What is said about one place in an artefact. The place is kept as JSON. */
+  artefactThreads: {
+    workspaceId: Id;
+    id: Id;
+    artefactId: Id;
+    at: Time;
+    place: string;
+    resolved: number;
+  };
+  artefactComments: {
+    workspaceId: Id;
+    id: Id;
+    artefactId: Id;
+    threadId: Id;
+    at: Time;
+    /** Who wrote it: a person or an agent. */
+    userId: Id | null;
+    agentId: Id | null;
+    byName: string;
+    /** 1 if only the owner sees it. */
+    onlyMe: number;
+    text: string;
+    /** What an agent would change, as a JSON list, and what the person said to it. */
+    edits: string | null;
+    state: 'open' | 'accepted' | 'rejected' | null;
+  };
 }

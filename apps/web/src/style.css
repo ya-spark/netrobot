@@ -4512,3 +4512,211 @@ a.button.primary {
     opacity: 0.6;
   }
 }
+
+/* Comments on artefacts */
+
+.writing .talk > header .badge {
+  margin-left: 0.2rem;
+}
+
+.paper .noted {
+  border-radius: 2px;
+  background: var(--notice);
+  box-shadow: 0 2px 0 light-dark(#d9a520, #b98a1e);
+  cursor: pointer;
+}
+
+.paper .noted.chosen {
+  box-shadow: 0 2px 0 var(--accent);
+  background: var(--tint);
+}
+
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-height: 100%;
+}
+
+.comments p {
+  margin: 0;
+}
+
+.comments textarea {
+  width: 100%;
+}
+
+.writing .comments form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.writing .comments form textarea {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+
+.threads {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.6rem 0.8rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+
+.thread[data-chosen] {
+  border-color: var(--accent);
+}
+
+.writing .thread > header {
+  display: flex;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.thread .place {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 0.88rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread .answer {
+  align-self: flex-start;
+}
+
+.said-there {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.said-there.from-agent {
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  background: var(--back);
+}
+
+.said-there .choice {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+
+.edit :is(del, ins) {
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+
+.edit del {
+  background: var(--bad-back);
+  text-decoration: line-through;
+  text-decoration-color: var(--bad);
+}
+
+.edit ins {
+  background: var(--good-back);
+}
+
+.edit figure {
+  margin: 0;
+}
+
+.edit .slide {
+  border: 1px solid var(--line);
+}
+
+.done-threads[open] summary {
+  margin-bottom: 0.6rem;
+}
+
+.thread.is-done {
+  opacity: 0.8;
+}
+
+.comments .send-comments {
+  position: sticky;
+  bottom: -3rem;
+  margin-top: auto;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.writing .comments form.send-comments {
+  margin-top: auto;
+  align-items: stretch;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.slide-pins {
+  position: relative;
+}
+
+.slide-pins .aim {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.slide-pins .pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  min-height: 0;
+  padding: 0;
+  translate: -50% -50%;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #b46a00;
+  color: #fff;
+  font-size: 0.8rem;
+  box-shadow: var(--float);
+}
+
+.slide-pins .pin:is(.chosen, .new) {
+  background: #2453d6;
+}

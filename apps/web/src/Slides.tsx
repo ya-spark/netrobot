@@ -9,6 +9,7 @@ import {
   slideThemes,
 } from '@netrobot/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openIn, type Places } from './Comments.js';
 import { Frame, type Page, useFrame } from './ArtefactFrame.js';
 import { sendFile } from './Artefacts.js';
 import { Icon } from './Icon.js';
@@ -162,6 +163,33 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
       edit({ picture: { id: added.id, alt: file.name.replace(/\.[^.]*$/, '') } });
     });
 
+  const [spot, setSpot] = useState<{ slideId: string; x: number; y: number }>();
+  const [aims, setAims] = useState(false);
+  const isCommenting = frame.pane === 'comments';
+  const pins = isCommenting
+    ? openIn(frame.comments.value).filter(
+        ({ place }) => place.slideId === slide.id && place.x !== undefined,
+      )
+    : [];
+  const here = spot?.slideId === slide.id ? spot : undefined;
+  const places: Places = {
+    next: here
+      ? { place: here, shown: words.spotOn(at + 1) }
+      : { place: { slideId: slide.id }, shown: words.openSlide(at + 1) },
+    nameOf: ({ slideId }) => {
+      if (slideId === undefined) return words.wholeArtefact.slides;
+      const number = slides.findIndex(({ id }) => id === slideId);
+      return number === -1 ? undefined : words.openSlide(number + 1);
+    },
+    show: ({ place }) => place.slideId && setChosen(place.slideId),
+    done: () => setSpot(undefined),
+    choose: (
+      <button type="button" aria-pressed={aims} onClick={() => setAims(!aims)}>
+        {words.chooseSpot}
+      </button>
+    ),
+  };
+
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
@@ -189,6 +217,7 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
   return (
     <Frame
       frame={frame}
+      places={places}
       selection={{
         text: `Slide ${at + 1} is open.`,
         shown: words.openSlide(at + 1),
@@ -272,18 +301,53 @@ export default function Slides({ first, deck: given }: { first: Artefact; deck: 
           ))}
         </ol>
         <div className="slide-main" key={slide.id}>
-          <SlideView
-            artefactId={id}
-            deck={deck}
-            slide={slide}
-            {...(!held && {
-              edit: (box: SlideBox) =>
-                // These are shown as they are, and changed below the slide.
-                box.part === 'chart' || (box.part === 'picture' && slide.picture) ? undefined : (
-                  <Part box={box} slide={slide} edit={edit} addPicture={addPicture} />
-                ),
-            })}
-          />
+          <div className="slide-pins">
+            <SlideView
+              artefactId={id}
+              deck={deck}
+              slide={slide}
+              {...(!held && {
+                edit: (box: SlideBox) =>
+                  // These are shown as they are, and changed below the slide.
+                  box.part === 'chart' || (box.part === 'picture' && slide.picture) ? undefined : (
+                    <Part box={box} slide={slide} edit={edit} addPicture={addPicture} />
+                  ),
+              })}
+            />
+            {pins.map((one, n) => (
+              <button
+                key={one.id}
+                type="button"
+                className={one.id === frame.thread ? 'pin chosen' : 'pin'}
+                style={{ left: `${one.place.x! * 100}%`, top: `${one.place.y! * 100}%` }}
+                aria-label={words.pinNumber(n + 1)}
+                title={one.comments[0]?.text}
+                onClick={() => frame.openThread(one.id)}
+              >
+                {n + 1}
+              </button>
+            ))}
+            {isCommenting && here && (
+              <span
+                className="pin new"
+                style={{ left: `${here.x * 100}%`, top: `${here.y * 100}%` }}
+              />
+            )}
+            {isCommenting && aims && (
+              <div
+                className="aim"
+                onClick={(event) => {
+                  const box = event.currentTarget.getBoundingClientRect();
+                  setSpot({
+                    slideId: slide.id,
+                    x: (event.clientX - box.left) / box.width,
+                    y: (event.clientY - box.top) / box.height,
+                  });
+                  setAims(false);
+                }}
+              />
+            )}
+          </div>
           <p className="quiet slide-note">
             {words.slideNumber(at + 1, slides.length)}. {words.slideTextNote}
           </p>

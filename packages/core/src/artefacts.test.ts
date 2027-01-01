@@ -221,3 +221,68 @@ test('pictures belong to one document, and a copy has its own', async () => {
   expect(own).not.toBe(picture);
   expect((await artefacts.file(person(), copy, own)).type).toBe('image/png');
 });
+
+const answered = async (id: string) => {
+  for (;;) {
+    const all = await netrobot.comments.list(person(), id);
+    if (!all.working) return all;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+};
+
+test('comments go to an agent in one go, and only accepted changes are made', async () => {
+  const { artefacts, comments } = netrobot;
+  const main = await netro();
+  const other = await agent();
+  await (
+    await agents()
+  ).update(person(), main, { model: { pluginId: 'models-ollama', model: 'x' } });
+  const id = await artefacts.create(person(), { name: 'Plan' });
+  await artefacts.save(person(), id, {
+    revision: 1,
+    content: doc('We start in May.', 'It is big.'),
+  });
+  const say = (text: string, quote: string) =>
+    comments.add(person(), id, { text, place: { quote } });
+  const first = await say('Use June', 'May');
+  const second = await say('Too vague', 'big');
+  const third = await say('Who pays?', 'start');
+  await comments.add(person(), id, { text: 'Or July', threadId: first.threadId });
+  const ids = [first, second, third].map(({ threadId }) => threadId);
+
+  await expect(
+    comments.send(person(), id, { threadIds: ids, agentId: other }),
+  ).rejects.toMatchObject({ code: 'not_allowed' });
+  const answer = vi.spyOn(artefacts, 'answer').mockResolvedValue(
+    `<answer comment="1"><say>July it is.</say><old>in May</old><new>in July</new></answer>
+<answer comment="2"><say>With a number.</say><old>It is big.</old><new>It is **3 km**.</new></answer>`,
+  );
+  await comments.send(person(), id, { threadIds: ids, agentId: main, note: 'Be brief' });
+  const { threads, problem } = await answered(id);
+  expect(answer.mock.calls[0]![2][1]!.text).toContain('On these words: "May"\nThe owner: Use June');
+  expect(problem).toContain('1 of 3');
+  const said = threads.slice(0, 2).map(({ comments }) => comments.at(-1)!);
+  expect(said[0]).toMatchObject({ from: 'agent', onlyMe: true, state: 'open', by: 'Netro' });
+  // Nothing is changed yet.
+  expect((await artefacts.get(person(), id)).content).toEqual(
+    doc('We start in May.', 'It is big.'),
+  );
+
+  const decide = (at: number, accept: boolean) =>
+    comments.decide(person(), id, { commentIds: [said[at]!.id], accept });
+  await decide(1, false);
+  expect(await decide(0, true)).toEqual({ missed: 0 });
+  await expect(decide(0, true)).rejects.toMatchObject({ code: 'not_found' });
+  expect((await artefacts.get(person(), id)).content).toEqual(
+    doc('We start in July.', 'It is big.'),
+  );
+  expect((await comments.list(person(), id)).threads).toMatchObject([
+    { resolved: true },
+    { resolved: false },
+    { resolved: false },
+  ]);
+  expect((await artefacts.versions(person(), id))[0]).toMatchObject({ by: 'Netro', isAgent: true });
+  await comments.delete(person(), id, second.threadId);
+  expect((await comments.list(person(), id)).threads).toHaveLength(2);
+  await expect(comments.list(as(main), id)).rejects.toMatchObject({ code: 'not_allowed' });
+});
