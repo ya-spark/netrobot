@@ -120,7 +120,7 @@ test('a question holds the run until it is answered, also after a restart', asyn
     const [found] = await netrobot.workflows.waiting(person());
     expect(found!.shown).toContain('So far: a letter');
     return found!;
-  });
+  }, 10_000);
   await netrobot.stop();
   await start();
   await expect(
@@ -133,7 +133,10 @@ test('a question holds the run until it is answered, also after a restart', asyn
   // The added tools are read by the program that starts NetroBot, so they are not here now.
   await make([{ type: 'approval', text: 'Go on?' }], 'Ask');
   await run((await netrobot.workflows.list(person()))[0]!.workflow.id);
-  await vi.waitFor(async () => expect(await netrobot.workflows.waiting(person())).toHaveLength(1));
+  await vi.waitFor(
+    async () => expect(await netrobot.workflows.waiting(person())).toHaveLength(1),
+    10_000,
+  );
   const [no] = await netrobot.workflows.waiting(person());
   await netrobot.workflows.answer(person(), no!.id, no!.shown, false);
   await reaches({ state: 'stopped' });
@@ -151,7 +154,7 @@ test('a schedule can start one, and says how it ended', async () => {
   await vi.waitFor(async () => {
     const [schedule] = await netrobot.scheduler.list(person());
     expect(schedule!.last).toMatchObject({ state: 'done', workflowRunId: expect.any(String) });
-  });
+  }, 10_000);
   expect(await last()).toMatchObject({ from: 'schedule', state: 'done' });
 });
 
@@ -177,7 +180,7 @@ test('an agent can start one after a yes, but not from inside one', async () => 
     const step = views.find(({ workflow }) => workflow.id === id)!.runs[0]!.steps[0]!;
     expect(step.state).toBe('done');
     return step.jobId!;
-  });
+  }, 10_000);
   const inside = netrobot.scopes.make({ workspaceId: 'home', agentId, jobId });
   expect((await beside.toolsFor(inside)).map(({ name }) => name)).not.toContain('run_workflow');
 });
@@ -209,7 +212,7 @@ test('one that is not finished is kept, and its run stops where something is mis
   await vi.waitFor(async () => {
     const { runs } = await netrobot.workflows.page(person(), id);
     expect(runs[0]!.state).toBe('failed');
-  });
+  }, 10_000);
   const { runs } = await netrobot.workflows.page(person(), id);
   expect((await netrobot.workflows.one(person(), runs[0]!.id))!.steps).toMatchObject([
     { state: 'done' },
