@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { Icon } from './Icon.js';
 import { useWork } from './Libraries.js';
+import { FromTemplate, NewMenu } from './NewArtefact.js';
 import { SlideView } from './SlideView.js';
 import { words } from './words.js';
 
@@ -74,9 +75,13 @@ function List() {
       });
       location.hash = `/artefacts/${made.id}`;
     });
-  const bring = (file: File) =>
+  const bring = (file: File, isTemplate = false) =>
     void work(async () => {
-      const query = new URLSearchParams({ name: file.name, ...(chosen && { folder: chosen }) });
+      const query = new URLSearchParams({
+        name: file.name,
+        ...(chosen && { folder: chosen }),
+        ...(isTemplate && { template: 'true' }),
+      });
       const made = await sendFile<{ id: string }>(`/api/artefacts/import?${query}`, file);
       location.hash = `/artefacts/${made.id}`;
     });
@@ -97,15 +102,7 @@ function List() {
             }}
           />
         </label>
-        <button type="button" className="primary" disabled={busy} onClick={() => make('document')}>
-          <Icon name="plus" /> {words.newDocument}
-        </button>
-        <button type="button" className="primary" disabled={busy} onClick={() => make('slides')}>
-          <Icon name="plus" /> {words.newSlides}
-        </button>
-        <button type="button" className="primary" disabled={busy} onClick={() => make('sheet')}>
-          <Icon name="plus" /> {words.newSheet}
-        </button>
+        <NewMenu make={make} bring={(file) => bring(file, true)} />
       </div>
       <p className="quiet">{words.artefactsNote}</p>
       {problem && <p className="notice">{problem}</p>}
@@ -181,6 +178,7 @@ function List() {
 export function Artefacts({ path }: { path: string[] }) {
   const [id] = path;
   if (!id) return <List />;
+  if (id === 'from' && path[1]) return <FromTemplate key={path[1]} id={path[1]} />;
   return (
     <Suspense fallback={<p className="center">{words.loading}</p>}>
       <Writing key={id} id={id} />

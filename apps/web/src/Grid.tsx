@@ -2,6 +2,7 @@ import {
   around,
   brightness,
   cellName,
+  chartColours,
   type CellRange,
   columnName,
   lookOf as coloursOf,
@@ -26,6 +27,7 @@ import {
   type CSSProperties,
   type PointerEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -33,6 +35,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { SheetBrand } from './Branded.js';
 import { Chart } from './SlideView.js';
 import { padding, wide } from './sheet-sizes.js';
 import { words } from './words.js';
@@ -129,12 +132,13 @@ const chartLook = {
 };
 export function ChartView({ chart }: { chart: SheetChart }) {
   const { type, title, width, height, data = { labels: [], series: [] } } = chart;
+  const brand = useContext(SheetBrand);
   return (
     <figure className="sheet-chart-view">
       {title && <figcaption>{title}</figcaption>}
       <Chart
         chart={{ type, ...data }}
-        look={chartLook}
+        look={{ ...chartLook, series: chartColours(brand) }}
         w={width - 24}
         h={height - (title ? 50 : 24)}
       />

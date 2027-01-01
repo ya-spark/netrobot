@@ -12,6 +12,7 @@ const row = (name: string, folder = '', preview = ''): ArtefactRow => ({
   changedAt: '',
   changedBy: 'You',
   preview,
+  isTemplate: false,
 });
 
 test('the list finds by name, text and folder', () => {

@@ -10,9 +10,10 @@ import type {
 } from '@netrobot/api';
 import type { JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useContext, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { since } from './Artefacts.js';
+import { brandIn, pageClass, pageStyle, SheetBrand } from './Branded.js';
 import { type Places, Thread } from './Comments.js';
 import { chosenRange, Grid, type Selection } from './Grid.js';
 import { Icon } from './Icon.js';
@@ -21,7 +22,7 @@ import { Pane } from './Pane.js';
 import { useSlidePlaces, useWordPlaces } from './places.js';
 import { cellPlaces, notedCells, Tabs } from './Sheets.js';
 import { Present } from './Slides.js';
-import { SlideView } from './SlideView.js';
+import { SlideView, Source } from './SlideView.js';
 import { words } from './words.js';
 import { headingsIn, writingParts } from './writing-parts.js';
 
@@ -243,7 +244,10 @@ function SharedDocument(props: Shown) {
     editorProps: { attributes: { class: 'paper', 'aria-label': words.documentText } },
   });
   const { content } = artefact;
-  const [text] = [JSON.stringify(content)];
+  const source = useContext(Source);
+  const brand = brandIn(content);
+  const logo = brand?.logo && source(artefact.id, brand.logo);
+  const text = JSON.stringify({ ...content, attrs: undefined });
   useEffect(() => {
     // Where the reader is, and what they selected, stays if nothing changed.
     if (JSON.stringify(editor.getJSON()) === text) return;
@@ -274,7 +278,8 @@ function SharedDocument(props: Shown) {
         )}
         <EditorContent
           editor={editor}
-          className="paper-holder"
+          className={`paper-holder ${pageClass(brand)}`}
+          style={pageStyle(brand, logo)}
           onClick={(event) => {
             const on = (event.target as Element).closest('[data-thread]');
             if (!on || !editor.state.selection.empty) return;
@@ -371,7 +376,9 @@ function SharedSheet(props: Shown) {
   return (
     <Around {...props} {...{ places, isOpen, setOpen, chosen, choose }}>
       <div className="sheet-desk" role="group" aria-label={words.sheetCells}>
-        <Grid tab={tab} selection={selection} select={setSelection} marked={noted} />
+        <SheetBrand value={brandIn(artefact.content)}>
+          <Grid tab={tab} selection={selection} select={setSelection} marked={noted} />
+        </SheetBrand>
         <div className="sheet-foot">
           <Tabs tabs={tabs} open={tab.id} choose={setTabId} />
         </div>

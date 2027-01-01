@@ -5,11 +5,14 @@ import type {
   ArtefactRow,
   ArtefactShares,
   ArtefactVersion,
+  Brand,
   Deck,
+  UsedBrand,
 } from '@netrobot/api';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { call, saveFile, useLoaded } from './api.js';
 import { since } from './Artefacts.js';
+import { brandIn } from './Branded.js';
 import { Comments, openIn, type Places, useComments } from './Comments.js';
 import { Drop } from './Drop.js';
 import { Icon } from './Icon.js';
@@ -353,6 +356,9 @@ export function Frame(props: {
             attempt={attempt}
             saveFirst={saveFirst}
             download={download}
+            brand={brandIn(page.read())}
+            change={changeThere}
+            held={held}
           />
           <button
             type="button"
@@ -412,6 +418,12 @@ export function Frame(props: {
                 {words.retry}
               </button>
             )}
+          </p>
+        )}
+        {row.isTemplate && (
+          <p className="notice template-note">
+            <b>{words.isTemplate}</b> {words.isTemplateNote}{' '}
+            <a href={`#/artefacts/from/${id}`}>{words.useTemplate}</a>
           </p>
         )}
         {first.leftOut && showsLeftOut && (
@@ -566,8 +578,12 @@ function More(props: {
   attempt(work: () => Promise<unknown>): Promise<void>;
   saveFirst(then: () => void): void;
   download(what: 'original'): void;
+  brand: UsedBrand | undefined;
+  change(work: () => Promise<unknown>): Promise<void>;
+  held: boolean;
 }) {
-  const { row, hasOriginal, attempt, saveFirst, download } = props;
+  const { row, hasOriginal, attempt, saveFirst, download, brand, change, held } = props;
+  const brands = useLoaded<Brand[]>('/api/brands');
   const { value, reload } = useLoaded<ArtefactRow[]>('/api/artefacts');
   const [folder, setFolder] = useState(row.folder);
   const folders = [...new Set((value ?? []).map((one) => one.folder).filter(Boolean))];
@@ -576,7 +592,12 @@ function More(props: {
     void attempt(() => call(`/api/artefacts/${row.id}/folder`, 'PUT', { folder }));
   };
   return (
-    <Drop icon="dots" label={words.moreActions} compact onOpen={() => void reload()}>
+    <Drop
+      icon="dots"
+      label={words.moreActions}
+      compact
+      onOpen={() => void Promise.all([reload(), brands.reload()])}
+    >
       <form className="folder-form" onSubmit={sort}>
         <label>
           {words.inFolder}
@@ -595,6 +616,32 @@ function More(props: {
         </datalist>
         <button type="submit">{words.save}</button>
       </form>
+      <label className="brand-choice">
+        {words.brand}
+        <select
+          value={brand?.id ?? ''}
+          disabled={held}
+          onChange={(event) => {
+            const brandId = event.target.value || null;
+            void attempt(() =>
+              change(() => call(`/api/artefacts/${row.id}/brand`, 'PUT', { brandId })),
+            );
+          }}
+        >
+          <option value="">{words.noBrand}</option>
+          {brand && !brands.value?.some(({ id }) => id === brand.id) && (
+            <option value={brand.id}>{brand.name}</option>
+          )}
+          {brands.value?.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <a className="button plain" href="#/settings/brands">
+        <Icon name="settings" /> {words.changeBrands}
+      </a>
       <button
         type="button"
         className="plain"
@@ -610,6 +657,25 @@ function More(props: {
       >
         <Icon name="copy" /> {words.makeCopy}
       </button>
+      {!row.isTemplate && (
+        <button
+          type="button"
+          className="plain"
+          title={words.toTemplateNote}
+          onClick={() =>
+            saveFirst(
+              () =>
+                void attempt(async () => {
+                  const path = `/api/artefacts/${row.id}/template`;
+                  const made = await call<{ id: string }>(path, 'POST');
+                  location.hash = `/artefacts/${made.id}`;
+                }),
+            )
+          }
+        >
+          <Icon name="template" /> {words.toTemplate}
+        </button>
+      )}
       {hasOriginal && (
         <button type="button" className="plain" onClick={() => download('original')}>
           <Icon name="download" /> {words.downloadOriginal}

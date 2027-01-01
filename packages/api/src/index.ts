@@ -20,6 +20,7 @@ import type {
 import type { Sheet } from './sheets.js';
 import type { Deck } from './slides.js';
 
+export * from './brands.js';
 export * from './calculator.js';
 export * from './sheets.js';
 export * from './slides.js';
@@ -569,6 +570,8 @@ export interface ArtefactRow {
   preview: string;
   /** Its first slide, if it has slides. */
   cover?: Deck;
+  /** Others start from it, and it is not in the list itself. */
+  isTemplate: boolean;
 }
 
 /** What an artefact is, whatever its kind. */

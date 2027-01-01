@@ -1,14 +1,16 @@
-import type { Artefact, ArtefactContent, Deck, Sheet } from '@netrobot/api';
+import type { Artefact, ArtefactContent, Deck, Sheet, UsedBrand } from '@netrobot/api';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
-import { type FormEvent, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, lazy, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { call } from './api.js';
+import { brandIn, pageClass, pageStyle } from './Branded.js';
 import { Frame, type Page, useFrame } from './ArtefactFrame.js';
 import { sendFile } from './Artefacts.js';
 import { Icon } from './Icon.js';
 import { words } from './words.js';
 import { useWordPlaces } from './places.js';
+import { Source } from './SlideView.js';
 import { forWord, headingsIn, markNew, writingParts } from './writing-parts.js';
 
 const Slides = lazy(() => import('./Slides.js'));
@@ -32,9 +34,19 @@ export default function Writing({ id }: { id: string }) {
 }
 
 /** The document in the editor, as the frame around it needs it. */
-const pageOf = (editor: Editor): Page => ({
-  read: () => editor.getJSON() as ArtefactContent,
+const pageOf = (
+  editor: Editor,
+  brand: { current: UsedBrand | undefined },
+  setBrand: (brand: UsedBrand | undefined) => void,
+): Page => ({
+  read: () =>
+    ({
+      ...editor.getJSON(),
+      ...(brand.current && { attrs: { brand: brand.current } }),
+    }) as unknown as ArtefactContent,
   show: (content, marks = []) => {
+    brand.current = brandIn(content);
+    setBrand(brand.current);
     const { from, to } = editor.state.selection;
     editor
       .chain()
@@ -73,7 +85,9 @@ function Paper({ first }: { first: Artefact }) {
       handleDrop: (_, event) => onFiles.current?.([...(event.dataTransfer?.files ?? [])]) ?? false,
     },
   });
-  const page = useMemo(() => pageOf(editor), [editor]);
+  const [brand, setBrand] = useState(() => brandIn(first.content));
+  const brandNow = useRef(brand);
+  const page = useMemo(() => pageOf(editor, brandNow, setBrand), [editor]);
   const frame = useFrame(first, page);
   const { held, attempt, changed } = frame;
   const headings = useEditorState({
@@ -87,6 +101,9 @@ function Paper({ first }: { first: Artefact }) {
       return editor.state.doc.textBetween(from, to, '\n').slice(0, 20_000);
     },
   });
+
+  const source = useContext(Source);
+  const logo = brand?.logo && source(id, brand.logo);
 
   const places = useWordPlaces(editor, frame.comments.value?.threads, frame.thread);
 
@@ -161,7 +178,8 @@ function Paper({ first }: { first: Artefact }) {
         )}
         <EditorContent
           editor={editor}
-          className="paper-holder"
+          className={`paper-holder ${pageClass(brand)}`}
+          style={pageStyle(brand, logo)}
           onClick={(event) => {
             const on = (event.target as Element).closest('[data-thread]');
             const isSelecting = !editor.state.selection.empty;

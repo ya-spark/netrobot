@@ -11,6 +11,7 @@ import { Icon } from './Icon.js';
 import { Library, RemovePlugin } from './Library.js';
 import { Catalogue } from './NewAgent.js';
 import { Places, Senders } from './Senders.js';
+import { Brands } from './Brands.js';
 import { SharingCard } from './SharingCard.js';
 import { BackupCard, UpdateCard } from './DataCard.js';
 import { Tabs } from './Tabs.js';
@@ -439,6 +440,7 @@ function SettingsForm({ saved }: { saved: Choices }) {
 const parts: [string, string][] = [
   ['general', words.general],
   ['costs', words.costs],
+  ['brands', words.brands],
   ['users', words.users],
   ['devices', words.otherDevices],
   ['password', words.password],
@@ -456,6 +458,7 @@ export function Settings({ agents, tab }: { agents: Agent[]; tab?: string | unde
       <Problem text={problem} />
       {now === 'general' && value && <SettingsForm saved={value} />}
       {now === 'costs' && <CostsCard agents={agents} />}
+      {now === 'brands' && <Brands />}
       {now === 'users' && <Users />}
       {now === 'devices' && <SharingCard />}
       {now === 'password' && <ChangePassword recovery={words.keepCode} />}

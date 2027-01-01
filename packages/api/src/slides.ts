@@ -1,3 +1,5 @@
+import type { UsedBrand } from './brands.js';
+
 /** What a slide shows, and in which places. */
 export type SlideLayout = 'title' | 'text' | 'two' | 'picture' | 'table' | 'chart' | 'quote';
 export const slideLayouts: readonly SlideLayout[] = [
@@ -45,8 +47,9 @@ export interface SlideLook {
 export type SlideTheme = 'plain' | 'dark' | 'warm';
 export interface Deck {
   /** "own" is the look of the file it came from. */
-  theme: SlideTheme | 'own';
+  theme: SlideTheme | 'own' | 'brand';
   own?: SlideLook;
+  brand?: UsedBrand;
   slides: Slide[];
 }
 
@@ -96,16 +99,76 @@ export const brightness = (colour: string): number => {
   return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
 };
 
+/** How well one can be seen on the other, from 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [dark, light] = [brightness(a), brightness(b)].sort((one, two) => one - two);
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+/** A colour as people see it: how light, how red and how yellow. */
+function seen(colour: string): [number, number, number] {
+  const [r, g, b] = parts(colour).map((value) => {
+    const share = value / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0515 * b);
+  const m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b);
+  const s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
+  return [
+    0.2105 * l + 0.7936 * m - 0.0041 * s,
+    1.978 * l - 2.4286 * m + 0.4506 * s,
+    0.0259 * l + 0.7828 * m - 0.8087 * s,
+  ];
+}
+
+/** The colours of a brand, and then those that are not like them, also for who sees no red. */
+function seriesWith(back: string, { accent, second }: Pick<UsedBrand, 'accent' | 'second'>) {
+  const usual = brightness(back) > 0.3 ? onLight : onDark;
+  const far = (a: string, b: string, red: number) => {
+    const [one, two] = [seen(a), seen(b)];
+    return Math.hypot(one[0] - two[0], (one[1] - two[1]) * red, one[2] - two[2]);
+  };
+  const first = [accent, ...(second ? [second] : [])].filter(
+    (colour, at, all) =>
+      contrast(colour, back) > 1.6 && all.slice(0, at).every((one) => far(one, colour, 1) > 0.1),
+  );
+  const others = usual.filter((colour) => first.every((one) => far(one, colour, 1) > 0.12));
+  const isClear = (colour: string) => first.every((one) => far(one, colour, 0) > 0.08);
+  return [...first, ...others.filter(isClear), ...others.filter((colour) => !isClear(colour))];
+}
+
 /** Every colour a deck is drawn with. */
-export function lookOf({ theme, own }: Pick<Deck, 'theme' | 'own'>) {
-  const look = theme === 'own' ? (own ?? slideThemes.plain) : slideThemes[theme];
+export function lookOf({ theme, own, brand }: Pick<Deck, 'theme' | 'own' | 'brand'>) {
+  const used = theme === 'brand' ? brand : undefined;
+  const look =
+    used ??
+    (theme === 'own'
+      ? (own ?? slideThemes.plain)
+      : theme === 'brand'
+        ? slideThemes.plain
+        : slideThemes[theme]);
   return {
-    ...look,
+    ...{ back: look.back, text: look.text, accent: look.accent, font: look.font },
+    headings: used?.headings ?? look.font,
     quiet: mixed(look.text, look.back, 0.68),
     line: mixed(look.text, look.back, 0.14),
-    series: brightness(look.back) > 0.3 ? onLight : onDark,
+    series: used ? seriesWith(look.back, used) : brightness(look.back) > 0.3 ? onLight : onDark,
   };
 }
+
+/** Of a chart on a white page or in a sheet. */
+export const chartColours = (brand: UsedBrand | undefined) =>
+  lookOf(brand ? { theme: 'brand', brand: { ...brand, back: '#ffffff' } } : { theme: 'plain' })
+    .series;
+
+/** Where the logo and the line of a brand are, in inches. The opening has a larger logo. */
+export const brandPlaces = (layout: SlideLayout) =>
+  layout === 'title'
+    ? { logo: { x: 0.75, y: 0.6, w: 4, h: 0.85 } }
+    : {
+        logo: { x: 10.583, y: 6.93, w: 2, h: 0.36 },
+        footer: { x: 0.75, y: 6.93, w: 9, h: 0.36, size: 10 },
+      };
 
 export interface SlideLine {
   bullet: boolean;

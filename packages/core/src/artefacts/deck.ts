@@ -8,6 +8,7 @@ import {
   type SlideLook,
   slideThemes,
 } from '@netrobot/api';
+import { cleanBrand } from './brand.js';
 
 const mostSlides = 200;
 const mostText = 10_000;
@@ -107,6 +108,7 @@ export function cleanDeck(value: unknown): Deck {
   const deck = given(value);
   const own = lookFrom(deck['own']);
   const theme = deck['theme'];
+  const brand = cleanBrand(deck['brand']);
   const known = new Set<string>();
   const slides = list(deck['slides'])
     .slice(0, mostSlides)
@@ -118,12 +120,13 @@ export function cleanDeck(value: unknown): Deck {
     });
   return {
     theme:
-      theme === 'own' && own
-        ? 'own'
+      (theme === 'own' && own) || theme === 'brand'
+        ? theme
         : typeof theme === 'string' && Object.hasOwn(slideThemes, theme)
           ? (theme as Deck['theme'])
           : 'plain',
     ...(own && { own }),
+    ...(brand && { brand }),
     slides: slides.length > 0 ? slides : [newSlide()],
   };
 }

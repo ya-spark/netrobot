@@ -5,7 +5,7 @@ export { largestDocument } from './documents/places.js';
 export { NetroBot, type NetroBotOptions } from './netrobot.js';
 export type { Session } from '@netro-auth/core';
 export { isWorkflowTask } from './services/workflows.js';
-export type { FileOptions, Printer, PrintOrder } from './services/artefacts.js';
+export type { FileOptions, Printer, PrintOrder, Wanted } from './services/artefacts.js';
 export { addressesIn } from './services/mail.js';
 export type { NewComment } from './services/comments.js';
 export { type Installed } from './services/updates.js';

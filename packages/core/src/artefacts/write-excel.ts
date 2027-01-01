@@ -1,5 +1,6 @@
 import {
   cellName,
+  chartColours,
   type CellLook,
   type Sheet,
   type SheetCell,
@@ -190,24 +191,14 @@ function cellXml(
   return `${open} t="inlineStr"><is><t xml:space="preserve">${safe(shown)}</t></is></c>`;
 }
 
-const chartColours = [
-  '2563EB',
-  'D97706',
-  '059669',
-  'DB2777',
-  '7C3AED',
-  '0891B2',
-  '65A30D',
-  'DC2626',
-];
-
 function chartXml({ type, title, labels, series, data }: SheetChart, sheet: Sheet): string {
   const ref = ({ tabId, cells }: { tabId: string; cells: string }) =>
     safe(`${quoted(sheet.tabs.find(({ id }) => id === tabId)?.name ?? '')}!${fixed(cells)}`);
   const points = (all: (string | number)[]) =>
     `<c:ptCount val="${all.length}"/>${all.map((one, at) => `<c:pt idx="${at}"><c:v>${safe(String(one))}</c:v></c:pt>`).join('')}`;
+  const colours = chartColours(sheet.brand);
   const fill = (at: number) =>
-    `<a:solidFill><a:srgbClr val="${chartColours[at % chartColours.length]}"/></a:solidFill>`;
+    `<a:solidFill><a:srgbClr val="${colours[at % colours.length]!.slice(1).toUpperCase()}"/></a:solidFill>`;
   const look = (at: number) =>
     type === 'line'
       ? `<c:spPr><a:ln w="28575" cap="rnd">${fill(at)}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`

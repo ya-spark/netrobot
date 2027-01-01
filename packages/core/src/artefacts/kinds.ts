@@ -1,4 +1,5 @@
 import type { ArtefactContent, Deck, DocNode, Sheet } from '@netrobot/api';
+import { brandOf } from './brand.js';
 import { cleaned, emptyDocument, picturesIn, wordsIn } from './content.js';
 import { cleanDeck, deckText, deckWords, emptyDeck } from './deck.js';
 import { toMarkdown } from './markdown.js';
@@ -70,6 +71,11 @@ const doc = (content: ArtefactContent) => content as DocNode;
 const deck = (content: ArtefactContent) => content as Deck;
 const sheet = (content: ArtefactContent) => content as Sheet;
 
+const logo = (kind: ArtefactKind, content: ArtefactContent) => {
+  const { logo } = brandOf(kind, content) ?? {};
+  return logo ? [logo] : [];
+};
+
 /** All cells, each with its place. */
 const cellsIn = ({ tabs }: Sheet) =>
   tabs.flatMap(({ id, cells }) =>
@@ -85,7 +91,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     clean: cleaned,
     words: (content) => wordsIn(doc(content)),
     text: (content) => toMarkdown(doc(content)),
-    pictures: (content) => picturesIn(doc(content)),
+    pictures: (content) => [...picturesIn(doc(content)), ...logo('document', content)],
     withOnly: (content, ids) => cleaned(without(doc(content), ids)),
     differing: (before, after) => news(doc(before).content ?? [], doc(after).content ?? []),
     // These are large, so they are loaded only when they are needed.
@@ -101,7 +107,10 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     clean: cleanDeck,
     words: (content) => deckWords(deck(content)),
     text: (content) => deckText(deck(content)),
-    pictures: (content) => deck(content).slides.flatMap(({ picture }) => picture?.id ?? []),
+    pictures: (content) => [
+      ...deck(content).slides.flatMap(({ picture }) => picture?.id ?? []),
+      ...logo('slides', content),
+    ],
     withOnly: (content, ids) => ({
       ...deck(content),
       slides: deck(content).slides.map((slide) => {
@@ -124,7 +133,7 @@ export const artefactKinds: Record<ArtefactKind, Kind> = {
     clean: cleanSheet,
     words: (content) => sheetWords(sheet(content)),
     text: (content) => sheetText(sheet(content)),
-    pictures: () => [],
+    pictures: (content) => logo('sheet', content),
     withOnly: (content) => content,
     differing: (before, after) => news(cellsIn(sheet(before)), cellsIn(sheet(after))),
     write: async (_, content) => (await import('./write-excel.js')).writeExcel(sheet(content)),

@@ -23,8 +23,10 @@ import type {
   DocNode,
   Letter,
   Sheet,
+  Template,
 } from '@netrobot/api';
 import type { Selectable } from 'kysely';
+import { brandOf, withBrand } from '../artefacts/brand.js';
 import { mostContent } from '../artefacts/content.js';
 import { changedDeck, cleanDeck, cleanSlide, type SlideChange } from '../artefacts/deck.js';
 import { type ArtefactKind, artefactKinds } from '../artefacts/kinds.js';
@@ -49,8 +51,10 @@ import {
   withPart,
   withPartsOf,
 } from '../artefacts/sheet.js';
+import { fieldsIn, filled, startingTemplates } from '../artefacts/templates.js';
 import type { NetroBotDatabase } from '../product-data/database.js';
 import type { NetroBotTables } from '../product-data/tables.js';
+import type { Brands } from './brands.js';
 import type { Documents } from './documents.js';
 import { addressesIn, type Mail, type MadeFile } from './mail.js';
 import type { MainAgent } from './main-agent.js';
@@ -65,6 +69,7 @@ export interface ArtefactsOptions {
   costs: () => Costs;
   main: MainAgent;
   documents: Documents;
+  brands: Brands;
   /** Tells those who have it open. */
   changed: (artefactId: Id) => void;
   printer: () => Printer | undefined;
@@ -136,9 +141,20 @@ const pageLength = 30_000;
 const mostName = 200;
 const largestPicture = 10 * 1024 * 1024;
 
-type Row = Selectable<NetroBotTables['artefacts']>;
+type Kept = Selectable<NetroBotTables['artefacts']>;
+type Row = Kept & { isTemplate: boolean };
 type ModelMessages = Parameters<Models['run']>[1]['messages'];
 type By = { agentId: Id | null; name: string };
+type NewFile = { id: Id; name: string; type: string; bytes: Uint8Array };
+/** What something new starts from. */
+export interface Wanted {
+  kind?: ArtefactKind;
+  /** The id of a template, and what goes in its places. */
+  template?: Id;
+  fill?: Record<string, string>;
+  /** Nothing is the usual one, and null is none. */
+  brandId?: Id | null;
+}
 
 const invalid = (message: string) => new PluginFailure('invalid', message);
 const gone = (what: string) => new PluginFailure('not_found', `That ${what} does not exist.`);
@@ -260,7 +276,7 @@ const tool = (
 const readTools = [
   tool(
     'list_artefacts',
-    'Lists the artefacts: the documents, slides and sheets that the user and their agents write together in NetroBot.',
+    'Lists the artefacts: the documents, slides and sheets that the user and their agents write together in NetroBot. It also lists the templates that new ones can start from, with the places to fill in them.',
     { words: text('Only those with these words in the name or the text. Leave out for all.') },
   ),
   tool(
@@ -273,7 +289,7 @@ const readTools = [
 const writeTools = [
   tool(
     'create_artefact',
-    `Writes a new document, slides for a presentation, or a sheet that calculates, which the user can edit and download. Use it when the user wants a document, letter, report, presentation, calculation or anything else to keep, and not for a short answer. Give "text" for a document, "slides" for a presentation, or "tabs" for a sheet. ${format} In a sheet: ${sheetFormat} Give the user the link you get back.`,
+    `Writes a new document, slides for a presentation, or a sheet that calculates, which the user can edit and download. Use it when the user wants a document, letter, report, presentation, calculation or anything else to keep, and not for a short answer. Give "text" for a document, "slides" for a presentation, or "tabs" for a sheet. For a proposal, a solution document, a pitch, a project calculation or anything else that list_artefacts has a template for, give "template" and "fill" in place of those, and then write the parts with change_artefact. The brand of the user, with their colours and logo, is put on by itself. ${format} In a sheet: ${sheetFormat} Give the user the link you get back.`,
     {
       name: text('What it is called.'),
       text: text('Everything in the document.'),
@@ -301,6 +317,13 @@ const writeTools = [
           required: ['name', 'rows'],
         },
         description: 'The tabs of a sheet. One is usual.',
+      },
+      template: text('The id of a template to start from, instead of writing all of it.'),
+      fill: {
+        type: 'object',
+        additionalProperties: { type: 'string' },
+        description:
+          'What goes in the places of the template, such as {"Client":"Acme"}. Only what you know.',
       },
       theme,
       folder: text('The folder to sort it in. Leave out for none.'),
@@ -416,7 +439,13 @@ export class Artefacts {
   // For the person.
 
   async list(scope: Scope): Promise<ArtefactRow[]> {
-    return (await this.all(this.person(scope))).map(shown);
+    const all = await this.all(this.person(scope));
+    return all.filter(({ isTemplate }) => !isTemplate).map(shown);
+  }
+
+  /** What a new one can start from: those of the person, and then those that came with NetroBot. */
+  async templates(scope: Scope): Promise<Template[]> {
+    return this.templatesIn(this.person(scope));
   }
 
   async get(scope: Scope, id: Id): Promise<Artefact> {
@@ -453,16 +482,62 @@ export class Artefacts {
     return row.revision;
   }
 
-  async create(
-    scope: Scope,
-    given: { kind?: ArtefactKind; name?: string; folder?: string },
-  ): Promise<Id> {
+  async create(scope: Scope, given: Wanted & { name?: string; folder?: string }): Promise<Id> {
     const workspaceId = this.person(scope);
-    const { kind = 'document' } = given;
-    const name = given.name?.trim() || artefactKinds[kind].untitled;
-    const { id } = await this.make(workspaceId, person, { ...given, kind, name });
+    const begun = await this.begun(workspaceId, given);
+    const { id, kind, name } = await this.make(workspaceId, person, {
+      ...begun,
+      ...(given.folder !== undefined && { folder: given.folder }),
+      name: given.name?.trim() || begun.name,
+    });
     await this.record(scope, `Made the ${plainKind(kind)} "${name}"`);
     return id;
+  }
+
+  /** A copy of it that others can start from. */
+  async toTemplate(scope: Scope, id: Id): Promise<Id> {
+    const workspaceId = this.person(scope);
+    const row = await this.one(workspaceId, id);
+    const made = await this.make(workspaceId, person, {
+      ...{ kind: row.kind, name: row.name, ...(await this.copied(row)) },
+      isTemplate: true,
+    });
+    await this.record(scope, `Made a template from "${row.name}"`);
+    return made.id;
+  }
+
+  /** Gives it this brand, or none. */
+  async setBrand(scope: Scope, id: Id, brandId: Id | null): Promise<void> {
+    await this.rebrand(await this.one(this.person(scope), id), brandId);
+  }
+
+  /** Gives all that have this brand what it is now. */
+  async restyle(scope: Scope, brandId: Id): Promise<number> {
+    const workspaceId = this.person(scope);
+    const ids = await this.options.brands.usedIn(workspaceId, brandId);
+    for (const id of ids) await this.rebrand(await this.one(workspaceId, id), brandId);
+    return ids.length;
+  }
+
+  private async rebrand(row: Row, brandId: Id | null): Promise<void> {
+    const { workspaceId, id, kind } = row;
+    const found =
+      brandId === null ? undefined : await this.options.brands.forArtefact(workspaceId, brandId);
+    const before = JSON.parse(row.content) as ArtefactContent;
+    const had = brandOf(kind, before)?.id;
+    const next = withBrand(kind, before, found?.brand);
+    // Slides that look another way on purpose keep that when only the brand has changed.
+    const content =
+      kind === 'slides' && found && had !== brandId
+        ? { ...(next as Deck), theme: 'brand' as const }
+        : next;
+    if (found?.logo) {
+      await this.options.db
+        .insertInto('artefactFiles')
+        .values({ ...found.logo, workspaceId, artefactId: id })
+        .execute();
+    }
+    await this.change(row, person, { content, setsBrand: true }, true);
   }
 
   /** Keeps what is on the screen, unless someone changed it since. */
@@ -478,7 +553,13 @@ export class Artefacts {
       throw invalid(`${before.byName} changed this in the meantime.`);
     }
     const content =
-      change.content === undefined ? undefined : artefactKinds[before.kind].clean(change.content);
+      change.content === undefined
+        ? undefined
+        : withBrand(
+            before.kind,
+            artefactKinds[before.kind].clean(change.content),
+            brandOf(before.kind, JSON.parse(before.content) as ArtefactContent),
+          );
     const row = await this.change(before, person, { content, name: change.name });
     // What is kept can be newer than what they have on their screen.
     const refreshed = content
@@ -505,6 +586,7 @@ export class Artefacts {
         'artefactThreads',
         'artefactComments',
         'artefactShares',
+        'artefactTemplates',
       ] as const) {
         await db
           .deleteFrom(table)
@@ -524,14 +606,23 @@ export class Artefacts {
   async copy(scope: Scope, id: Id): Promise<Id> {
     const workspaceId = this.person(scope);
     const from = await this.one(workspaceId, id);
-    const { db } = this.options;
-    const files = await db
+    const made = await this.make(workspaceId, person, {
+      ...{ kind: from.kind, name: `Copy of ${from.name}`, folder: from.folder },
+      ...(await this.copied(from)),
+      isTemplate: from.isTemplate,
+    });
+    return made.id;
+  }
+
+  /** What is in it, with pictures of its own. */
+  private async copied({ workspaceId, id, content: kept }: Row) {
+    const files = await this.options.db
       .selectFrom('artefactFiles')
       .selectAll()
       .where((is) => is.and({ workspaceId, artefactId: id }))
       .execute();
     // Each has its own pictures, as they go when it is deleted.
-    let content = from.content;
+    let content = kept;
     const pictures: (typeof files)[number][] = [];
     for (const file of files) {
       if (!content.includes(`"${file.id}"`)) continue;
@@ -539,14 +630,59 @@ export class Artefacts {
       content = content.replaceAll(`"${file.id}"`, `"${next}"`);
       pictures.push({ ...file, id: next });
     }
-    const made = await this.make(workspaceId, person, {
-      kind: from.kind,
-      name: `Copy of ${from.name}`,
-      folder: from.folder,
-      content: JSON.parse(content) as ArtefactContent,
-      files: pictures,
-    });
-    return made.id;
+    return { content: JSON.parse(content) as ArtefactContent, files: pictures };
+  }
+
+  /** What something new begins with: a template with its places filled, or nothing. */
+  private async begun(
+    workspaceId: Id,
+    { kind = 'document', template, fill = {}, brandId }: Wanted,
+  ): Promise<{ kind: ArtefactKind; name: string; content: ArtefactContent; files: NewFile[] }> {
+    const own =
+      template === undefined || startingTemplates.some(({ id }) => id === template)
+        ? undefined
+        : await this.one(workspaceId, template);
+    if (own && !own.isTemplate) throw gone('template');
+    const today = new Date().toLocaleDateString('en-GB', { dateStyle: 'long' });
+    const given = { Date: today, ...fill };
+    const copy = own && (await this.copied(own));
+    const had = own && brandOf(own.kind, copy!.content);
+    // What the person made for themselves looks as they made it, unless they say so.
+    const found =
+      brandId === null || (own && brandId === undefined)
+        ? undefined
+        : await this.options.brands.forArtefact(workspaceId, brandId);
+    const brand = brandId === undefined && own ? had : found?.brand;
+    const files = [...(copy?.files ?? []), ...(found?.logo ? [found.logo] : [])];
+    const styled = (kind: ArtefactKind, content: ArtefactContent) => {
+      const next = withBrand(kind, filled(content, given), brand);
+      return kind === 'slides' && found ? { ...(next as Deck), theme: 'brand' as const } : next;
+    };
+    if (own) {
+      const content = styled(own.kind, copy!.content);
+      return { kind: own.kind, name: filled(own.name, given), content, files };
+    }
+    const start = startingTemplates.find(({ id }) => id === template);
+    if (start) {
+      const content = styled(start.kind, start.content(brand));
+      return { kind: start.kind, name: filled(start.title, given), content, files };
+    }
+    const { untitled, empty } = artefactKinds[kind];
+    return { kind, name: untitled, content: styled(kind, empty()), files };
+  }
+
+  private async templatesIn(workspaceId: Id): Promise<Template[]> {
+    const own = (await this.all(workspaceId)).filter(({ isTemplate }) => isTemplate);
+    return [
+      ...own.map(({ id, kind, name, content }) => ({
+        ...{ id, kind, name, about: '', isOwn: true },
+        fields: fieldsIn(name, JSON.parse(content)),
+      })),
+      ...startingTemplates.map(({ id, kind, name, about, title, content }) => ({
+        ...{ id, kind, name, about, isOwn: false },
+        fields: fieldsIn(title, content(undefined)),
+      })),
+    ];
   }
 
   async versions(scope: Scope, id: Id): Promise<ArtefactVersion[]> {
@@ -576,7 +712,7 @@ export class Artefacts {
     await this.change(
       before,
       person,
-      { content: JSON.parse(content) as ArtefactContent, name },
+      { content: JSON.parse(content) as ArtefactContent, name, setsBrand: true },
       true,
     );
     await this.record(scope, `Went back to an earlier version of "${before.name}"`);
@@ -608,7 +744,12 @@ export class Artefacts {
   }
 
   /** Reads a file into a new artefact. The file is kept as it is. */
-  async import(scope: Scope, given: string, bytes: Uint8Array, folder = ''): Promise<Artefact> {
+  async import(
+    scope: Scope,
+    given: string,
+    bytes: Uint8Array,
+    { folder = '', isTemplate = false } = {},
+  ): Promise<Artefact> {
     const workspaceId = this.person(scope);
     const name = given.trim().slice(0, mostName);
     if (/\.(doc|dot|rtf|odt)$/i.test(name)) {
@@ -640,6 +781,7 @@ export class Artefacts {
       files: [...pictures.map((picture) => ({ ...picture, name: 'picture' })), original],
       originalId: original.id,
       leftOut,
+      isTemplate,
     });
     await this.record(scope, `Made the ${plainKind(kind)} "${made.name}" from a file`);
     return whole(made);
@@ -810,13 +952,13 @@ export class Artefacts {
       if (value === undefined || value.trim() === '') throw invalid(`Give "${name}".`);
       return value;
     };
-    const wanted = ['words', 'name', 'text', 'folder', 'old', 'new', 'theme', 'do'];
+    const wanted = ['words', 'name', 'text', 'folder', 'old', 'new', 'theme', 'do', 'template'];
     const given = Object.fromEntries([
       ...wanted.flatMap((name) => {
         const value = word(name);
         return value === undefined ? [] : [[name, value] as [string, Json]];
       }),
-      ...['slides', 'slide', 'content', 'tabs', 'changes'].flatMap((name) => {
+      ...['slides', 'slide', 'content', 'tabs', 'changes', 'fill'].flatMap((name) => {
         const value = field(input, name);
         return value === undefined ? [] : [[name, value] as [string, Json]];
       }),
@@ -825,7 +967,8 @@ export class Artefacts {
     if (kind === 'list') {
       return act('List artefacts', [], given, async (word) => {
         const wanted = (word('words') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-        const all = (await this.all(workspaceId)).filter(({ name, kind, content }) => {
+        const all = (await this.all(workspaceId)).filter(({ name, kind, content, isTemplate }) => {
+          if (isTemplate) return false;
           if (wanted.length === 0) return true;
           const words = artefactKinds[kind].words(JSON.parse(content) as ArtefactContent);
           const inside = `${name}\n${words}`.toLowerCase();
@@ -840,6 +983,11 @@ export class Artefacts {
             changed: at,
             by: byName,
           })),
+          templates: (await this.templatesIn(workspaceId)).map(
+            ({ id, name, kind, about, fields }) => ({
+              ...{ id, name, kind, ...(about && { about }), fill: fields },
+            }),
+          ),
           ...(all.length > 100 && { note: 'There are more. Give "words" to find them.' }),
         };
       });
@@ -848,6 +996,33 @@ export class Artefacts {
       const name = need('name');
       const has = (name: string) => field(input, name) !== undefined;
       const kind = has('tabs') ? 'sheet' : has('slides') ? 'slides' : 'document';
+      const template = has('tabs') || has('slides') || has('text') ? undefined : word('template');
+      if (template !== undefined) {
+        return act(
+          `Start "${name.slice(0, 100)}" from a template`,
+          [],
+          given,
+          async (word, final) => {
+            const wanted = (word('template') ?? template).trim();
+            const all = await this.templatesIn(workspaceId);
+            const found = all.find((one) => one.id === wanted || same(one.name, wanted));
+            if (!found) throw new PluginFailure('not_found', 'There is no template called that.');
+            const values = Object.entries((field(final, 'fill') ?? {}) as Record<string, Json>);
+            const fill = Object.fromEntries(values.map(([name, value]) => [name, String(value)]));
+            const begun = await this.begun(workspaceId, { template: found.id, fill });
+            const made = await this.make(workspaceId, await this.agent(scope), {
+              ...begun,
+              ...{ name: need('name', word), folder: word('folder') ?? '' },
+            });
+            const open = fieldsIn(begun.content);
+            return {
+              ...{ id: made.id, name: made.name, link: link(made.id) },
+              text: artefactKinds[made.kind].text(begun.content).slice(0, pageLength),
+              ...(open.length > 0 && { still_to_fill: open }),
+            };
+          },
+        );
+      }
       if (kind === 'document') need('text');
       const summary = `Write the ${plainKind(kind)} "${name.slice(0, 100)}"`;
       return act(summary, [], given, async (word, final) => {
@@ -858,16 +1033,27 @@ export class Artefacts {
               ? slidesFrom(field(final, 'slides'), word('theme'))
               : sheetFrom(field(final, 'tabs'));
         if (!content) throw invalid('"tabs" must be a list with at least one.');
+        const { brand, logo } = (await this.options.brands.forArtefact(workspaceId)) ?? {};
+        const plain = withBrand(kind, await this.withPictures(kind, content), brand);
         const made = await this.make(workspaceId, await this.agent(scope), {
           kind,
           name: need('name', word),
           folder: word('folder') ?? '',
-          content: await this.withPictures(kind, content),
+          content: kind === 'slides' && brand ? { ...(plain as Deck), theme: 'brand' } : plain,
+          ...(logo && { files: [logo] }),
         });
         return { id: made.id, name: made.name, link: link(made.id) };
       });
     }
 
+    const starting =
+      kind === 'read' && startingTemplates.find(({ id }) => same(id, need('artefact').trim()));
+    if (starting) {
+      const { id, name, kind, content } = starting;
+      return act(`Read the template "${name}"`, [], { artefact: name }, () =>
+        Promise.resolve({ id, name, kind, text: artefactKinds[kind].text(content(undefined)) }),
+      );
+    }
     const row = await this.named(workspaceId, need('artefact'));
     const about = { artefact: row.name, ...given };
     if (kind === 'read') {
@@ -1002,7 +1188,10 @@ export class Artefacts {
   private async named(workspaceId: Id, given: string): Promise<Row> {
     const wanted = given.trim().replace(/^.*#\/artefacts\//, '');
     const all = await this.all(workspaceId);
-    const found = all.filter(({ id, name }) => id === wanted || same(name, wanted));
+    const fits = all.filter(({ id, name }) => id === wanted || same(name, wanted));
+    // A template can have the name of what was made from it.
+    const plain = fits.filter(({ isTemplate }) => !isTemplate);
+    const found = plain.length > 0 ? plain : fits;
     if (found.length > 1) {
       throw invalid(`There are ${found.length} with that name. Give the id, from the list.`);
     }
@@ -1048,7 +1237,11 @@ export class Artefacts {
         : kind === 'slides'
           ? slidesIn(answer, before as Deck)
           : cellsIn(answer, before as Sheet);
-    const content = await this.withPictures(kind, made.content, id);
+    const content = withBrand(
+      kind,
+      await this.withPictures(kind, made.content, id),
+      brandOf(kind, before),
+    );
     const isSame = JSON.stringify(content) === JSON.stringify(before);
     if (isSame && missed > 0) {
       throw new PluginFailure(
@@ -1069,23 +1262,25 @@ export class Artefacts {
 
   // Shared by both.
 
-  private all(workspaceId: Id): Promise<Row[]> {
+  private async all(workspaceId: Id): Promise<Row[]> {
+    const rows = await this.kept(workspaceId).orderBy('at', 'desc').execute();
+    return rows.map(({ templateId, ...row }) => ({ ...row, isTemplate: templateId !== null }));
+  }
+
+  private kept(workspaceId: Id) {
     return this.options.db
       .selectFrom('artefacts')
-      .selectAll()
-      .where('workspaceId', '=', workspaceId)
-      .orderBy('at', 'desc')
-      .execute();
+      .leftJoin('artefactTemplates', 'artefactTemplates.artefactId', 'artefacts.id')
+      .selectAll('artefacts')
+      .select('artefactTemplates.artefactId as templateId')
+      .where('artefacts.workspaceId', '=', workspaceId);
   }
 
   private async one(workspaceId: Id, id: Id): Promise<Row> {
-    const row = await this.options.db
-      .selectFrom('artefacts')
-      .selectAll()
-      .where((is) => is.and({ workspaceId, id }))
-      .executeTakeFirst();
-    if (!row) throw gone('artefact');
-    return row;
+    const found = await this.kept(workspaceId).where('artefacts.id', '=', id).executeTakeFirst();
+    if (!found) throw gone('artefact');
+    const { templateId, ...row } = found;
+    return { ...row, isTemplate: templateId !== null };
   }
 
   private async old(workspaceId: Id, artefactId: Id, version: number) {
@@ -1106,9 +1301,10 @@ export class Artefacts {
       name: string;
       folder?: string;
       content?: ArtefactContent;
-      files?: { id: Id; name: string; type: string; bytes: Uint8Array }[];
+      files?: NewFile[];
       originalId?: Id;
       leftOut?: string[];
+      isTemplate?: boolean;
     },
   ): Promise<Row> {
     const { kind, files = [], leftOut = [] } = given;
@@ -1118,7 +1314,7 @@ export class Artefacts {
       given.content ?? artefactKinds[kind].empty(),
     );
     const at = new Date().toISOString();
-    const row: Row = {
+    const row: Kept = {
       workspaceId,
       id: randomUUID(),
       kind,
@@ -1144,20 +1340,32 @@ export class Artefacts {
           .values({ workspaceId, id, artefactId: row.id, name, type, bytes })
           .execute();
       }
+      if (given.isTemplate) {
+        await db
+          .insertInto('artefactTemplates')
+          .values({ workspaceId, artefactId: row.id })
+          .execute();
+      }
     });
-    return row;
+    return { ...row, isTemplate: given.isTemplate === true };
   }
 
   private async change(
     before: Row,
     by: By,
-    change: { content?: ArtefactContent | undefined; name?: string | undefined },
+    change: {
+      content?: ArtefactContent | undefined;
+      name?: string | undefined;
+      /** Otherwise it keeps the brand that it has. */
+      setsBrand?: boolean;
+    },
     apart = false,
     /** Nothing is new in it but the numbers of sheets. */
     isQuiet = false,
   ): Promise<Row> {
     const { workspaceId, id } = before;
-    const content = change.content && (await this.complete(before, change.content));
+    const content =
+      change.content && (await this.complete(before, change.content, change.setsBrand));
     const now = new Date();
     const at = now.toISOString();
     const row: Row = {
@@ -1222,10 +1430,17 @@ export class Artefacts {
   }
 
   /** With what sheets show now, and for a sheet with all the places that others point to. */
-  private async complete(before: Row, content: ArtefactContent): Promise<ArtefactContent> {
-    return before.kind === 'sheet'
-      ? withPartsOf(JSON.parse(before.content) as Sheet, content as Sheet)
-      : this.withNumbers(before.workspaceId, before.kind, content);
+  private async complete(
+    before: Row,
+    given: ArtefactContent,
+    setsBrand = false,
+  ): Promise<ArtefactContent> {
+    const { kind } = before;
+    const old = JSON.parse(before.content) as ArtefactContent;
+    const content = withBrand(kind, given, brandOf(kind, setsBrand ? given : old));
+    return kind === 'sheet'
+      ? withPartsOf(old as Sheet, content as Sheet)
+      : this.withNumbers(before.workspaceId, kind, content);
   }
 
   /** Puts the new numbers of a sheet in every document and presentation that shows them. */
@@ -1400,7 +1615,7 @@ export class Artefacts {
 const person: By = { agentId: null, name: 'You' };
 
 const versionOf = (
-  { workspaceId, id, name, content }: Row,
+  { workspaceId, id, name, content }: Kept,
   version: number,
   at: string,
   by: By,
@@ -1416,7 +1631,18 @@ const versionOf = (
   content,
 });
 
-const shown = ({ id, kind, name, folder, revision, at, byName, preview }: Row): ArtefactRow => ({
+const shown = ({
+  id,
+  kind,
+  name,
+  folder,
+  revision,
+  at,
+  byName,
+  preview,
+  isTemplate,
+}: Row): ArtefactRow => ({
+  isTemplate,
   id,
   kind,
   name,

@@ -29,6 +29,7 @@ const paths = {
   sidebar: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9.5 4v16',
   compose:
     'M12 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6M10 14l.6-2.8L18 3.8l2.2 2.2-7.4 7.4Z',
+  template: 'M4 4h16v5H4ZM4 12h7v8H4ZM14 12h6v8h-6Z',
   copy: 'M9 9h10v11H9ZM15 9V4H5v11h4',
   tick: 'M5 12.5 10 17.5 19 7',
   dots: 'M6 12h.01M12 12h.01M18 12h.01',

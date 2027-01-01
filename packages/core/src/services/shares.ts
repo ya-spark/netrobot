@@ -50,7 +50,8 @@ function seenSlide(slide: Slide): Slide {
 }
 
 /** What the cells show, and not how it was calculated. */
-const seenSheet = ({ tabs }: Sheet): Sheet => ({
+const seenSheet = ({ tabs, brand }: Sheet): Sheet => ({
+  ...(brand && { brand }),
   tabs: tabs.map(({ parts: _, charts, cells, ...tab }) => ({
     ...tab,
     ...(charts && {
