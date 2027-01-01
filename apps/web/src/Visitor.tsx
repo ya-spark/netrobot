@@ -2,6 +2,7 @@ import { ChangePassword, signOut, useSend, WelcomePage } from '@netro-auth/core/
 import type { WhoAmI } from '@netrobot/api';
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { call, useLoaded } from './api.js';
+import { served } from './base.js';
 import { Icon } from './Icon.js';
 import { Logo } from './Logo.js';
 import { PicturesFrom } from './SlideView.js';
@@ -12,11 +13,14 @@ import { words } from './words.js';
 const SharedPage = lazy(() => import('./Shared.js'));
 const SharedList = lazy(async () => ({ default: (await import('./Shared.js')).SharedList }));
 
+const shared = (artefactId: string, id: string) =>
+  served(`/api/shared/${artefactId}/pictures/${id}`);
+
 /** NetroBot for a user the owner added: what is shared with them, and nothing else. */
 function Visitor({ name, email }: { name: string; email: string }) {
   const [screen, id] = useRoute();
   return (
-    <PicturesFrom value="shared">
+    <PicturesFrom value={shared}>
       <div className="visitor">
         <header>
           <a className="brand" href="#/">

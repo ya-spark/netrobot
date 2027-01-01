@@ -8,14 +8,14 @@ import type {
   Deck,
 } from '@netrobot/api';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { call, useLoaded } from './api.js';
+import { call, saveFile, useLoaded } from './api.js';
 import { since } from './Artefacts.js';
-import { served } from './base.js';
 import { Comments, openIn, type Places, useComments } from './Comments.js';
 import { Drop } from './Drop.js';
 import { Icon } from './Icon.js';
 import { useLive } from './live-artefact.js';
 import { Pane } from './Pane.js';
+import { SendFile } from './SendFile.js';
 import { Share } from './Share.js';
 import { words } from './words.js';
 
@@ -152,7 +152,7 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
 /** All around an editor: saving, versions, Netro and what is asked of the person. */
 export function useFrame(first: Artefact, page: Page) {
   const { id } = first;
-  const [pane, setPane] = useState<'ask' | 'versions' | 'comments' | 'share'>();
+  const [pane, setPane] = useState<'ask' | 'versions' | 'comments' | 'share' | 'send'>();
   const [idea, setIdea] = useState<{ before: ArtefactContent; count: number }>();
   const [old, setOld] = useState<ArtefactVersion>();
   const [failed, setFailed] = useState<string>();
@@ -284,12 +284,11 @@ export function Frame(props: {
     if (state === 'saved') setName(row.name);
   }
   const saveFirst = (then: () => void) => void save().then((isKept) => isKept && then());
-  const download = (what: 'file' | 'original') =>
+  const [making, setMaking] = useState(false);
+  const download = (what: string) =>
     saveFirst(() => {
-      const link = document.createElement('a');
-      link.href = served(`/api/artefacts/${id}/${what}`);
-      link.download = '';
-      link.click();
+      setMaking(true);
+      void attempt(() => saveFile(`/api/artefacts/${id}/${what}`)).then(() => setMaking(false));
     });
 
   return (
@@ -312,7 +311,7 @@ export function Frame(props: {
             onBlur={() => name.trim() === '' && setName(row.name)}
           />
           <span className="quiet save-state" role="status">
-            {words.saveStates[state]}
+            {making ? words.makingFile : words.saveStates[state]}
           </span>
           <button
             type="button"
@@ -324,16 +323,12 @@ export function Frame(props: {
           >
             <Icon name="history" />
           </button>
-          <button
-            type="button"
-            className="plain"
-            aria-label={words.downloadAs[kind]}
-            title={words.downloadAs[kind]}
-            disabled={held}
-            onClick={() => download('file')}
-          >
-            <Icon name="download" />
-          </button>
+          <Download
+            kind={kind}
+            disabled={held || making}
+            download={download}
+            send={() => openPane('send')}
+          />
           <More
             row={row}
             hasOriginal={first.hasOriginal}
@@ -472,12 +467,59 @@ export function Frame(props: {
           <Share artefactId={id} shares={shares.value} reload={shares.reload} here={here} />
         </Pane>
       )}
+      {pane === 'send' && (
+        <Pane title={words.sendByMail} close={() => openPane(undefined)}>
+          <SendFile row={row} save={save} share={() => openPane('share')} />
+        </Pane>
+      )}
       {pane === 'versions' && (
         <Pane title={words.artefactVersions} close={() => openPane(undefined)}>
           <Versions key={row.revision} id={id} shown={old?.version} look={look} />
         </Pane>
       )}
     </section>
+  );
+}
+
+function Download(props: {
+  kind: ArtefactRow['kind'];
+  disabled: boolean;
+  /** With what the address of the file ends in. */
+  download(what: string): void;
+  send(): void;
+}) {
+  const { kind, disabled, download, send } = props;
+  const files: [string, string][] =
+    kind === 'slides'
+      ? [
+          [words.ownFile.slides, ''],
+          [words.pdfFile, '?as=pdf'],
+          [words.pdfNotes.a4, '?as=pdf&notes=true'],
+          [words.pdfNotes.letter, '?as=pdf&notes=true&paper=letter'],
+          [words.slidePictures, '?as=png'],
+        ]
+      : [
+          [words.ownFile.document, ''],
+          [words.pdfOn.a4, '?as=pdf'],
+          [words.pdfOn.letter, '?as=pdf&paper=letter'],
+        ];
+  return (
+    <Drop icon="download" label={words.downloadIt} compact closes>
+      {files.map(([label, query]) => (
+        <button
+          key={query}
+          type="button"
+          className="plain"
+          disabled={disabled}
+          onClick={() => download(`file${query}`)}
+        >
+          <Icon name="download" /> {label}
+        </button>
+      ))}
+      <button type="button" className="plain" disabled={disabled} onClick={send}>
+        <Icon name="mail" /> {words.sendByMail}
+      </button>
+    </Drop>
   );
 }
 

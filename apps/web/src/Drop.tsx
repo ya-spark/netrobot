@@ -6,12 +6,14 @@ interface Props {
   label: string;
   /** Shows only the icon. */
   compact?: boolean;
+  /** A press on a button in it closes it too. */
+  closes?: boolean;
   onOpen?(): void;
   children: ReactNode;
 }
 
 /** A button with a list that opens over the page and moves nothing. A press on a link closes it. */
-export function Drop({ icon, label, compact = false, onOpen, children }: Props) {
+export function Drop({ icon, label, compact = false, closes = false, onOpen, children }: Props) {
   const box = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = (event: Event) => {
@@ -50,7 +52,8 @@ export function Drop({ icon, label, compact = false, onOpen, children }: Props) 
       <div
         className="list"
         onClick={(event) => {
-          if ((event.target as Element).closest('a')) box.current?.removeAttribute('open');
+          if ((event.target as Element).closest(closes ? 'a, button' : 'a'))
+            box.current?.removeAttribute('open');
         }}
       >
         {children}

@@ -211,8 +211,11 @@ function Chart({ chart, look, w, h }: { chart: SlideChart; look: Look; w: number
   );
 }
 
-/** Which addresses give pictures to the one who is signed in. */
-const Source = createContext<'artefacts' | 'shared'>('artefacts');
+/** Where the picture of an artefact is, for the one who is signed in. */
+type Source = (artefactId: string, pictureId: string) => string;
+const Source = createContext<Source>((artefactId, id) =>
+  served(`/api/artefacts/${artefactId}/pictures/${id}`),
+);
 export const PicturesFrom = Source.Provider;
 
 /** A slide, as large as the place it is in. What is written on it can be replaced to edit it. */
@@ -233,7 +236,7 @@ export function SlideView(props: {
     if (part === 'picture') {
       const { picture } = slide;
       if (!picture) return null;
-      const src = served(`/api/${source}/${artefactId}/pictures/${picture.id}`);
+      const src = source(artefactId, picture.id);
       return <img src={src} alt={picture.alt} draggable={false} />;
     }
     if (part === 'table') {
