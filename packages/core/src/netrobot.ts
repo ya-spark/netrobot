@@ -25,6 +25,7 @@ import type { ActivityEntry, WorkflowRun } from '@netrobot/api';
 import { withOwnTables } from './product-data/database.js';
 import { migrations } from './product-data/migrations/index.js';
 import { Artefacts, artefactWords } from './services/artefacts.js';
+import { Comments } from './services/comments.js';
 import { Changes } from './services/changes.js';
 import { Channels } from './services/channels.js';
 import { Documents, libraryWords } from './services/documents.js';
@@ -123,6 +124,8 @@ export class NetroBot {
   readonly documents: Documents;
   /** Documents that the person and their agents write. */
   readonly artefacts: Artefacts;
+  /** What is said about them, and what agents would change for it. */
+  readonly comments: Comments;
   private readonly starters: Starters;
   private readonly sessions: Sessions;
   private clock: NodeJS.Timeout | undefined;
@@ -272,6 +275,16 @@ export class NetroBot {
       costs: () => this.costs,
       main: this.main,
       documents: this.documents,
+    });
+    this.comments = new Comments({
+      db,
+      artefacts: this.artefacts,
+      agent: async (scope, id) => (await this.plugins.use('agents')).get(scope, id),
+      answer: (scope, agent, system, text) =>
+        this.artefacts.answer(scope, agent, [
+          { role: 'system', text: system },
+          { role: 'user', text },
+        ]),
     });
     this.events.on('core', 'agent.changed', async (scope, { agentId }) => {
       const { workspaceId } = scope;

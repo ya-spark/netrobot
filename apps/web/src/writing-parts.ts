@@ -2,9 +2,11 @@ import { type JSONContent, mergeAttributes, Node } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extensions';
 import { TableKit } from '@tiptap/extension-table';
+import type { Node as Piece } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
+import type { CommentPlace, CommentThread } from '@netrobot/api';
 import { served } from './base.js';
 import { words } from './words.js';
 
@@ -71,6 +73,88 @@ const newParts = Extension.create({
 });
 export const markNew = marked;
 
+/** All letters of a document in one line, and where in it each of them is. */
+function lettersOf(doc: Piece): { text: string; at: number[] } {
+  let text = '';
+  const at: number[] = [];
+  doc.descendants((node, place) => {
+    if (node.isTextblock && text !== '') {
+      text += '\n';
+      at.push(place);
+    }
+    const letters = node.isText ? node.text! : node.type.name === 'hardBreak' ? ' ' : '';
+    for (let n = 0; n < letters.length; n++) at.push(place + n);
+    text += letters;
+  });
+  return { text, at };
+}
+
+/** What a comment on these letters remembers, to find them again. */
+export function placeOf(doc: Piece, from: number, to: number): CommentPlace | undefined {
+  const { text, at } = lettersOf(doc);
+  const start = at.findIndex((place) => place >= from);
+  const end = at.findLastIndex((place) => place < to) + 1;
+  if (start === -1 || end <= start) return undefined;
+  const quote = text.slice(start, end);
+  if (quote.trim() === '') return undefined;
+  return { quote: quote.slice(0, 2000), before: text.slice(Math.max(0, start - 60), start) };
+}
+
+/** Where the words of a comment are now. Of two the same, the one with the same words before it. */
+export function findPlace(
+  { text, at }: { text: string; at: number[] },
+  { quote = '', before = '' }: CommentPlace,
+): { from: number; to: number } | undefined {
+  let best: { start: number; same: number } | undefined;
+  for (let start = quote && text.indexOf(quote); start !== '' && start !== -1;) {
+    let same = 0;
+    while (same < before.length && text[start - 1 - same] === before.at(-1 - same)) same++;
+    if (!best || same > best.same) best = { start, same };
+    start = text.indexOf(quote, start + 1);
+  }
+  if (!best) return undefined;
+  return { from: at[best.start]!, to: at[best.start + quote.length - 1]! + 1 };
+}
+
+interface Noted {
+  threads: Pick<CommentThread, 'id' | 'place'>[];
+  chosen: string | undefined;
+  shown: DecorationSet;
+}
+export const notes = new PluginKey<Noted>('comments');
+
+/** Marks the words that comments are about. */
+const noted = Extension.create({
+  name: 'noted',
+  addProseMirrorPlugins: () => [
+    new Plugin<Noted>({
+      key: notes,
+      state: {
+        init: () => ({ threads: [], chosen: undefined, shown: DecorationSet.empty }),
+        apply: (change, now) => {
+          const wanted = change.getMeta(notes) as Omit<Noted, 'shown'> | undefined;
+          if (!wanted && !change.docChanged) return now;
+          const { threads, chosen } = wanted ?? now;
+          // Words that are being changed keep their comment until the page is opened again.
+          const before = now.shown.map(change.mapping, change.doc);
+          const kept = new Map(
+            before.find().map(({ from, to, spec }) => [String(spec['id']), { from, to }]),
+          );
+          const letters = lettersOf(change.doc);
+          const found = threads.flatMap(({ id, place }) => {
+            const spot = findPlace(letters, place) ?? kept.get(id);
+            if (!spot || spot.to <= spot.from) return [];
+            const look = { class: id === chosen ? 'noted chosen' : 'noted', 'data-thread': id };
+            return [Decoration.inline(spot.from, spot.to, look, { id })];
+          });
+          return { threads, chosen, shown: DecorationSet.create(change.doc, found) };
+        },
+      },
+      props: { decorations: (state) => notes.getState(state)?.shown },
+    }),
+  ],
+});
+
 /** Only what the server keeps, so that nothing is lost when it is saved. */
 export const writingParts = (artefactId: string) => [
   StarterKit.configure({
@@ -87,6 +171,7 @@ export const writingParts = (artefactId: string) => [
   picture(artefactId),
   pageBreak,
   newParts,
+  noted,
 ];
 
 export interface Heading {

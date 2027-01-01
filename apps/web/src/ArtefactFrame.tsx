@@ -4,11 +4,13 @@ import type {
   ArtefactIdea,
   ArtefactRow,
   ArtefactVersion,
+  Deck,
 } from '@netrobot/api';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { call, useLoaded } from './api.js';
 import { since } from './Artefacts.js';
 import { served } from './base.js';
+import { Comments, openIn, type Places, useComments } from './Comments.js';
 import { Drop } from './Drop.js';
 import { Icon } from './Icon.js';
 import { Pane } from './Pane.js';
@@ -141,10 +143,12 @@ function useSaving(first: Artefact, page: Page, held: boolean) {
 /** All around an editor: saving, versions, Netro and what is asked of the person. */
 export function useFrame(first: Artefact, page: Page) {
   const { id } = first;
-  const [pane, setPane] = useState<'ask' | 'versions'>();
+  const [pane, setPane] = useState<'ask' | 'versions' | 'comments'>();
   const [idea, setIdea] = useState<{ before: ArtefactContent; count: number }>();
   const [old, setOld] = useState<ArtefactVersion>();
   const [failed, setFailed] = useState<string>();
+  const [thread, setThread] = useState<string>();
+  const comments = useComments(id, pane === 'comments');
   const held = idea !== undefined || old !== undefined;
   const saving = useSaving(first, page, held);
   const { save, load, changed } = saving;
@@ -194,8 +198,29 @@ export function useFrame(first: Artefact, page: Page) {
     if (idea) decide(false);
     setPane(next === pane ? undefined : next);
   };
+  /** Something that changes it on the server, which is then shown. */
+  const changeThere = async (work: () => Promise<unknown>) => {
+    if (!(await save())) throw new Error(words.saveStates.failed);
+    page.hold(true);
+    try {
+      await work();
+      await load();
+    } finally {
+      page.hold(false);
+    }
+  };
+  /** Opens a comment that was pressed on the page. */
+  const openThread = (threadId: string) => {
+    setThread(threadId);
+    if (pane !== 'comments') openPane('comments');
+  };
   return {
     ...saving,
+    comments,
+    thread,
+    setThread,
+    openThread,
+    changeThere,
     first,
     page,
     pane,
@@ -217,6 +242,8 @@ export function Frame(props: {
   tools: ReactNode;
   /** What the person has selected, for Netro, and how it is called on the screen. */
   selection: { text: string; shown: string } | undefined;
+  /** Where comments can be. */
+  places: Places;
   /** More buttons, before the one for Netro. */
   actions?: ReactNode;
   children: ReactNode;
@@ -224,6 +251,8 @@ export function Frame(props: {
   const { frame, selection } = props;
   const { first, page, row, state, problem, failed, held, pane, idea, old } = frame;
   const { save, changed, load, attempt, propose, decide, look, goBack, openPane } = frame;
+  const { comments, thread, setThread, changeThere } = frame;
+  const openCount = openIn(comments.value).length;
   const { id, kind } = first;
   const [name, setName] = useState(first.name);
   const [showsLeftOut, setShowsLeftOut] = useState(first.revision === 1);
@@ -291,6 +320,17 @@ export function Frame(props: {
             saveFirst={saveFirst}
             download={download}
           />
+          <button
+            type="button"
+            className="plain"
+            aria-label={openCount > 0 ? words.commentsCount(openCount) : words.comments}
+            title={words.comments}
+            aria-pressed={pane === 'comments'}
+            onClick={() => openPane('comments')}
+          >
+            <Icon name="comment" />
+            {openCount > 0 && <span className="badge">{openCount}</span>}
+          </button>
           {props.actions}
           <button type="button" aria-pressed={pane === 'ask'} onClick={() => openPane('ask')}>
             {words.askNetro}
@@ -364,6 +404,21 @@ export function Frame(props: {
             save={save}
             propose={propose}
             waits={idea !== undefined}
+          />
+        </Pane>
+      )}
+      {pane === 'comments' && (
+        <Pane title={words.comments} close={() => openPane(undefined)}>
+          <Comments
+            artefactId={id}
+            comments={comments.value}
+            reload={comments.reload}
+            places={props.places}
+            {...(kind === 'slides' && { deck: page.read() as Deck })}
+            chosen={thread}
+            choose={setThread}
+            change={changeThere}
+            held={held}
           />
         </Pane>
       )}

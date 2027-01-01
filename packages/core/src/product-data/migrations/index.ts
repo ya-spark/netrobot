@@ -10,6 +10,7 @@ import * as places from './0021-places.js';
 import * as seen from './0022-seen.js';
 import * as libraryFolders from './0023-library-folders.js';
 import * as artefacts from './0024-artefacts.js';
+import * as artefactComments from './0025-artefact-comments.js';
 
 /**
  * Every change to the tables that only NetroBot has, under the same rules as the runtime's own. No
@@ -27,4 +28,5 @@ export const migrations: Record<string, Required<Migration>> = {
   '0022-seen': seen,
   '0023-library-folders': libraryFolders,
   '0024-artefacts': artefacts,
+  '0025-artefact-comments': artefactComments,
 };

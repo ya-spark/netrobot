@@ -1,7 +1,7 @@
 import type { ArtefactRow } from '@netrobot/api';
 import { expect, test } from 'vitest';
 import { fitting, since } from './Artefacts.js';
-import { headingsIn } from './writing-parts.js';
+import { findPlace, headingsIn } from './writing-parts.js';
 
 const row = (name: string, folder = '', preview = ''): ArtefactRow => ({
   id: name,
@@ -44,4 +44,16 @@ test('the contents are the headings with words in them', () => {
     { text: 'A', level: 1, at: 0 },
     { text: 'B', level: 3, at: 3 },
   ]);
+});
+
+test('a comment finds its words again, also when they moved or are there twice', () => {
+  const letters = (text: string) => ({ text, at: [...text].map((_, n) => n + 10) });
+  const place = { quote: 'May', before: 'We end in ' };
+  expect(findPlace(letters('We start in May.\nWe end in May.'), place)).toEqual({
+    from: 37,
+    to: 40,
+  });
+  expect(findPlace(letters('May'), place)).toEqual({ from: 10, to: 13 });
+  expect(findPlace(letters('June'), place)).toBeUndefined();
+  expect(findPlace(letters('June'), {})).toBeUndefined();
 });

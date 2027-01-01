@@ -20,6 +20,7 @@ import type {
 import type { Deck } from './slides.js';
 
 export * from './slides.js';
+export * from './comments.js';
 
 export interface AppState {
   version: string;
